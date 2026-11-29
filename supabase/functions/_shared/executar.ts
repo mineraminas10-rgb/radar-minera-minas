@@ -288,7 +288,7 @@ async function executarIAInterno(
     versaoRegra = `${elig.regra_pre_ia ?? 'PRE_IA'}:${elig.score_antes?.versao_score ?? 'SEM_SCORE'}`.slice(0, 59);
     // o servidor decide a elegibilidade; o navegador só pode ADICIONAR motivos de dispensa, nunca remover
     const srv: Record<string, boolean> = { ...(elig.flags ?? {}) };
-    if (elig.revisao_humana !== 'Pendente') srv.fora_de_escopo = true;   // a IA só atua antes da revisão humana
+       
     preIa = { ...preIa, ...srv } as PreIa;
   }
   const hashIn = await hashEntrada(payload.input);
