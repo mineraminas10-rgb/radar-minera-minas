@@ -1,7 +1,7 @@
 // Ligação do executar-ai com o mundo real (Deno + Supabase): repositório, usuário e dependências.
 // SUPABASE_URL, SUPABASE_ANON_KEY e SUPABASE_SERVICE_ROLE_KEY são injetadas automaticamente
 // pelo Supabase nas Edge Functions — a service role NUNCA sai do servidor.
-import { createClient } from 'npm:@supabase/supabase-js@2';
+import { createSupabaseClient } from 'npm:@supabase/supabase-js@2';
 import type { ExecDeps } from './executar.ts';
 import type {
   ApiConfig, AuditoriaNova, ConsumoLimites, Dossie, Elegibilidade, Empresa, ExecucaoNova, ExecucaoPatch, GetUser, Perfil, Preco, Repo,
@@ -13,7 +13,7 @@ export function admin() {
   const url = getEnv('SUPABASE_URL');
   const key = getEnv('SUPABASE_SERVICE_ROLE_KEY');
   if (!url || !key) throw new Error('Ambiente do Supabase incompleto.');
-  return createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false } });
+  return createSupabaseClient(url, key, { auth: { persistSession: false, autoRefreshToken: false } });
 }
 
 export const falha = (ctx: string, e: { message?: string } | null) => { if (e) throw new Error(`${ctx}: ${e.message}`); };
