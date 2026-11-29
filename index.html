@@ -3280,7 +3280,7 @@ async function rascunhoPreCarregar(div, eventId){
     return;
   }
   const d = r.data || {};
-  if (!d.execucao_id) { div.innerHTML = ''; return; } if (!d.rascunho) { div.innerHTML = `<div class="avisoFila pendente">Análise de IA concluída, sem pré-release: a resposta não trouxe um rascunho factual para salvar.</div>`; return; }
+  if (!d.execucao_id) { div.innerHTML = ''; return; } 
   const aviso = d.bloqueio ? `<div class="avisoFila pendente">Não é possível aplicar: ${esc(({ STATUS_JA_DECIDIDO: 'o evento já foi decidido (pronto/publicado/arquivado/descartado)', FORA_DA_SELECAO: 'score decisório abaixo do corte (fora da seleção)', ANALISE_SEM_RASCUNHO: 'a análise não trouxe rascunho' })[d.bloqueio] || d.bloqueio)}.</div>` : '';
   div.innerHTML = `<div class="prerelease"><span class="lbl">Rascunho de pré-release da IA — não publicado automaticamente${d.ja_tem_pre_release ? ' — o evento JÁ TEM pré-release' : ''}</span>${esc(d.rascunho)}</div>${aviso}
     ${d.pode_aplicar ? `<button type="button" class="btnAplicarRascunho">${d.ja_tem_pre_release ? 'Substituir o pré-release por este rascunho' : 'Aplicar como pré-release do evento'}</button>` : ''}`;
