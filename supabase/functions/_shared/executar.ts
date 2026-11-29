@@ -365,6 +365,7 @@ async function executarIAInterno(
   const hashCh = await hashChamada({
     empresa_id: empresaId, carteira_id: carteiraId, evento: eventoRef, operacao, hash_entrada: hashIn, versao_regra: versaoRegra,
     versao_prompt: versaoPrompt, modelo, reasoning_effort: esforco,
+    ...(input.reanalisar_v3_sem_rascunho === true ? { reanalisar_v3_sem_rascunho: LOTE_PILOTO_ID } : {}),
   });
   const anterior = await deps.repo.buscarSucessoPorHash(empresaId, hashCh);
   const d2 = decidirChamadaIA(gateEntrada, anterior ? { id: anterior.id } : null);
@@ -388,13 +389,13 @@ async function executarIAInterno(
 
   // --- teto do lote: no máximo `limite_ia` (≤ 6) chamadas reais, 1 por evento, sem repetição de erro ---
   if (porDossie) {
-    // Exceção restrita: V3 concluída sem rascunho pode migrar uma vez para V4, apenas com elegibilidade atual aprovada.
+    // Exceção restrita: análise V3/V4 concluída sem rascunho pode ser reprocessada uma única vez em V4, com elegibilidade atual aprovada.
     if (elegibilidade?.ia_sucesso_previo === true) {
-      const migracaoV3 = input.reanalisar_v3_sem_rascunho === true && versaoPrompt.endsWith('_V4')
+      const reanaliseSemRascunho = input.reanalisar_v3_sem_rascunho === true && versaoPrompt.endsWith('_V4')
         && elegibilidade.elegivel === true && !!deps.repo.podeReanalisarV3SemRascunho
         && await deps.repo.podeReanalisarV3SemRascunho(eventId as string);
-      if (!migracaoV3) {
-        return bloquear('bloqueado_limite', 409, 'evento_ja_analisado', 'Este evento já tem análise concluída; somente V3 sem rascunho pode migrar para V4 após nova validação de elegibilidade.', modelo, {});
+      if (!reanaliseSemRascunho) {
+        return bloquear('bloqueado_limite', 409, 'evento_ja_analisado', 'Este evento já tem análise concluída; só é permitida uma reanálise V4 sem rascunho anterior, com nova validação de elegibilidade.', modelo, {});
       }
     }
     const lote = await deps.repo.estadoLote(empresaId, LOTE_PILOTO_ID, eventId);
@@ -421,6 +422,7 @@ async function executarIAInterno(
   }
 
   // --- execução ---
+  if (porDossie && input.reanalisar_v3_sem_rascunho === true) meta.reanalisar_v3_sem_rascunho = true;
   let execId: string;
   try {
     execId = (await deps.repo.insertExecucao({ ...base, modelo, status: 'pendente', hash_chamada: hashCh, metadata: meta })).id;
