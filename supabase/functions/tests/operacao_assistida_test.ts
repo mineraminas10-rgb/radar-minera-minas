@@ -121,7 +121,7 @@ const admin: Chamador = { userId: 'u-admin', email: 'a@x', perfil: { id: 'u-admi
 
 const pedido = (eventId: string, over: Record<string, unknown> = {}): ExecInput => ({
   empresa_id: EMP, carteira_id: CART, event_id: eventId, execucao_id: EXEC, operacao: 'analise_editorial', modulo: 'm6',
-  prompt: 'M6_ANALISE_EDITORIAL_V2', reasoning_effort: 'none', motivo_chamada: 'piloto_operacao_assistida', usar_api_real: true, limite_ia: 6, ...over,
+  prompt: 'M6_ANALISE_EDITORIAL_V2', reasoning_effort: 'none', motivo_chamada: 'piloto_operacao_assistida', usar_api_real: true, limite_ia: LIMITE_MAX_LOTE, ...over,
 });
 
 // ------------------------------------------------------------------ catálogo e prompts
@@ -131,7 +131,7 @@ Deno.test('catálogo: analise_editorial é só master, esforço none, teto próp
   assertEquals(op.esforco_padrao, 'none');
   assertEquals(op.dossie_servidor, true);
   assert(op.max_output_tokens >= 1000 && op.max_output_tokens <= 3000);
-  assertEquals(LIMITE_MAX_LOTE, 6);
+  assertEquals(LIMITE_MAX_LOTE, 100);
 });
 
 Deno.test('prompts de analise_editorial: um por módulo, todos com as 7 seções e regras anti-invenção', () => {
@@ -208,12 +208,12 @@ Deno.test('usar_api_real=false: zero chamadas pagas, bloqueio registrado', async
   assertEquals(m.reais().length, 0);
 });
 
-Deno.test('usar_api_real e limite_ia são obrigatórios e limite_ia ≤ 6', async () => {
+Deno.test('usar_api_real e limite_ia são obrigatórios e limite_ia ≤ 100', async () => {
   const m = new Mem(); const id = novoEvento(m, 1, 'M6_outorgas'); const { deps, chamadas } = ambiente(m);
   await assertRejects(() => executarIA(deps, master, pedido(id, { usar_api_real: undefined })), Error, 'usar_api_real');
   await assertRejects(() => executarIA(deps, master, pedido(id, { usar_api_real: 'true' })), Error, 'usar_api_real');
   await assertRejects(() => executarIA(deps, master, pedido(id, { limite_ia: undefined })), Error, 'limite_ia');
-  await assertRejects(() => executarIA(deps, master, pedido(id, { limite_ia: 7 })), Error, 'máximo');
+  await assertRejects(() => executarIA(deps, master, pedido(id, { limite_ia: LIMITE_MAX_LOTE + 1 })), Error, 'máximo');
   await assertRejects(() => executarIA(deps, master, pedido(id, { limite_ia: -1 })), Error, 'limite_ia');
   assertEquals(chamadas.length, 0);
 });
@@ -224,18 +224,18 @@ Deno.test('limite_ia=0 não chama', async () => {
   assertEquals(chamadas.length, 0); assertEquals(r.body.code, 'limite_ia_zero');
 });
 
-Deno.test('teto: nunca mais de 6 chamadas reais no lote (7º evento bloqueado sem tocar o provedor)', async () => {
+Deno.test('teto: nunca mais de 100 chamadas reais no lote (101º evento bloqueado sem tocar o provedor)', async () => {
   const m = new Mem(); const { deps, chamadas } = ambiente(m);
-  const ids = Array.from({ length: 8 }, (_, i) => novoEvento(m, i + 1, 'M6_outorgas', { id_evento: `ev-${i + 1}` }));
+  const ids = Array.from({ length: LIMITE_MAX_LOTE + 2 }, (_, i) => novoEvento(m, i + 1, 'M6_outorgas', { id_evento: `ev-${i + 1}` }));
   // dossiês distintos para não cair em idempotência
   ids.forEach((id, i) => { m.eventos.get(id)!.dos.evento.titulo_fato = `Caso ${i} distinto`; });
   const saidas = [];
   for (const id of ids) saidas.push(await executarIA(deps, master, pedido(id)));
-  assertEquals(chamadas.length, 6);
-  assertEquals(m.reais().length, 6);
-  assertEquals(saidas[6].body.code, 'limite_ia_do_lote');
-  assertEquals(saidas[7].body.code, 'limite_ia_do_lote');
-  assertEquals(saidas[6].body.chamou_provider, false);
+  assertEquals(chamadas.length, LIMITE_MAX_LOTE);
+  assertEquals(m.reais().length, LIMITE_MAX_LOTE);
+  assertEquals(saidas[LIMITE_MAX_LOTE].body.code, 'limite_ia_do_lote');
+  assertEquals(saidas[LIMITE_MAX_LOTE + 1].body.code, 'limite_ia_do_lote');
+  assertEquals(saidas[LIMITE_MAX_LOTE].body.chamou_provider, false);
 });
 
 Deno.test('limite_ia=2 do pedido é respeitado', async () => {
@@ -295,11 +295,11 @@ Deno.test('sem evidência = bloqueado_por_falta_de_documento', async () => {
   assertEquals(chamadas.length, 0); assertEquals(r.body.code, 'pre_ia_bloqueado_por_falta_de_documento');
 });
 
-Deno.test('revisão humana já feita = fora de escopo (a IA só atua antes da revisão)', async () => {
+Deno.test('revisão humana concluída não bloqueia a classificação assistida', async () => {
   const m = new Mem(); const id = novoEvento(m, 1, 'M6_outorgas', { revisao_humana: 'Aprovada' });
   const { deps, chamadas } = ambiente(m);
   const r = await executarIA(deps, master, pedido(id));
-  assertEquals(chamadas.length, 0); assertEquals(r.body.code, 'pre_ia_fora_de_escopo');
+  assertEquals(r.status, 200); assertEquals(chamadas.length, 1); assertEquals(r.body.ok, true);
 });
 
 Deno.test('escopo: módulo, prompt, execução e empresa precisam bater', async () => {
@@ -382,7 +382,7 @@ Deno.test('montarEntrada: só dossiê (campos e evidências numeradas), sem scor
 });
 
 Deno.test('consultarElegibilidade: master, sem custo; outro admin recusado; evento de outra empresa não vaza', async () => {
-  const m = new Mem(); const id = novoEvento(m, 1, 'M6_outorgas'); const id2 = novoEvento(m, 2, 'M6_outorgas'); m.eventoEmpresa.set(id2, OUTRA);
+  const m = new Mem(); const id = novoEvento(m, 1, 'M6_outorgas'); const id2 = novoEvento(m, 2, 'M6_outorgas'); m.eventoEmpresa.set(id2, OUTRA); m.eventos.get(id2)!.elig.empresa_id = OUTRA;
   const r = await consultarElegibilidade(m, master, { empresa_id: EMP, event_ids: [id, id2] });
   assertEquals(r.itens[0].elegivel, true);
   assertEquals(r.itens[1].elegivel, false);
