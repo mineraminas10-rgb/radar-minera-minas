@@ -131,6 +131,7 @@ export interface Elegibilidade {
   regra_pre_ia?: string;
   faixa_vinculo?: string | null;
   ia_sucesso_previo?: boolean;
+  reanalisar_v3_sem_rascunho?: boolean;
   score_antes?: { estagio: string; score_relevancia: number | null; prioridade: string | null; versao_score: string | null } | null;
 }
 
@@ -163,8 +164,11 @@ export interface Repo {
   lerChave(nome: string): Promise<string | null>;
   // Idempotência: última execução de SUCESSO real (não 'reutilizado') com esta chave lógica.
   buscarSucessoPorHash(empresaId: string, hashChamada: string): Promise<SucessoPrevio | null>;
+  podeReanalisarV3SemRascunho?(eventId: string): Promise<boolean>;
   // --- operação assistida (analise_editorial) ---
-  getElegibilidade(eventId: string): Promise<Elegibilidade>; getElegibilidades?(eventIds: string[]): Promise<Elegibilidade[]>;
+  getElegibilidade(eventId: string): Promise<Elegibilidade>;
+  // Consulta agrupada para o painel pré-IA; repos de teste podem omitir e usar o fallback individual.
+  getElegibilidades?(eventIds: string[]): Promise<Elegibilidade[]>;
   getDossie(eventId: string): Promise<Dossie | null>;
   // chamadas REAIS (pendente/sucesso/erro) já feitas no lote, e se este evento já teve uma
   estadoLote(empresaId: string, loteId: string, eventId: string | null): Promise<EstadoLote>;

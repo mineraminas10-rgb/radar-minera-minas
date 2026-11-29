@@ -96,7 +96,46 @@ export function criarRepo(db = admin()): Repo & { getElegibilidades(eventIds: st
       const r = (data ?? {}) as Record<string, unknown>;
       return { ...r, encontrado: r.encontrado === true, elegivel: r.elegivel === true, flags: (r.flags ?? {}) as Record<string, boolean> } as Elegibilidade;
     },
-    async getElegibilidades(eventIds: string[]) { const { data, error } = await db.rpc('ia_elegibilidade_eventos_para_ia', { p_event_ids: eventIds }); falha('elegibilidade_lote', error); return (Array.isArray(data) ? data : []) as Elegibilidade[]; }, async getDossie(eventId) {
+    async getElegibilidades(eventIds: string[]) {
+      const { data, error } = await db.rpc('ia_elegibilidade_eventos_para_ia', { p_event_ids: eventIds });
+      falha('elegibilidade_lote', error);
+      const rows = (Array.isArray(data) ? data : []) as Elegibilidade[];
+      const candidatos = rows.filter(x => x.encontrado && x.elegivel && x.ia_sucesso_previo === true && Number(x.evidencias || 0) > 0);
+      if (!candidatos.length) return rows;
+      const ids = candidatos.map(x => x.event_id).filter((x): x is string => !!x);
+      const [hist, evs] = await Promise.all([
+        db.from('api_execucoes').select('event_id, versao_prompt, resposta_texto, data_inicio')
+          .in('event_id', ids).eq('operacao', 'analise_editorial').eq('status', 'sucesso').order('data_inicio', { ascending: false }),
+        db.from('events').select('id, status_editorial, pre_release').in('id', ids),
+      ]);
+      falha('historico_ia_v3', hist.error); falha('eventos_reanalise_v3', evs.error);
+      const latest = new Map<string, Record<string, unknown>>();
+      for (const x of hist.data ?? []) if (!latest.has(String(x.event_id))) latest.set(String(x.event_id), x as Record<string, unknown>);
+      const events = new Map((evs.data ?? []).map(x => [String(x.id), x]));
+      return rows.map(x => {
+        const id = String(x.event_id || ''); const prev = latest.get(id); const ev = events.get(id);
+        let j: Record<string, unknown> | null = null;
+        try { j = JSON.parse(String(prev?.resposta_texto || '')) as Record<string, unknown>; } catch { /* resposta inválida não pode ser migrada */ }
+        const pa = j?.proposta_abordagem as Record<string, unknown> | undefined;
+        const promptV3 = /_V3$/.test(String(prev?.versao_prompt || ''));
+        const semRascunho = !String(pa?.rascunho_pre_release || '').trim();
+        const statusAberto = ['novo', 'em_apuracao'].includes(String(ev?.status_editorial || ''));
+        return { ...x, reanalisar_v3_sem_rascunho: Boolean(x.elegivel && promptV3 && semRascunho && statusAberto && !String(ev?.pre_release || '').trim()) };
+      });
+    },
+    async podeReanalisarV3SemRascunho(eventId) {
+      const [h, e] = await Promise.all([
+        db.from('api_execucoes').select('versao_prompt, resposta_texto').eq('event_id', eventId).eq('operacao', 'analise_editorial').eq('status', 'sucesso').order('data_inicio', { ascending: false }).limit(1),
+        db.from('events').select('status_editorial, pre_release').eq('id', eventId).maybeSingle(),
+      ]);
+      falha('historico_ia_v3', h.error); falha('eventos_reanalise_v3', e.error);
+      const prev = h.data?.[0]; let j: Record<string, unknown> | null = null;
+      try { j = JSON.parse(String(prev?.resposta_texto || '')) as Record<string, unknown>; } catch { return false; }
+      const pa = j?.proposta_abordagem as Record<string, unknown> | undefined;
+      return /_V3$/.test(String(prev?.versao_prompt || '')) && !String(pa?.rascunho_pre_release || '').trim()
+        && ['novo', 'em_apuracao'].includes(String(e.data?.status_editorial || '')) && !String(e.data?.pre_release || '').trim();
+    },
+    async getDossie(eventId) {
       const { data, error } = await db.rpc('ia_dossie_evento', { p_event_id: eventId, p_max_evidencias: 12 });
       falha('dossie', error);
       return (data as Dossie | null) ?? null;

@@ -7,7 +7,7 @@ import type { Dossie, Elegibilidade, Repo } from './types.ts';
 
 // Lote fixo do piloto: o navegador NÃO escolhe (um lote novo por requisição burlaria o teto).
 // Para um novo lote de testes, troque este valor num deploy — nunca por parâmetro.
-export const LOTE_PILOTO_ID = 'PILOTO_M6_M8_M9A_2026_11_R5';
+export const LOTE_PILOTO_ID = 'PILOTO_M6_M8_M9A_2026_11_R6';
 export const LIMITE_MAX_LOTE = 100;
 
 // 'M8_acidentes_ambientais' -> 'm8'; 'M9A_anm_movimentacoes' -> 'm9a'; 'M6_outorgas' -> 'm6'
@@ -49,6 +49,7 @@ export interface Analise {
   lacunas: string[];
   perguntas_redacao: string[];
   proposta_abordagem: { texto: string; rascunho_pre_release: string | null };
+  gatilho_pontuavel?: { classificacao: string; categorias: string[]; justificativa: string; citacoes: number[] };
 }
 export interface Validacao { ok: boolean; erros: string[]; avisos: string[]; analise?: Analise }
 
@@ -56,6 +57,7 @@ const MAX_TEXTO = 1500;
 const MAX_ITEM = 300;
 const MAX_RASCUNHO = 1200;
 const CHAVES_RAIZ = ['fato_confirmado', 'contexto_documental', 'avaliacao_editorial', 'hipotese_apuracao', 'lacunas', 'perguntas_redacao', 'proposta_abordagem'];
+const CHAVES_RAIZ_V4 = [...CHAVES_RAIZ.slice(0, 2), 'gatilho_pontuavel', ...CHAVES_RAIZ.slice(2)];
 
 const ehObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
 const mesmasChaves = (o: Record<string, unknown>, esperadas: string[]) =>
@@ -65,15 +67,16 @@ const mesmasChaves = (o: Record<string, unknown>, esperadas: string[]) =>
 const NUM_RE = /\d[\d.,/-]*\d|\d{3,}/g;
 const soDigitos = (t: string) => t.replace(/\D/g, '');
 
-export function validarAnalise(textoBruto: string, entradaTexto: string, nEvidencias: number): Validacao {
+export function validarAnalise(textoBruto: string, entradaTexto: string, nEvidencias: number, exigirGatilho = false): Validacao {
   const erros: string[] = [];
   const avisos: string[] = [];
   let j: unknown;
   try { j = JSON.parse(textoBruto); } catch { return { ok: false, erros: ['json_invalido'], avisos }; }
   if (!ehObj(j)) return { ok: false, erros: ['json_nao_e_objeto'], avisos };
-  if (!mesmasChaves(j, CHAVES_RAIZ)) {
-    const faltam = CHAVES_RAIZ.filter((k) => !(k in j));
-    const sobram = Object.keys(j).filter((k) => !CHAVES_RAIZ.includes(k));
+  const chavesRaiz = exigirGatilho ? CHAVES_RAIZ_V4 : CHAVES_RAIZ;
+  if (!mesmasChaves(j, chavesRaiz)) {
+    const faltam = chavesRaiz.filter((k) => !(k in j));
+    const sobram = Object.keys(j).filter((k) => !chavesRaiz.includes(k));
     return { ok: false, erros: [`secoes_diferentes_do_schema(faltam:${faltam.join(',') || '-'};sobram:${sobram.join(',') || '-'})`], avisos };
   }
 
@@ -115,6 +118,19 @@ export function validarAnalise(textoBruto: string, entradaTexto: string, nEviden
   const ae = sec('avaliacao_editorial', ['texto']);
   const ha = sec('hipotese_apuracao', ['texto']);
   const pa = sec('proposta_abordagem', ['texto', 'rascunho_pre_release']);
+  let gatilho: Analise['gatilho_pontuavel'];
+  if (exigirGatilho) {
+    const gp = sec('gatilho_pontuavel', ['classificacao', 'categorias', 'justificativa', 'citacoes']);
+    const permitidas = ['CRITICO', 'ALTA', 'MEDIA', 'BAIXA', 'ROTINA', 'NAO_AVALIAVEL'];
+    if (typeof gp.classificacao !== 'string' || !permitidas.includes(gp.classificacao)) erros.push('gatilho_classificacao_invalida');
+    const categoriasValidas = ['contaminacao', 'dano_ambiental', 'impacto_social', 'impacto_cultural', 'area_protegida', 'risco_estrutural', 'interrupcao_servico_essencial', 'perda_direito_minerario', 'outorga_agua', 'ato_administrativo_rotineiro', 'nenhum', 'indeterminado'];
+    const categorias = lista(gp.categorias, 'gatilho_categorias', 1, 5);
+    if (categorias.some(c => !categoriasValidas.includes(c))) erros.push('gatilho_categoria_invalida');
+    gatilho = { classificacao: String(gp.classificacao || ''), categorias, justificativa: texto(gp.justificativa, 'gatilho_justificativa', 1), citacoes: cit(gp.citacoes, 'gatilho_pontuavel', false) };
+    if (gatilho.classificacao === 'ROTINA' && !categorias.some(c => ['ato_administrativo_rotineiro', 'nenhum'].includes(c))) erros.push('gatilho_rotina_sem_categoria_compativel');
+    if (gatilho.classificacao === 'NAO_AVALIAVEL' && !categorias.includes('indeterminado')) erros.push('gatilho_nao_avaliavel_sem_indeterminado');
+    if (gatilho.classificacao !== 'NAO_AVALIAVEL' && gatilho.classificacao !== 'ROTINA' && gatilho.citacoes.length === 0) erros.push('gatilho_sem_citacao');
+  }
 
   const analise: Analise = {
     fato_confirmado: { texto: texto(fc.texto, 'fato_confirmado', 20), citacoes: cit(fc.citacoes, 'fato_confirmado', true) },
@@ -125,6 +141,7 @@ export function validarAnalise(textoBruto: string, entradaTexto: string, nEviden
     perguntas_redacao: lista(j.perguntas_redacao, 'perguntas_redacao', 1, 6),
     proposta_abordagem: { texto: texto(pa.texto, 'proposta_abordagem', 10), rascunho_pre_release: null },
   };
+  if (gatilho) analise.gatilho_pontuavel = gatilho;
   if (pa.rascunho_pre_release === null || pa.rascunho_pre_release === undefined) {
     analise.proposta_abordagem.rascunho_pre_release = null;
   } else {
@@ -178,7 +195,9 @@ export function resumoElegibilidade(e: Elegibilidade) {
   const motivos = Object.entries(e.flags ?? {}).filter(([, v]) => v === true).map(([k]) => k);
   return {
     event_id: e.event_id ?? null, encontrado: e.encontrado, elegivel: e.elegivel === true,
-    ja_analisado_pela_ia: e.ia_sucesso_previo === true, motivos_dispensa: motivos, evidencias: e.evidencias ?? 0,
+    ja_analisado_pela_ia: e.ia_sucesso_previo === true,
+    reanalisar_v3_sem_rascunho: e.reanalisar_v3_sem_rascunho === true,
+    motivos_dispensa: motivos, evidencias: e.evidencias ?? 0,
     modulo: e.modulo ?? null, id_evento: e.id_evento ?? null, status_editorial: e.status_editorial ?? null, revisao_humana: e.revisao_humana ?? null,
     regra_pre_ia: e.regra_pre_ia ?? null, faixa_vinculo: e.faixa_vinculo ?? null, score_antes: e.score_antes ?? null,
     execucao_criacao_id: e.execucao_criacao_id ?? null,

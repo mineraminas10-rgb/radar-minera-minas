@@ -43,6 +43,7 @@ export interface ExecInput {
   // --- operação assistida (analise_editorial) ---
   usar_api_real?: unknown;           // boolean OBRIGATÓRIO: false => nenhuma chamada paga (registra bloqueio)
   limite_ia?: unknown;               // inteiro 0..100 OBRIGATÓRIO: teto de chamadas reais do lote
+  reanalisar_v3_sem_rascunho?: unknown; // exceção única: migrar análise V3 sem rascunho para V4, com revalidação no servidor
 }
 
 export interface ExecOpts {
@@ -174,6 +175,9 @@ async function executarIAInterno(
     if (!Number.isInteger(input.limite_ia) || (input.limite_ia as number) < 0) throw new HttpError(400, 'limite_ia_obrigatorio', 'Informe limite_ia (inteiro de 0 a 100).');
     if ((input.limite_ia as number) > LIMITE_MAX_LOTE) throw new HttpError(400, 'limite_ia_maximo', `limite_ia máximo é ${LIMITE_MAX_LOTE}.`);
     limiteIa = input.limite_ia as number;
+    if (input.reanalisar_v3_sem_rascunho !== undefined && typeof input.reanalisar_v3_sem_rascunho !== 'boolean') {
+      throw new HttpError(400, 'dados_invalidos', 'reanalisar_v3_sem_rascunho deve ser verdadeiro/falso.');
+    }
   }
 
   // prompt versionado (operações de módulo) — nunca texto solto
@@ -288,7 +292,6 @@ async function executarIAInterno(
     versaoRegra = `${elig.regra_pre_ia ?? 'PRE_IA'}:${elig.score_antes?.versao_score ?? 'SEM_SCORE'}`.slice(0, 59);
     // o servidor decide a elegibilidade; o navegador só pode ADICIONAR motivos de dispensa, nunca remover
     const srv: Record<string, boolean> = { ...(elig.flags ?? {}) };
-       
     preIa = { ...preIa, ...srv } as PreIa;
   }
   const hashIn = await hashEntrada(payload.input);
@@ -385,9 +388,14 @@ async function executarIAInterno(
 
   // --- teto do lote: no máximo `limite_ia` (≤ 6) chamadas reais, 1 por evento, sem repetição de erro ---
   if (porDossie) {
-    // 1 chamada paga por caso no piloto: evento com análise de IA já concluída não é cobrado de novo (vale para qualquer lote)
+    // Exceção restrita: V3 concluída sem rascunho pode migrar uma vez para V4, apenas com elegibilidade atual aprovada.
     if (elegibilidade?.ia_sucesso_previo === true) {
-      return bloquear('bloqueado_limite', 409, 'evento_ja_analisado', 'Este evento já tem uma análise de IA concluída; o piloto faz 1 chamada paga por caso.', modelo, {});
+      const migracaoV3 = input.reanalisar_v3_sem_rascunho === true && versaoPrompt.endsWith('_V4')
+        && elegibilidade.elegivel === true && !!deps.repo.podeReanalisarV3SemRascunho
+        && await deps.repo.podeReanalisarV3SemRascunho(eventId as string);
+      if (!migracaoV3) {
+        return bloquear('bloqueado_limite', 409, 'evento_ja_analisado', 'Este evento já tem análise concluída; somente V3 sem rascunho pode migrar para V4 após nova validação de elegibilidade.', modelo, {});
+      }
     }
     const lote = await deps.repo.estadoLote(empresaId, LOTE_PILOTO_ID, eventId);
     if (lote.evento_ja_chamado) {
@@ -482,7 +490,7 @@ async function executarIAInterno(
     // fica contada), resposta bruta preservada para auditoria, nenhuma promoção de status.
     if (porDossie) {
       const incompleta = j.status === 'incomplete';
-      const v = incompleta ? { ok: false, erros: ['resposta_incompleta'], avisos: [] as string[], analise: undefined } : validarAnalise(texto, typeof payload.input === 'string' ? payload.input : '', nEvidencias);
+      const v = incompleta ? { ok: false, erros: ['resposta_incompleta'], avisos: [] as string[], analise: undefined } : validarAnalise(texto, typeof payload.input === 'string' ? payload.input : '', nEvidencias, versaoPrompt.endsWith('_V4'));
       if (!v.ok) {
         const resumoErro = `resposta_invalida: ${v.erros.slice(0, 6).join('; ')}`.slice(0, 480);
         await deps.repo.updateExecucao(execId, {
