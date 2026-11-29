@@ -195,11 +195,16 @@ export async function consultarElegibilidade(repo: Repo, ch: Chamador, body: Rec
   if (!Array.isArray(ids) || ids.length === 0 || ids.length > 500 || !ids.every(isUuid)) {
     throw new HttpError(400, 'dados_invalidos', 'event_ids deve ter de 1 a 500 UUIDs.');
   }
-  const itens = [];
-  for (const id of ids as string[]) {
-    const ev = await repo.getEvento(id.toLowerCase());
-    if (!ev || ev.empresa_id !== empresaId) { itens.push({ event_id: id, encontrado: false, elegivel: false, motivos_dispensa: ['evento_de_outra_empresa_ou_inexistente'] }); continue; }
-    itens.push(resumoElegibilidade(await repo.getElegibilidade(id.toLowerCase())));
-  }
+  const eventIds = (ids as string[]).map((id) => id.toLowerCase());
+  const elegibilidades = typeof repo.getElegibilidades === 'function'
+    ? await repo.getElegibilidades(eventIds)
+    : await Promise.all(eventIds.map((id) => repo.getElegibilidade(id)));
+  const itens = eventIds.map((id, i) => {
+    const eleg = elegibilidades[i];
+    if (!eleg?.encontrado || eleg.empresa_id?.toLowerCase() !== empresaId) {
+      return { event_id: id, encontrado: false, elegivel: false, motivos_dispensa: ['evento_de_outra_empresa_ou_inexistente'] };
+    }
+    return resumoElegibilidade(eleg);
+  });
   return { ok: true, lote_id: LOTE_PILOTO_ID, limite_max_lote: LIMITE_MAX_LOTE, itens };
 }
