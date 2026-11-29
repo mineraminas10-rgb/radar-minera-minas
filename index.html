@@ -365,7 +365,7 @@
     <h2 class="filaHeading" id="filaHeading">Fila do Editor</h2>
     <div class="toolbar">
       <input type="text" id="busca" placeholder="Busca livre: título, empresa, processo, decisão, palavras-chave…">
-      <label><input type="checkbox" id="mostrarTodos"> mostrar publicados/arquivados/descartados e fora da seleção (score &lt; 40)</label>
+      <label><input type="checkbox" id="mostrarTodos"> mostrar publicados/arquivados/descartados</label>
       <label id="iaPrimeiroLabel" hidden><input type="checkbox" id="iaPrimeiro"> analisados pela IA primeiro</label>
       <button id="btnRecarregar">↻ Atualizar</button>
     </div>
@@ -381,7 +381,7 @@
           <option value="rascunho">Rascunho</option><option value="pendente">Pendente</option>
           <option value="liberado_para_pre_release">Liberado p/ pré-release</option>
         </select></div>
-        <div class="filterField"><label>Prioridade editorial</label><select id="fPrioridade"><option value="">Todas</option><option value="A">A — Imediata</option><option value="B">B — Alta</option><option value="C">C — Avaliar</option><option value="D">D — Baixa/fora</option><option value="PENDENTE">Pendente</option></select></div>
+        <div class="filterField"><label>Prioridade editorial</label><select id="fPrioridade"><option value="">Todas</option><option value="A">A — Imediata</option><option value="B">B — Alta</option><option value="C">C — Avaliar</option><option value="D">D — Baixa</option><option value="PENDENTE">Pendente</option></select></div>
 
         <div class="filterField"><label>Score mínimo</label><input type="number" id="fScoreMin" min="0" max="100" step="1" placeholder="0"></div>
         <div class="filterField"><label>Score máximo</label><input type="number" id="fScoreMax" min="0" max="100" step="1" placeholder="100"></div>
@@ -532,8 +532,7 @@ function scoreParaRanking(vig){
 //   4) nenhum score                                         -> PENDENTE_DE_SCORE
 // Estrutura devolvida: score_valor, score_decisorio, score_estagio, score_versao, score_motivo
 // ============================================================================
-const SCORE_CORTE = 40;                         // decisório < 40 => fora da seleção (salvo gatilho forte)
-let EXIGE_SCORE_PARA_PUBLICAR = false;        // regra editorial: hoje quase todos os scores são preliminares; ligar só após homologação
+const SCORE_CORTE = 40;                         // limiar de prioridade; score baixo não exclui o assunto
 const NIVEIS_GATILHO_FORTE = ['CRITICO','ALTA','POTENCIAL_CRITICO_PENDENTE_EVIDENCIA','POTENCIAL_ALTA_PENDENTE_EVIDENCIA'];
 
 function decisaoScore(vig){
@@ -554,7 +553,7 @@ function faixaScore(valor){
   if(valor >= 80) return 'Muito forte';
   if(valor >= 60) return 'Forte';
   if(valor >= SCORE_CORTE) return 'Avaliar';
-  return 'Fora da seleção';
+  return 'Prioridade baixa';
 }
 
 const RANK_CRITICIDADE = { CRITICO:6, POTENCIAL_CRITICO_PENDENTE_EVIDENCIA:5, ALTA:4, POTENCIAL_ALTA_PENDENTE_EVIDENCIA:3, MEDIA:2, BAIXA:1, ROTINA:0 };
@@ -571,7 +570,7 @@ function situacaoFila(decisao, criticidade, statusEditorial){
     return { codigo:'SCORE_BAIXO_COM_GATILHO_FORTE', foraDaSelecao:false, regra:'SCORE_MENOR_40', motivo:'SCORE_BAIXO_COM_GATILHO_FORTE' };
   if(STATUS_COM_TRAVA_EDITORIAL.includes(statusEditorial))
     return { codigo:'FORA_DA_SELECAO_MANTIDO_POR_TRAVA', foraDaSelecao:false, regra:'SCORE_MENOR_40', motivo:'TRAVA_EDITORIAL_JA_APLICADA' };
-  return { codigo:'FORA_DA_SELECAO', foraDaSelecao:true, regra:'SCORE_MENOR_40', motivo:'DESCARTADO_POR_SCORE' };
+  return { codigo:'NA_SELECAO', foraDaSelecao:false, regra:'SCORE_MENOR_40', motivo:'PRIORIDADE_BAIXA' };
 }
 
 // Data material do caso (não só created_at): última atualização material > data do evento/ato > publicação > entrada.
@@ -596,7 +595,7 @@ function qualidadeEvidencia(e){
 //   A IMEDIATA  : criticidade CRITICO; ou atualização material de impacto crítico; ou score >= 80 com gatilho relevante e evidência suficiente
 //   B ALTA      : ALTA com score >= 40; ou score >= 60 com caso elegível e atual; ou atualização material relevante
 //   C AVALIAR   : MEDIA com score >= 40; ou score 40–59; ou ALTA/CRITICO com score < 40 mantido por SCORE_BAIXO_COM_GATILHO_FORTE
-//   D BAIXA/FORA: score decisório < 40 sem gatilho forte; criticidade BAIXA/ROTINA; fora da seleção
+//   D BAIXA: score decisório < 40 sem gatilho forte; criticidade BAIXA/ROTINA. D reduz a prioridade, não exclui o assunto.
 // Score provisório/ausente NUNCA rebaixa: só valem os critérios que não dependem de score (CRITICO => A, BAIXA/ROTINA => D,
 // atualização material); o resto fica PENDENTE.
 // Contrato opcional de dados (componentes do CRIT): atualizacao_material = { impacto: 'critico'|'relevante' },
@@ -604,12 +603,12 @@ function qualidadeEvidencia(e){
 // ============================================================================
 const JANELA_ATUALIDADE_DIAS = 90;                 // "atual" para a regra B de score 60–79 (parâmetro a confirmar)
 let agoraMs = () => Date.now();                     // sobrescrevível em teste
-const ROTULO_PRIORIDADE = { A:'IMEDIATA', B:'ALTA', C:'AVALIAR', D:'BAIXA/FORA', PENDENTE:'PENDENTE' };
+const ROTULO_PRIORIDADE = { A:'IMEDIATA', B:'ALTA', C:'AVALIAR', D:'BAIXA', PENDENTE:'PENDENTE' };
 const RANK_PRIORIDADE_EDITORIAL = { A:4, B:3, C:2, PENDENTE:1, D:0 };
 const TEXTO_MOTIVO_PRIORIDADE = {
   ATUALIZACAO_MATERIAL_CRITICA:'atualização material de impacto crítico', CRITICIDADE_CRITICO:'fato crítico ainda com urgência editorial',
   SCORE_80_COM_GATILHO_E_EVIDENCIA:'score ≥ 80 com gatilho relevante e evidência suficiente', ATUALIZACAO_MATERIAL_RELEVANTE:'atualização material relevante',
-  FORA_DA_SELECAO:'score decisório < 40, fora da seleção', CRITICIDADE_BAIXA_OU_ROTINA:'criticidade baixa ou de rotina',
+  FORA_DA_SELECAO:'decisão editorial já registrada', PRIORIDADE_BAIXA:'score abaixo do limiar de prioridade', CRITICIDADE_BAIXA_OU_ROTINA:'criticidade baixa ou de rotina',
   SCORE_BAIXO_COM_GATILHO_FORTE:'score baixo, mantido por gatilho forte', PENDENTE_DE_SCORE:'sem score: prioridade não rebaixada, aguardando score',
   SCORE_PROVISORIO:'score provisório: não rebaixa nem eleva, aguardando score homologado', CRITICIDADE_ALTA_COM_SCORE:'criticidade alta com score ≥ 40',
   SCORE_60_ELEGIVEL_E_ATUAL:'score ≥ 60 em caso elegível e atual', CRITICIDADE_MEDIA_COM_SCORE:'criticidade média com score ≥ 40',
@@ -660,7 +659,7 @@ function prioridadeEditorial(item){
   // --- B por atualização material relevante
   if(impacto === 'relevante') return mk2('B', 'ATUALIZACAO_MATERIAL_RELEVANTE');
   // --- D
-  if(sit.codigo === 'FORA_DA_SELECAO' || sit.codigo === 'FORA_DA_SELECAO_MANTIDO_POR_TRAVA') return mk2('D', 'FORA_DA_SELECAO');
+  if(sit.codigo === 'FORA_DA_SELECAO_MANTIDO_POR_TRAVA') return mk2('D', 'FORA_DA_SELECAO');
   if(baixa) return mk2('D', 'CRITICIDADE_BAIXA_OU_ROTINA');
   // --- gatilho forte com score baixo: nunca B, mantido para avaliar
   if(scoreBaixoPreservado) return mk2('C', 'SCORE_BAIXO_COM_GATILHO_FORTE', 'Score baixo, mantido por gatilho forte');
@@ -680,8 +679,6 @@ function bloqueiosPublicacao(item, acao){
   if(item.bloqueiosDb) return item.bloqueiosDb[acao === 'publicado' ? 'publicado' : 'pronto_para_publicar'] || [];   // regra do BANCO
   const e = item.event, r = [];       // MODO DE TRANSIÇÃO
   if(!e.pre_release || !String(e.pre_release).trim()) r.push('sem pré-release');
-  if(item.situacao && item.situacao.codigo === 'FORA_DA_SELECAO') r.push('score decisório < 40 (fora da seleção)');
-  if(EXIGE_SCORE_PARA_PUBLICAR && item.decisao && item.decisao.score_valor == null) r.push('PENDENTE_DE_SCORE');
   const pend = item.componentes && item.componentes.pendencias_bloqueantes;
   if(Array.isArray(pend) && pend.length) r.push('pendência editorial bloqueante');
   if(acao === 'publicado'){
@@ -1650,7 +1647,6 @@ function passaFiltro(item){
   const e = item.event;
   const mostrarTodos = document.getElementById('mostrarTodos').checked;
   if(!mostrarTodos && ['publicado','arquivado','descartado'].includes(e.status_editorial)) return false;
-  if(!mostrarTodos && item.situacao && item.situacao.foraDaSelecao) return false;   // fora da seleção (score < 40): continua no banco e aparece em "mostrar todos"
 
   const empresa = document.getElementById('fEmpresa').value;
   const municipio = document.getElementById('fMunicipio').value;
@@ -1732,10 +1728,9 @@ function renderFila(){
   const escopo = itensDaCarteiraSelecionada();
   const itens = escopo.filter(passaFiltro).sort(compararItens);
   const total = escopo.length;
-  const ocultosScore = document.getElementById('mostrarTodos').checked ? 0 : escopo.filter(i => i.situacao && i.situacao.foraDaSelecao).length;
   const motivosFallback = [...new Set(escopo.filter(i => i.regrasOrigem === 'fallback').map(i => i.regrasFallback))];
   const avisoFallback = motivosFallback.length ? ' · classificação local para evitar timeout da consulta editorial (' + motivosFallback.map(m => m === 'volume' ? 'fila grande' : 'tempo excedido').join(', ') + ')' : '';
-  document.getElementById('filterSummary').textContent = `${itens.length} de ${total} assunto(s)` + (ocultosScore ? ` · ${ocultosScore} fora da seleção (score < 40) oculto(s) — marque "mostrar" para ver` : '') + avisoFallback
+  document.getElementById('filterSummary').textContent = `${itens.length} de ${total} assunto(s)` + avisoFallback
     + (escopo.some(i => i.regrasOrigem === 'transicao') ? ' · regras da fila em MODO DE TRANSIÇÃO (o banco ainda não tem as regras)' : '');
 
   if(itens.length===0){
@@ -1899,9 +1894,9 @@ function cardHTML(item){
       <span><strong>Estágio:</strong> ${esc(dec.score_estagio || '—')}</span> ·
       <span><strong>Justificativa:</strong> ${esc(justResumo)}</span>
     </div>
-    ${sit.codigo==='FORA_DA_SELECAO' || sit.codigo==='FORA_DA_SELECAO_MANTIDO_POR_TRAVA' ? `<div class="avisoFila fora">FORA DA SELEÇÃO · ${esc(sit.motivo)} · regra ${esc(sit.regra)} · score ${esc(dec.score_valor)} (versão ${esc(dec.score_versao||'—')}, estágio ${esc(dec.score_estagio||'—')}). ${sit.codigo==='FORA_DA_SELECAO'?'Nada foi apagado: evidências, histórico e análises seguem no banco.':'Mantido na fila: já passou por decisão editorial humana.'}</div>` : ''}
-    ${sit.codigo==='SCORE_BAIXO_COM_GATILHO_FORTE' ? `<div class="avisoFila gatilho">SCORE_BAIXO_COM_GATILHO_FORTE · score ${esc(dec.score_valor)} < 40, mas a criticidade ${esc(critTxt)} impede o descarte automático.</div>` : ''}
-    ${sit.codigo==='PENDENTE_DE_SCORE' ? `<div class="avisoFila pendente">PENDENTE_DE_SCORE · sem score registrado: mantido na fila; prioridade por score aguarda avaliação.</div>` : ''}
+    ${sit.codigo==='FORA_DA_SELECAO_MANTIDO_POR_TRAVA' ? `<div class="avisoFila pendente">Decisão editorial já registrada. O score não altera esse status.</div>` : ''}
+    ${sit.codigo==='SCORE_BAIXO_COM_GATILHO_FORTE' ? `<div class="avisoFila gatilho">Score abaixo do corte prioritário; caso mantido na fila para análise.</div>` : ''}
+    ${sit.codigo==='PENDENTE_DE_SCORE' ? `<div class="avisoFila pendente">PENDENTE_DE_SCORE · sem score registrado; permanece na fila aguardando análise.</div>` : ''}
     <div class="titulo">${esc(e.titulo_fato || e.id_evento)}</div>
     ${(e.processo||e.tipo_evento||e.decisao||e.situacao_processual)?`<div class="sub">${[e.processo?('Processo: '+e.processo):'',e.tipo_evento?('Tipo: '+e.tipo_evento):'',e.decisao?('Decisão: '+e.decisao):'',e.situacao_processual?('Situação: '+e.situacao_processual):''].filter(Boolean).map(esc).join(' · ')}</div>`:''}
     ${e.resumo_factual?`<div class="resumo">${esc(e.resumo_factual)}</div>`:''}
@@ -1922,7 +1917,7 @@ function cardHTML(item){
       <summary>Fontes e evidências (${docs.length + evid.length})</summary>
       <ul class="srcList">${srcItems}</ul>
     </details>
-    ${pode('ia_assistida') ? `<details class="iaEvento" data-ia-event="${esc(e.id)}" data-revisao="${esc(e.revisao_humana || '')}" data-aviso-ia="${esc(item.ia ? (item.ia.pode ? '' : 'Não enviar à IA: ' + (item.ia.motivos || []).join(', ')) : (['FORA_DA_SELECAO','PENDENTE_DE_SCORE'].includes(sit.codigo) ? ('Não enviar à IA: ' + sit.codigo + (sit.regra ? ' (' + sit.regra + ')' : '')) : ''))}">
+    ${pode('ia_assistida') ? `<details class="iaEvento" data-ia-event="${esc(e.id)}" data-revisao="${esc(e.revisao_humana || '')}" data-aviso-ia="${esc(item.ia ? (item.ia.pode ? '' : 'Não enviar à IA: ' + (item.ia.motivos || []).join(', ')) : '')}">
       <summary>IA assistida${pode('ia_assistida_custo') ? '' : ' — leitura'}</summary>
       <div class="iaBody sub" style="margin-top:6px">Abra para carregar…</div>
     </details>` : ''}
@@ -2906,7 +2901,7 @@ const PILOTO_RECENTES = 250; // eventos mais recentes listados; consulta aceita 
 const PILOTO_EXTRAS_MAX = 100; // IDs manuais
 const PILOTO_CODIGO_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{2,79}$/;
 const PILOTO_MODULOS = ['M6_outorgas', 'M8_acidentes_ambientais', 'M9A_anm_movimentacoes'];
-const PILOTO_PROMPT = { m6: 'M6_ANALISE_EDITORIAL_V4', m8: 'M8_ANALISE_EDITORIAL_V4', m9a: 'M9A_ANALISE_EDITORIAL_V4' };
+const PILOTO_PROMPT = { m6: 'M6_ANALISE_EDITORIAL_V5', m8: 'M8_ANALISE_EDITORIAL_V5', m9a: 'M9A_ANALISE_EDITORIAL_V5' };
 // recusas que interrompem o lote inteiro (as demais só encerram aquele caso — e nunca há nova tentativa)
 const PILOTO_FATAIS = ['api_pausada', 'api_nao_configurada', 'credencial_ausente', 'modelo_nao_definido', 'modelo_sem_preco', 'limite_atingido',
   'limite_ia_do_lote', 'limite_ia_zero', 'usar_api_real_desligado', 'sem_permissao', 'nao_autenticado', 'trocar_senha', 'erro_provider', 'operacao_desconhecida', 'prompt_desconhecido'];
