@@ -92,9 +92,12 @@ export async function hashEntrada(input: string | Array<{ role: string; content:
 export async function hashChamada(p: {
   empresa_id: string; carteira_id?: string | null; evento: string | null; operacao: string; hash_entrada: string;
   versao_regra: string | null; versao_prompt: string; modelo: string; reasoning_effort: string;
+  reanalisar_v3_sem_rascunho?: string;
 }): Promise<string> {
-  // empresa + carteira + evento + operação + entrada + regra + prompt + modelo + esforço
-  return sha256([p.empresa_id, p.carteira_id ?? '', p.evento ?? '', p.operacao, p.hash_entrada, p.versao_regra ?? '', p.versao_prompt, p.modelo, p.reasoning_effort].join('|'));
+  // Mantém hashes anteriores estáveis; a reanálise V4 recebe namespace próprio.
+  const partes = [p.empresa_id, p.carteira_id ?? '', p.evento ?? '', p.operacao, p.hash_entrada, p.versao_regra ?? '', p.versao_prompt, p.modelo, p.reasoning_effort];
+  if (p.reanalisar_v3_sem_rascunho) partes.push(`reanalisar_v3_sem_rascunho:${p.reanalisar_v3_sem_rascunho}`);
+  return sha256(partes.join('|'));
 }
 
 export const sha256Hex = sha256;
