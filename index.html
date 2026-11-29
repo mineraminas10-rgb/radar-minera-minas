@@ -1478,20 +1478,31 @@ async function carregarFila(){
     // Fila única: todos os eventos são carregados diretamente de events.
     // O campo tecnico "modulo" pode continuar existindo no banco por compatibilidade,
     // mas não é consultado, exibido, filtrado nem usado para separar a interface.
-    const { data: allEvents, error: eEv } = await comLimiteDeTempo(
-      sb.from('events')
-        .select(`id, id_evento, carteira_id, titulo_fato, resumo_factual, empresa, municipio, fonte_id,
-          status_editorial, revisao_humana, pre_release, url_oficial, data_evento, data_publicacao, created_at, processo, tipo_evento,
-          decisao, situacao_processual, proximo_marco, palavras_chave, justificativa_editorial,
-          event_scores ( score_bruto, score_normalizado, score_relevancia, componentes, prioridade, justificativa_score, versao_score, vigente, estagio ),
-          documentos ( id, url, tipo, orgao ),
-          evidencias ( id, resumo_extraido, trecho_literal ),
-          checklist_editorial ( pergunta_numero, resposta )`)
-        .eq('empresa_id', clienteSelecionado),
-      TIMEOUT_MS, 'events'
-    );
-    if (!escopoVigente(esc0)) return;
-    if (eEv) throw eEv;
+        // O PostgREST limita cada resposta. Paginar evita omitir eventos antigos da fila.
+    const TAMANHO_PAGINA_FILA = 500;
+    const allEvents = [];
+    const selectEventos = `id, id_evento, carteira_id, titulo_fato, resumo_factual, empresa, municipio, fonte_id,
+      status_editorial, revisao_humana, pre_release, url_oficial, data_evento, data_publicacao, created_at, processo, tipo_evento,
+      decisao, situacao_processual, proximo_marco, palavras_chave, justificativa_editorial,
+      event_scores ( score_bruto, score_normalizado, score_relevancia, componentes, prioridade, justificativa_score, versao_score, vigente, estagio ),
+      documentos ( id, url, tipo, orgao ),
+      evidencias ( id, resumo_extraido, trecho_literal ),
+      checklist_editorial ( pergunta_numero, resposta )`;
+    for (let offset = 0; ; offset += TAMANHO_PAGINA_FILA) {
+      const { data: pagina, error: eEv } = await comLimiteDeTempo(
+        sb.from('events').select(selectEventos)
+          .eq('empresa_id', clienteSelecionado)
+          .order('created_at', { ascending: false }).order('id', { ascending: false })
+          .range(offset, offset + TAMANHO_PAGINA_FILA - 1),
+        TIMEOUT_MS, 'events'
+      );
+      if (!escopoVigente(esc0)) return;
+      if (eEv) throw eEv;
+      const linhas = pagina || [];
+      allEvents.push(...linhas);
+      if (linhas.length < TAMANHO_PAGINA_FILA) break;
+    }
+
 
     // Em filas grandes, evita a RPC editorial, que pode exceder o statement_timeout.
     // montarItemFila aplica as regras locais e a tela informa essa condição ao editor.
