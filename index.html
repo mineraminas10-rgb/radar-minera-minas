@@ -2930,7 +2930,7 @@ function iaRespostaHTML(texto){
     } else if (v && typeof v === 'object') {
       corpo = esc(v.texto || '');
       if (Array.isArray(v.citacoes) && v.citacoes.length) corpo += ` <span class="sub">[evidências: ${v.citacoes.map(esc).join(', ')}]</span>`;
-      if (v.rascunho_pre_release) corpo += `<div class="sub" style="margin-top:4px"><b>Rascunho de pré-release (não aplicado ao evento):</b> ${esc(v.rascunho_pre_release)}</div>`;
+      if (v.rascunho_pre_release) corpo += `<div class="sub" style="margin-top:4px"><b>Rascunho de pré-release:</b> ${esc(v.rascunho_pre_release)}</div>`;
     } else corpo = esc(v == null ? '—' : v);
     return `<div style="margin-top:6px"><b>${esc(rot)}</b><div>${corpo}</div></div>`;
   }).join('');
