@@ -164,7 +164,7 @@ export interface Repo {
   // Idempotência: última execução de SUCESSO real (não 'reutilizado') com esta chave lógica.
   buscarSucessoPorHash(empresaId: string, hashChamada: string): Promise<SucessoPrevio | null>;
   // --- operação assistida (analise_editorial) ---
-  getElegibilidade(eventId: string): Promise<Elegibilidade>;
+  getElegibilidade(eventId: string): Promise<Elegibilidade>; getElegibilidades?(eventIds: string[]): Promise<Elegibilidade[]>;
   getDossie(eventId: string): Promise<Dossie | null>;
   // chamadas REAIS (pendente/sucesso/erro) já feitas no lote, e se este evento já teve uma
   estadoLote(empresaId: string, loteId: string, eventId: string | null): Promise<EstadoLote>;
