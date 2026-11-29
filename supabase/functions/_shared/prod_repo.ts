@@ -19,7 +19,7 @@ export function admin() {
 export const falha = (ctx: string, e: { message?: string } | null) => { if (e) throw new Error(`${ctx}: ${e.message}`); };
 export const n = (v: unknown) => (v === null || v === undefined ? null : Number(v));
 
-export function criarRepo(db = admin()): Repo {
+export function criarRepo(db = admin()): Repo & { getElegibilidades(eventIds: string[]): Promise<Elegibilidade[]> } {
   return {
     async getPerfil(userId) {
       const { data, error } = await db.from('usuarios_perfil').select('id, role, nome, ativo').eq('id', userId).maybeSingle();
@@ -91,12 +91,12 @@ export function criarRepo(db = admin()): Repo {
       };
     },
     async getElegibilidade(eventId) {
-      const { data, error } = await db.rpc('ia_elegibilidade_evento', { p_event_id: eventId });
+      const { data, error } = await db.rpc('ia_elegibilidade_evento_para_ia', { p_event_id: eventId });
       falha('elegibilidade', error);
       const r = (data ?? {}) as Record<string, unknown>;
       return { ...r, encontrado: r.encontrado === true, elegivel: r.elegivel === true, flags: (r.flags ?? {}) as Record<string, boolean> } as Elegibilidade;
     },
-    async getDossie(eventId) {
+    async getElegibilidades(eventIds: string[]) { const { data, error } = await db.rpc('ia_elegibilidade_eventos_para_ia', { p_event_ids: eventIds }); falha('elegibilidade_lote', error); return (Array.isArray(data) ? data : []) as Elegibilidade[]; }, async getDossie(eventId) {
       const { data, error } = await db.rpc('ia_dossie_evento', { p_event_id: eventId, p_max_evidencias: 12 });
       falha('dossie', error);
       return (data as Dossie | null) ?? null;
