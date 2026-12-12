@@ -1,0 +1,104 @@
+{
+  "schema": "radar-carta/1",
+  "tipo": "carta-base",
+  "tema": "outorgas-agua",
+  "alimenta_modulos": [
+    "M6"
+  ],
+  "versao": "base-2026-12-12.1",
+  "status": "rascunho",
+  "fonte_dos_valores": "Constantes do código em main f91aef8 (29/11/2026), copiadas sem alteração. Conferidas por coletores/comum/test_carta_paridade.py.",
+  "cartas_em_texto": [
+    {
+      "documento": "Carta_Operacional_Modulo_6_Outorgas",
+      "versao_que_o_codigo_segue": "v0.8 Consolidada",
+      "versao_vigente_no_drive": "v1.0 Consolidada (04/12/2026)"
+    }
+  ],
+  "nota": "Etapa 1: nenhum coletor lê este arquivo ainda. Mudar um valor aqui não muda a coleta; o teste de paridade falha até o código ser mudado junto.",
+  "modulos": {
+    "M6": {
+      "rotas": {
+        "versao": "ROTAS-V1",
+        "usar": [
+          "descoberta",
+          "estruturada",
+          "complementares"
+        ]
+      },
+      "vinculo": {
+        "termos_mineral": [
+          "minerio",
+          "mineracao",
+          "mina",
+          "lavra",
+          "beneficiamento",
+          "barragem de rejeito",
+          "rejeito",
+          "minerario",
+          "anm",
+          "pesquisa mineral",
+          "extracao mineral",
+          "minerodutos",
+          "pelotizacao",
+          "usina de pelotizacao"
+        ],
+        "termos_nao_mineral_explicito": [
+          "irrigacao",
+          "consumo humano",
+          "consumo animal",
+          "dessedentacao",
+          "agroindustria",
+          "agricola",
+          "agropecuaria",
+          "lazer",
+          "turismo",
+          "saneamento",
+          "esgoto",
+          "abastecimento publico",
+          "piscicultura",
+          "lavagem de veiculos",
+          "limpeza"
+        ]
+      },
+      "score": {
+        "maximos_pontos": {
+          "consequencia_operacional_regulatoria": 20,
+          "dimensao_hidrica_fisica": 20,
+          "risco_conflito_interesse_publico": 15,
+          "materialidade_evento": 15,
+          "novidade_sinal_temporal": 10,
+          "cruzamentos_historico": 10,
+          "relevancia_empresa_projeto": 5,
+          "potencial_exclusividade": 5
+        },
+        "faixas_pontos": [
+          [
+            80,
+            100,
+            "A"
+          ],
+          [
+            60,
+            79,
+            "B"
+          ],
+          [
+            35,
+            59,
+            "C"
+          ],
+          [
+            0,
+            34,
+            "D"
+          ]
+        ]
+      },
+      "checklist": {
+        "limiar_grau_alta": 0.75,
+        "limiar_grau_media": 0.4
+      }
+    }
+  }
+}

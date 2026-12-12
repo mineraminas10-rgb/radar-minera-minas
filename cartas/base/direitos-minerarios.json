@@ -1,0 +1,226 @@
+{
+  "schema": "radar-carta/1",
+  "tipo": "carta-base",
+  "tema": "direitos-minerarios",
+  "alimenta_modulos": [
+    "M9A"
+  ],
+  "versao": "base-2026-12-12.1",
+  "status": "rascunho",
+  "fonte_dos_valores": "Constantes do código em main f91aef8 (29/11/2026), copiadas sem alteração. Conferidas por coletores/comum/test_carta_paridade.py.",
+  "cartas_em_texto": [
+    {
+      "documento": "Carta_Operacional_Modulo_9A_Movimentacoes_ANM",
+      "versao_que_o_codigo_segue": "v1.0 (19/09/2026) + Revisão e Calibração de Scores M8/M9A",
+      "versao_vigente_no_drive": "v1.2 (04/12/2026)"
+    }
+  ],
+  "nota": "Etapa 1: nenhum coletor lê este arquivo ainda. Mudar um valor aqui não muda a coleta; o teste de paridade falha até o código ser mudado junto.",
+  "modulos": {
+    "M9A": {
+      "rotas": {
+        "versao": "ROTAS-V1",
+        "usar": [
+          "descoberta",
+          "estruturada",
+          "confirmacao",
+          "alternativas",
+          "complementares"
+        ]
+      },
+      "criticidade": {
+        "arquivo": "coletores/comum/criticidade_parametros_v1_3.json",
+        "versao_regra": "CRIT-V1.3",
+        "versao_parametros": "CRIT-PARAMS-V1.3",
+        "sha256": "dddddc5ab113cea23a601157e56b3b3089bf08947e3717cd717e451f9ae5a89a",
+        "nota": "A carta-base referencia o arquivo de parâmetros de criticidade em vez de copiá-lo; o sha256 garante que é o mesmo arquivo."
+      },
+      "watchlist": {
+        "empresas_relevantes": [
+          "anglo american",
+          "anglogold",
+          "anglogold ashanti",
+          "csn",
+          "itaminas",
+          "kinross",
+          "nexa",
+          "samarco",
+          "usiminas",
+          "vale"
+        ],
+        "minerais_estrategicos": [
+          "cobalto",
+          "ferro",
+          "fosfato",
+          "grafite",
+          "litio",
+          "lítio",
+          "manganes",
+          "manganês",
+          "niobio",
+          "niquel",
+          "nióbio",
+          "níquel",
+          "ouro",
+          "terras raras",
+          "titanio",
+          "titânio"
+        ]
+      },
+      "familias_eventos": {
+        "mudanca_material": [
+          "caducidade",
+          "cessao",
+          "cessão",
+          "concessao",
+          "concessão",
+          "decaimento",
+          "indisponibilidade",
+          "interdicao",
+          "interdição",
+          "penhora",
+          "renuncia",
+          "renúncia",
+          "transferencia",
+          "transferência"
+        ],
+        "decaimento_caducidade_interdicao_lavra": [
+          "caducidade",
+          "decaimento",
+          "interdicao de concessao de lavra",
+          "interdição de concessão de lavra"
+        ],
+        "autorizacao_extracao": [
+          "guia de utilizacao",
+          "guia de utilização",
+          "portaria de lavra"
+        ],
+        "avanco_pesquisa_aprovado": [
+          "reavaliacao aprovada",
+          "reavaliação aprovada",
+          "relatorio aprovado",
+          "relatório aprovado"
+        ],
+        "alvara_comum": [
+          "alvara comum de pesquisa",
+          "alvara de pesquisa",
+          "alvará de pesquisa"
+        ],
+        "reserva_substancia": [
+          "nova substancia",
+          "nova substância",
+          "reavaliacao de reserva",
+          "reavaliação de reserva"
+        ],
+        "rotina": [
+          "documento diverso",
+          "juntada",
+          "pagamento de tah",
+          "protocolo",
+          "ral"
+        ],
+        "exigencia_generica": [
+          "exigencia",
+          "exigência"
+        ],
+        "retificacao": [
+          "retificacao",
+          "retificação"
+        ],
+        "fora_do_escopo": [
+          "barragem",
+          "auto de infracao",
+          "multa",
+          "cfem",
+          "agua mineral",
+          "fiscalizacao"
+        ],
+        "complementares": [
+          [
+            "decisao de decaimento",
+            "instauracao de decaimento",
+            "intimacao para defesa"
+          ],
+          [
+            "decisao de caducidade",
+            "instauracao de caducidade",
+            "intimacao para defesa"
+          ]
+        ]
+      },
+      "classificacao_situacao": {
+        "sufixos_concluido": [
+          "aprovada",
+          "aprovado",
+          "autorizada",
+          "autorizado",
+          "averbada",
+          "averbado",
+          "deferida",
+          "publ"
+        ],
+        "sufixos_em_tramite": [
+          "aplicada",
+          "protoc",
+          "requerimento"
+        ],
+        "sufixos_negativo": [
+          "anulada",
+          "cancelada",
+          "devolvida",
+          "indeferida",
+          "negada",
+          "revogacao"
+        ]
+      },
+      "score": {
+        "versao_regra": "SCORE-M9A-V0.3",
+        "pesos": {
+          "mudanca_material_direito": 4,
+          "autorizacao_extracao": 3,
+          "avanco_pesquisa": 3,
+          "alvara_comum_pesquisa": 2,
+          "dimensao_objetiva": 2,
+          "empresa_relevante": 1,
+          "mineral_estrategico": 2,
+          "reserva_ou_substancia": 1,
+          "varios_municipios": 1
+        },
+        "redutores": {
+          "rotina": -5,
+          "exigencia_generica": -3,
+          "retificacao_formal": -2
+        },
+        "teto_normalizacao_pontos": 10.0,
+        "pisos_semanticos": [
+          [
+            "piso A: decaimento/caducidade/interdição de concessão de lavra",
+            8.0
+          ]
+        ],
+        "tetos_semanticos": [
+          [
+            "teto: rotina não gera prioridade",
+            1.0
+          ],
+          [
+            "teto: exigência genérica não vira alerta",
+            4.0
+          ],
+          [
+            "teto B: relatório de pesquisa aprovado",
+            7.0
+          ],
+          [
+            "teto C: alvará comum de pesquisa",
+            4.0
+          ]
+        ]
+      },
+      "checklist": {
+        "limiar_grau_alta": 0.75,
+        "limiar_grau_media": 0.4
+      }
+    }
+  }
+}
