@@ -42,7 +42,7 @@ jobs:
           pip install -r coletores/m6_outorgas/requirements.txt -r coletores/m8_acidentes/requirements.txt -r coletores/m9a_movimentacoes/requirements.txt
       - name: Testes do validador
         working-directory: coletores/comum
-        run: python -m unittest test_validar_cartas.py test_carta_paridade.py -v
+        run: python -m unittest test_validar_cartas.py test_carta_paridade.py test_carteira_evento.py -v
       - name: Validar cartas (bloqueante)
         run: python coletores/comum/validar_cartas.py
 

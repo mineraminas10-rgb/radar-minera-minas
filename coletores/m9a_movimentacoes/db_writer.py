@@ -169,13 +169,16 @@ def listar_ids_evento_m9a(sb: Client, empresa_id: str, pagina: int = 1000) -> se
 
 def upsert_caso_editorial(sb: Client, id_evento: str, campos_evento: dict, execucao_id: str,
                            empresa_id: Optional[str] = None) -> tuple:
+    carteira_id = _escopo().carteira_da_execucao(sb, execucao_id)
     existente = buscar_evento_por_id_evento(sb, id_evento, empresa_id)
     if existente is None:
         payload = {"id_evento": id_evento, "modulo": MODULO,
-                   "execucao_criacao_id": execucao_id, "empresa_id": empresa_id, **campos_evento}
+                   "execucao_criacao_id": execucao_id, "empresa_id": empresa_id, "carteira_id": carteira_id, **campos_evento}
         r = sb.table("events").insert(payload).execute()
         return r.data[0]["id"], True
 
+    if carteira_id and not existente.get("carteira_id"):
+        campos_evento = {**campos_evento, "carteira_id": carteira_id}
     diffs = {}
     for campo, valor_novo in campos_evento.items():
         valor_anterior = existente.get(campo)

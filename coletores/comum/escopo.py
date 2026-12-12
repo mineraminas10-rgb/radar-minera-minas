@@ -59,3 +59,19 @@ def resolver_escopo(sb, url_base: str, empresa_id: Optional[str] = None, carteir
     if len(ids) > 1:
         raise EscopoInvalido(f"{len(ids)} carteiras da empresa {emp} usam a fonte {fonte['id']}; defina RADAR_CARTEIRA_ID para escolher uma.")
     return {"id": fonte["id"], "empresa_id": emp, "carteira_id": ids[0]}
+
+
+_CARTEIRA_POR_EXECUCAO: dict = {}
+
+
+def carteira_da_execucao(sb, execucao_id: Optional[str]) -> Optional[str]:
+    """Carteira da execução que criou/atualizou o evento (execucoes.carteira_id, sempre preenchida).
+
+    O evento precisa levar a mesma carteira: o trigger do banco só herda carteira de regras_evento (vazia), então
+    sem isto o evento fica "Sem carteira" na Fila do Editor. Uma leitura por execução (cache em memória)."""
+    if not execucao_id:
+        return None
+    if execucao_id not in _CARTEIRA_POR_EXECUCAO:
+        r = sb.table("execucoes").select("carteira_id").eq("id", execucao_id).limit(1).execute().data or []
+        _CARTEIRA_POR_EXECUCAO[execucao_id] = (r[0] or {}).get("carteira_id") if r else None
+    return _CARTEIRA_POR_EXECUCAO[execucao_id]
