@@ -35,34 +35,54 @@ Duas interpretações minhas que valem confirmar com a Rapha:
 from typing import Optional
 from scoring import SignaisM9A
 import classificacao_scm as clsf
+# Valores editoriais: lidos da carta (cartas/base/*.json); o valor escrito abaixo é o padrão do código,
+# usado só com RADAR_CARTAS_ORIGEM=codigo. Ver coletores/comum/cartas_config.py.
+import os as _os_cartas
+import sys as _sys_cartas
+_COMUM_CARTAS = _os_cartas.path.join(_os_cartas.path.dirname(_os_cartas.path.abspath(__file__)), "..", "comum")
+if _COMUM_CARTAS not in _sys_cartas.path:
+    _sys_cartas.path.insert(0, _COMUM_CARTAS)
+import cartas_config  # noqa: E402
+
 
 EMPRESAS_RELEVANTES = {
     "vale", "csn", "anglogold", "anglogold ashanti", "kinross",
     "anglo american", "usiminas", "samarco", "nexa", "itaminas",
 }
+EMPRESAS_RELEVANTES = cartas_config.valor("direitos-minerarios", "modulos.M9A.watchlist.empresas_relevantes", EMPRESAS_RELEVANTES)
 
 MINERAIS_ESTRATEGICOS = {
     "ferro", "ouro", "litio", "lítio", "manganes", "manganês", "niobio",
     "nióbio", "grafite", "terras raras", "cobalto", "niquel", "níquel",
     "fosfato", "titanio", "titânio",
 }
+MINERAIS_ESTRATEGICOS = cartas_config.valor("direitos-minerarios", "modulos.M9A.watchlist.minerais_estrategicos", MINERAIS_ESTRATEGICOS)
 
 EVENTOS_MUDANCA_MATERIAL = {
     "decaimento", "caducidade", "cessao", "cessão", "transferencia",
     "transferência", "penhora", "indisponibilidade", "interdicao",
     "interdição", "renuncia", "renúncia", "concessao", "concessão",
 }
+EVENTOS_MUDANCA_MATERIAL = cartas_config.valor("direitos-minerarios", "modulos.M9A.familias_eventos.mudanca_material", EVENTOS_MUDANCA_MATERIAL)
 EVENTOS_DECAIMENTO_CADUCIDADE_INTERDICAO_LAVRA = {
     "decaimento", "caducidade", "interdicao de concessao de lavra",
     "interdição de concessão de lavra",
 }
+EVENTOS_DECAIMENTO_CADUCIDADE_INTERDICAO_LAVRA = cartas_config.valor("direitos-minerarios", "modulos.M9A.familias_eventos.decaimento_caducidade_interdicao_lavra", EVENTOS_DECAIMENTO_CADUCIDADE_INTERDICAO_LAVRA)
 EVENTOS_AUTORIZACAO_EXTRACAO = {"guia de utilizacao", "guia de utilização", "portaria de lavra"}
+EVENTOS_AUTORIZACAO_EXTRACAO = cartas_config.valor("direitos-minerarios", "modulos.M9A.familias_eventos.autorizacao_extracao", EVENTOS_AUTORIZACAO_EXTRACAO)
 EVENTOS_AVANCO_PESQUISA_APROVADO = {"relatorio aprovado", "relatório aprovado", "reavaliacao aprovada", "reavaliação aprovada"}
+EVENTOS_AVANCO_PESQUISA_APROVADO = cartas_config.valor("direitos-minerarios", "modulos.M9A.familias_eventos.avanco_pesquisa_aprovado", EVENTOS_AVANCO_PESQUISA_APROVADO)
 EVENTOS_ALVARA_COMUM = {"alvara de pesquisa", "alvará de pesquisa", "alvara comum de pesquisa"}
+EVENTOS_ALVARA_COMUM = cartas_config.valor("direitos-minerarios", "modulos.M9A.familias_eventos.alvara_comum", EVENTOS_ALVARA_COMUM)
 EVENTOS_RESERVA_SUBSTANCIA = {"nova substancia", "nova substância", "reavaliacao de reserva", "reavaliação de reserva"}
+EVENTOS_RESERVA_SUBSTANCIA = cartas_config.valor("direitos-minerarios", "modulos.M9A.familias_eventos.reserva_substancia", EVENTOS_RESERVA_SUBSTANCIA)
 EVENTOS_ROTINA = {"protocolo", "juntada", "pagamento de tah", "ral", "documento diverso"}
+EVENTOS_ROTINA = cartas_config.valor("direitos-minerarios", "modulos.M9A.familias_eventos.rotina", EVENTOS_ROTINA)
 EVENTOS_EXIGENCIA_GENERICA = {"exigencia", "exigência"}
+EVENTOS_EXIGENCIA_GENERICA = cartas_config.valor("direitos-minerarios", "modulos.M9A.familias_eventos.exigencia_generica", EVENTOS_EXIGENCIA_GENERICA)
 EVENTOS_RETIFICACAO = {"retificacao", "retificação"}
+EVENTOS_RETIFICACAO = cartas_config.valor("direitos-minerarios", "modulos.M9A.familias_eventos.retificacao", EVENTOS_RETIFICACAO)
 
 
 def _norm(v: Optional[str]) -> str:

@@ -6,8 +6,26 @@ O texto completo de cada carta continua nas Cartas Operacionais do Google Drive
 
 ## Etapa 1 (esta pasta, 12/12/2026)
 
-`base/` contém as cartas-base: os valores que hoje estão no código, copiados sem
-alteração. Nenhum coletor lê estes arquivos ainda, então a coleta não muda.
+`base/` contém as cartas-base: os valores que estavam no código, copiados sem
+alteração.
+
+## Etapa 2: os coletores leem a carta
+
+M6, M8, M9A e o filtro de descoberta passam a usar o valor da carta. Cada constante
+continua escrita no código como valor padrão, seguida de uma linha como
+
+    PESOS_M9A = cartas_config.valor("direitos-minerarios", "modulos.M9A.score.pesos", PESOS_M9A)
+
+(`coletores/comum/cartas_config.py`). Regras:
+
+- `RADAR_CARTAS_ORIGEM=carta` (padrão) usa a carta; `RADAR_CARTAS_ORIGEM=codigo`
+  ignora as cartas e usa o valor escrito no código (reversão sem mexer em arquivo).
+- Carta ausente, JSON inválido ou campo faltando interrompe o coletor na hora de
+  carregar (`ErroCarta`), em vez de rodar com metade da configuração.
+- Enquanto as cartas-base forem iguais ao código, a coleta não muda. Mudar um valor
+  aqui muda a coleta, e o teste de paridade passa a apontar a diferença até o padrão
+  do código ser atualizado junto.
+- `coletores/comum/test_cartas_config.py` prova que o valor da carta chega ao coletor.
 
 | Arquivo | Tema | Módulos |
 | --- | --- | --- |
@@ -37,5 +55,5 @@ expressões regulares de extração, tamanhos de download e `HOSTS_OFICIAIS`.
 
 ## Reverter
 
-Apagar a pasta `cartas/` e o arquivo `coletores/comum/test_carta_paridade.py`.
-Nada mais foi alterado.
+Etapa 2: definir `RADAR_CARTAS_ORIGEM=codigo` no workflow, ou reverter o commit da etapa 2.
+Etapa 1: apagar a pasta `cartas/` e o arquivo `coletores/comum/test_carta_paridade.py`.

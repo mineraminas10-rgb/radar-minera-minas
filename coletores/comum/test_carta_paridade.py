@@ -24,7 +24,8 @@ DIR_CARTAS = os.path.join(RAIZ, "cartas", "base")
 # Nomes de módulo que se repetem entre os coletores (signals.py, scoring.py...):
 # precisam sair de sys.modules antes de importar o mesmo nome de outro diretório.
 _NOMES_LOCAIS = ("signals", "scoring", "checklist_editorial", "extractor", "classificacao_scm",
-                 "ingestao_scm", "consolidacao", "db_writer", "discovery", "campos_comunicado")
+                 "ingestao_scm", "consolidacao", "db_writer", "discovery", "campos_comunicado",
+                 "portas_editoriais")
 
 # caminho dentro da carta  ->  (diretório do coletor, módulo, constante)
 MAPA = {
@@ -117,11 +118,19 @@ def importar(diretorio: str, modulo: str):
     caminho = os.path.join(COLETORES, diretorio)
     for nome in _NOMES_LOCAIS:
         sys.modules.pop(nome, None)
+    # Compara a carta com o padrão escrito no código: com a origem "carta" o módulo
+    # já carregaria o valor da própria carta e a comparação seria sempre verdadeira.
+    anterior = os.environ.get("RADAR_CARTAS_ORIGEM")
+    os.environ["RADAR_CARTAS_ORIGEM"] = "codigo"
     sys.path[:0] = [caminho, AQUI]
     try:
         return importlib.import_module(modulo)
     finally:
         del sys.path[:2]
+        if anterior is None:
+            os.environ.pop("RADAR_CARTAS_ORIGEM", None)
+        else:
+            os.environ["RADAR_CARTAS_ORIGEM"] = anterior
 
 
 def carregar_carta(tema: str) -> dict:

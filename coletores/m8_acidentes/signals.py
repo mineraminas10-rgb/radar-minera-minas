@@ -31,6 +31,15 @@ from dataclasses import dataclass
 from typing import Optional
 
 from scoring import SignaisVinculo, SignaisGravidade
+# Valores editoriais: lidos da carta (cartas/base/*.json); o valor escrito abaixo é o padrão do código,
+# usado só com RADAR_CARTAS_ORIGEM=codigo. Ver coletores/comum/cartas_config.py.
+import os as _os_cartas
+import sys as _sys_cartas
+_COMUM_CARTAS = _os_cartas.path.join(_os_cartas.path.dirname(_os_cartas.path.abspath(__file__)), "..", "comum")
+if _COMUM_CARTAS not in _sys_cartas.path:
+    _sys_cartas.path.insert(0, _COMUM_CARTAS)
+import cartas_config  # noqa: E402
+
 
 # ----------------------------------------------------------------------------
 # Vocabulário — carta §8 (vínculo) e §9/§10 (gravidade/gatilhos)
@@ -39,18 +48,22 @@ from scoring import SignaisVinculo, SignaisGravidade
 _KW_MODALIDADE_MINERACAO = [
     "mineração", "minerário", "minerária", "lavra", "atividade minerária",
 ]
+_KW_MODALIDADE_MINERACAO = cartas_config.valor("acidentes-ambientais", "modulos.M8.vinculo.termos_modalidade_mineracao", _KW_MODALIDADE_MINERACAO)
 _KW_MATERIAL_MINERAL = [
     "minério", "minerio", "rejeito", "polpa mineral", "polpa de minério",
     "estéril", "esteril", "sedimento", "turbidez",
 ]
+_KW_MATERIAL_MINERAL = cartas_config.valor("acidentes-ambientais", "modulos.M8.vinculo.termos_material_mineral", _KW_MATERIAL_MINERAL)
 _KW_INSUMO_ESTRUTURA = [
     "nitrato de amônia", "nitrato de amonia", "polímero", "polimero",
     "sump", "cava", "pilha de estéril", "usina", "barragem", "sirene",
 ]
+_KW_INSUMO_ESTRUTURA = cartas_config.valor("acidentes-ambientais", "modulos.M8.vinculo.termos_insumo_estrutura", _KW_INSUMO_ESTRUTURA)
 _KW_ACIDENTE_RODOVIARIO = [
     "tombamento", "acidente rodoviário", "acidente rodoviario",
     "transporte rodoviário", "transporte rodoviario",
 ]
+_KW_ACIDENTE_RODOVIARIO = cartas_config.valor("acidentes-ambientais", "modulos.M8.vinculo.termos_acidente_rodoviario", _KW_ACIDENTE_RODOVIARIO)
 # Produtos claramente não-minerários vistos na amostra negativa — carta
 # §12: pigmento, produto industrial, carvão vegetal, óleos lubrificantes,
 # emulsão asfáltica, cimento asfáltico, leite cru, tintas.
@@ -60,6 +73,7 @@ _KW_PRODUTO_NAO_MINERARIO = [
     "emulsão asfáltica", "emulsao asfaltica", "cimento asfáltico",
     "cimento asfaltico", "leite cru", "tinta", "usina de asfalto",
 ]
+_KW_PRODUTO_NAO_MINERARIO = cartas_config.valor("acidentes-ambientais", "modulos.M8.vinculo.termos_produto_nao_minerario", _KW_PRODUTO_NAO_MINERARIO)
 
 _KW_MUNICIPIOS_MINERADORES = [
     # lista não-exaustiva de municípios mineradores citados na própria
@@ -69,14 +83,20 @@ _KW_MUNICIPIOS_MINERADORES = [
     "sabara", "mariana", "barão de cocais", "barao de cocais", "itabira",
     "itatiaiuçu", "itatiaiucu",
 ]
+_KW_MUNICIPIOS_MINERADORES = cartas_config.valor("acidentes-ambientais", "modulos.M8.vinculo.municipios_mineradores", _KW_MUNICIPIOS_MINERADORES)
 
 _KW_CURSO_DAGUA = ["córrego", "corrego", "ribeirão", "ribeirao", "rio ", "curso d'água", "curso dagua", "captação", "captacao", "abastecimento"]
+_KW_CURSO_DAGUA = cartas_config.valor("acidentes-ambientais", "modulos.M8.gravidade.termos_curso_dagua", _KW_CURSO_DAGUA)
 _KW_RISCO_ESTRUTURAL = ["barragem", "sirene", "rompimento", "risco de rompimento", "interrupção de abastecimento", "interrupcao de abastecimento"]
+_KW_RISCO_ESTRUTURAL = cartas_config.valor("acidentes-ambientais", "modulos.M8.gravidade.termos_risco_estrutural", _KW_RISCO_ESTRUTURAL)
 _KW_VITIMAS_EVACUACAO = ["vítima", "vitima", "evacuação", "evacuacao", "bloqueio", "risco à comunidade", "risco a comunidade"]
+_KW_VITIMAS_EVACUACAO = cartas_config.valor("acidentes-ambientais", "modulos.M8.gravidade.termos_vitimas_evacuacao", _KW_VITIMAS_EVACUACAO)
 
 
 _NEGACOES = ["sem ", "não ", "nao ", "ausência de ", "ausencia de ", "nenhum ", "nenhuma "]
+_NEGACOES = cartas_config.valor("acidentes-ambientais", "modulos.M8.leitura_texto.negacoes", _NEGACOES)
 _JANELA_NEGACAO_CHARS = 25  # olha essa quantidade de caracteres antes da palavra-chave
+_JANELA_NEGACAO_CHARS = cartas_config.valor("acidentes-ambientais", "modulos.M8.leitura_texto.janela_negacao_caracteres", _JANELA_NEGACAO_CHARS)
 
 
 def _tem_negacao_antes(texto_lower: str, posicao: int) -> bool:
@@ -143,6 +163,7 @@ def extrair_signais_gravidade(texto: str, atraso_comunicacao_minutos: Optional[i
 # de um booleano.
 # ----------------------------------------------------------------------------
 _JANELA_TRECHO_CHARS = 60  # contexto ao redor da palavra-chave, pra cada lado
+_JANELA_TRECHO_CHARS = cartas_config.valor("acidentes-ambientais", "modulos.M8.leitura_texto.janela_trecho_caracteres", _JANELA_TRECHO_CHARS)
 
 
 def _trechos_para(texto: str, palavras: list, campo: str) -> list:

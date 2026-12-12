@@ -25,6 +25,15 @@ guarda, e que vira a memória de cálculo auditável.
 """
 from dataclasses import dataclass, field
 from typing import List, Optional, Tuple
+# Valores editoriais: lidos da carta (cartas/base/*.json); o valor escrito abaixo é o padrão do código,
+# usado só com RADAR_CARTAS_ORIGEM=codigo. Ver coletores/comum/cartas_config.py.
+import os as _os_cartas
+import sys as _sys_cartas
+_COMUM_CARTAS = _os_cartas.path.join(_os_cartas.path.dirname(_os_cartas.path.abspath(__file__)), "..", "comum")
+if _COMUM_CARTAS not in _sys_cartas.path:
+    _sys_cartas.path.insert(0, _COMUM_CARTAS)
+import cartas_config  # noqa: E402
+
 
 # Máximos por componente (carta M6 v0.8 §43.3) — soma = 100.
 MAXIMOS = {
@@ -37,6 +46,7 @@ MAXIMOS = {
     "relevancia_empresa_projeto": 5,
     "potencial_exclusividade": 5,
 }
+MAXIMOS = cartas_config.valor("outorgas-agua", "modulos.M6.score.maximos_pontos", MAXIMOS)
 
 ORDEM_COMPONENTES = list(MAXIMOS.keys())
 
@@ -64,6 +74,7 @@ FAIXA_POR_PONTOS = (
     (35, 59, "C"),
     (0, 34, "D"),
 )
+FAIXA_POR_PONTOS = cartas_config.valor("outorgas-agua", "modulos.M6.score.faixas_pontos", FAIXA_POR_PONTOS)
 
 
 def classificar_faixa(pontos_finais: float, fora_de_escopo: bool = False) -> str:

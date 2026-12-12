@@ -54,6 +54,15 @@ import re
 import unicodedata
 from dataclasses import dataclass
 from typing import Optional
+# Valores editoriais: lidos da carta (cartas/base/*.json); o valor escrito abaixo é o padrão do código,
+# usado só com RADAR_CARTAS_ORIGEM=codigo. Ver coletores/comum/cartas_config.py.
+import os as _os_cartas
+import sys as _sys_cartas
+_COMUM_CARTAS = _os_cartas.path.join(_os_cartas.path.dirname(_os_cartas.path.abspath(__file__)), "..", "comum")
+if _COMUM_CARTAS not in _sys_cartas.path:
+    _sys_cartas.path.insert(0, _COMUM_CARTAS)
+import cartas_config  # noqa: E402
+
 
 _STOPWORDS = {"de", "da", "do", "das", "dos", "e", "em"}
 
@@ -62,8 +71,11 @@ _STOPWORDS = {"de", "da", "do", "das", "dos", "e", "em"}
 # apareceu na amostra que consegui baixar; ajustar se uma amostra maior
 # revelar outros marcadores.
 _SUFIXOS_CONCLUIDO = {"publ", "autorizada", "autorizado", "deferida", "aprovado", "aprovada", "averbado", "averbada"}
+_SUFIXOS_CONCLUIDO = cartas_config.valor("direitos-minerarios", "modulos.M9A.classificacao_situacao.sufixos_concluido", _SUFIXOS_CONCLUIDO)
 _SUFIXOS_EM_TRAMITE = {"protoc", "requerimento", "aplicada"}
+_SUFIXOS_EM_TRAMITE = cartas_config.valor("direitos-minerarios", "modulos.M9A.classificacao_situacao.sufixos_em_tramite", _SUFIXOS_EM_TRAMITE)
 _SUFIXOS_NEGATIVO = {"indeferida", "cancelada", "devolvida", "negada", "anulada", "revogacao"}
+_SUFIXOS_NEGATIVO = cartas_config.valor("direitos-minerarios", "modulos.M9A.classificacao_situacao.sufixos_negativo", _SUFIXOS_NEGATIVO)
 
 
 def normalizar_termo(texto: Optional[str]) -> str:

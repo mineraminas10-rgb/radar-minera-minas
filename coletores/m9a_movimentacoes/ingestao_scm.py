@@ -61,6 +61,15 @@ bloqueante para o teste local deste caso).
 import os
 import pandas as pd
 from typing import Optional
+# Valores editoriais: lidos da carta (cartas/base/*.json); o valor escrito abaixo é o padrão do código,
+# usado só com RADAR_CARTAS_ORIGEM=codigo. Ver coletores/comum/cartas_config.py.
+import os as _os_cartas
+import sys as _sys_cartas
+_COMUM_CARTAS = _os_cartas.path.join(_os_cartas.path.dirname(_os_cartas.path.abspath(__file__)), "..", "comum")
+if _COMUM_CARTAS not in _sys_cartas.path:
+    _sys_cartas.path.insert(0, _COMUM_CARTAS)
+import cartas_config  # noqa: E402
+
 
 # Colunas confirmadas por leitura direta do cabeçalho de cada arquivo real
 # (28/09/2026) — ver docstring do módulo.
@@ -89,6 +98,7 @@ FAMILIAS_FORA_DO_ESCOPO = [
     "barragem", "auto de infracao", "multa", "cfem",
     "agua mineral", "fiscalizacao",
 ]
+FAMILIAS_FORA_DO_ESCOPO = cartas_config.valor("direitos-minerarios", "modulos.M9A.familias_eventos.fora_do_escopo", FAMILIAS_FORA_DO_ESCOPO)
 
 
 def _ler_tabela(diretorio: str, nome_arquivo: str) -> pd.DataFrame:
