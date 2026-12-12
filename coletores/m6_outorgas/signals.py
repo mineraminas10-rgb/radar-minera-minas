@@ -33,6 +33,15 @@ import re
 import unicodedata
 from dataclasses import dataclass, field
 from typing import Optional
+# Valores editoriais: lidos da carta (cartas/base/*.json); o valor escrito abaixo é o padrão do código,
+# usado só com RADAR_CARTAS_ORIGEM=codigo. Ver coletores/comum/cartas_config.py.
+import os as _os_cartas
+import sys as _sys_cartas
+_COMUM_CARTAS = _os_cartas.path.join(_os_cartas.path.dirname(_os_cartas.path.abspath(__file__)), "..", "comum")
+if _COMUM_CARTAS not in _sys_cartas.path:
+    _sys_cartas.path.insert(0, _COMUM_CARTAS)
+import cartas_config  # noqa: E402
+
 
 
 def _normalizar(texto: str) -> str:
@@ -105,6 +114,7 @@ _TERMOS_MINERAL = [
     "rejeito", "minerario", "anm", "pesquisa mineral", "extracao mineral",
     "minerodutos", "pelotizacao", "usina de pelotizacao",
 ]
+_TERMOS_MINERAL = cartas_config.valor("outorgas-agua", "modulos.M6.vinculo.termos_mineral", _TERMOS_MINERAL)
 
 _TERMOS_NAO_MINERAL_EXPLICITO = [
     "irrigacao", "consumo humano", "consumo animal", "dessedentacao",
@@ -112,6 +122,7 @@ _TERMOS_NAO_MINERAL_EXPLICITO = [
     "saneamento", "esgoto", "abastecimento publico", "piscicultura",
     "lavagem de veiculos", "limpeza",
 ]
+_TERMOS_NAO_MINERAL_EXPLICITO = cartas_config.valor("outorgas-agua", "modulos.M6.vinculo.termos_nao_mineral_explicito", _TERMOS_NAO_MINERAL_EXPLICITO)
 
 
 @dataclass

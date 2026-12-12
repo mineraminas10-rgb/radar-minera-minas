@@ -17,6 +17,15 @@ import hashlib
 from dataclasses import dataclass
 from typing import Optional
 import requests
+# Valores editoriais: lidos da carta (cartas/base/*.json); o valor escrito abaixo é o padrão do código,
+# usado só com RADAR_CARTAS_ORIGEM=codigo. Ver coletores/comum/cartas_config.py.
+import os as _os_cartas
+import sys as _sys_cartas
+_COMUM_CARTAS = _os_cartas.path.join(_os_cartas.path.dirname(_os_cartas.path.abspath(__file__)), "..", "comum")
+if _COMUM_CARTAS not in _sys_cartas.path:
+    _sys_cartas.path.insert(0, _COMUM_CARTAS)
+import cartas_config  # noqa: E402
+
 
 
 @dataclass
@@ -196,6 +205,7 @@ def candidatos_documento(html: str, base_url: str, limite: int = 5) -> list:
 
 
 MAX_DOCUMENTOS_POR_COMUNICADO = 5
+MAX_DOCUMENTOS_POR_COMUNICADO = cartas_config.valor("acidentes-ambientais", "modulos.M8.execucao.max_documentos_por_comunicado", MAX_DOCUMENTOS_POR_COMUNICADO)
 MIN_CARACTERES_PAGINA = 200
 
 

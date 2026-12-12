@@ -19,8 +19,24 @@ proporcional (carta §21).
 """
 from dataclasses import dataclass, fields
 from typing import List, Tuple
+# Valores editoriais: lidos da carta (cartas/base/*.json); o valor escrito abaixo é o padrão do código,
+# usado só com RADAR_CARTAS_ORIGEM=codigo. Ver coletores/comum/cartas_config.py.
+import os as _os_cartas
+import sys as _sys_cartas
+_COMUM_CARTAS = _os_cartas.path.join(_os_cartas.path.dirname(_os_cartas.path.abspath(__file__)), "..", "comum")
+if _COMUM_CARTAS not in _sys_cartas.path:
+    _sys_cartas.path.insert(0, _COMUM_CARTAS)
+import cartas_config  # noqa: E402
+
+
+def _sinal(v) -> str:
+    """Peso formatado como na carta: +4, -5, +1.5."""
+    v = int(v) if float(v).is_integer() else v
+    return f"+{v}" if v >= 0 else f"{v}"
+
 
 VERSAO_REGRA_SCORE = "SCORE-M8-V1.0"
+VERSAO_REGRA_SCORE = cartas_config.valor("acidentes-ambientais", "modulos.M8.score.versao_regra", VERSAO_REGRA_SCORE)
 
 # ----------------------------------------------------------------------------
 # Pesos documentados (extração pura dos números já usados dentro de
@@ -38,10 +54,12 @@ PESOS_VINCULO = {
     "insumo_estrutura_vinculada": 2,
     "municipio_minerador": 1,
 }
+PESOS_VINCULO = cartas_config.valor("acidentes-ambientais", "modulos.M8.score.pesos_vinculo", PESOS_VINCULO)
 REDUTORES_VINCULO = {
     "produto_causa_nao_mineraria": -4,
     "acidente_rodoviario_comum": -3,
 }
+REDUTORES_VINCULO = cartas_config.valor("acidentes-ambientais", "modulos.M8.score.redutores_vinculo", REDUTORES_VINCULO)
 PESOS_GRAVIDADE = {
     "atingiu_ou_pode_atingir_curso_dagua": 3,
     "ultrapassou_limites_operacao": 2,
@@ -50,6 +68,7 @@ PESOS_GRAVIDADE = {
     "comunicacao_mais_de_6_horas": 1,
     "vitimas_evacuacao_bloqueio_ou_risco_comunidade": 1,
 }
+PESOS_GRAVIDADE = cartas_config.valor("acidentes-ambientais", "modulos.M8.score.pesos_gravidade", PESOS_GRAVIDADE)
 
 # Teto teórico usado só para normalizar score_bruto em score_normalizado
 # (0-100) — NÃO é uma trava nova da fórmula (a fórmula/faixas continuam
@@ -62,6 +81,7 @@ PESOS_GRAVIDADE = {
 # ranking transversal comparável a outros módulos; confirmar com a Rapha
 # antes de considerar definitiva.
 TETO_NORMALIZACAO_GRAVIDADE = float(sum(PESOS_GRAVIDADE.values()))  # = 11.0
+TETO_NORMALIZACAO_GRAVIDADE = cartas_config.valor("acidentes-ambientais", "modulos.M8.score.teto_normalizacao_gravidade_pontos", TETO_NORMALIZACAO_GRAVIDADE)
 
 
 def calcular_score_normalizado(score_bruto: float, teto_teorico: float = TETO_NORMALIZACAO_GRAVIDADE) -> float:
@@ -123,17 +143,17 @@ def score_vinculo(sig: SignaisVinculo) -> Tuple[float, str, List[str]]:
     justificativa: List[str] = []
 
     if sig.modalidade_mineracao:
-        pontos += 4
-        justificativa.append("modalidade declarada como mineração (+4)")
+        pontos += PESOS_VINCULO["modalidade_mineracao"]
+        justificativa.append(f"modalidade declarada como mineração ({_sinal(PESOS_VINCULO['modalidade_mineracao'])})")
     if sig.mina_identificada:
-        pontos += 4
-        justificativa.append("mina/complexo/mineradora identificada (+4)")
+        pontos += PESOS_VINCULO["mina_identificada"]
+        justificativa.append(f"mina/complexo/mineradora identificada ({_sinal(PESOS_VINCULO['mina_identificada'])})")
     if sig.material_mineral:
-        pontos += 5
-        justificativa.append("material mineral da operação (+5)")
+        pontos += PESOS_VINCULO["material_mineral"]
+        justificativa.append(f"material mineral da operação ({_sinal(PESOS_VINCULO['material_mineral'])})")
     if sig.insumo_estrutura_vinculada:
-        pontos += 2
-        justificativa.append("insumo/estrutura ligada à operação, vínculo confirmado (+2)")
+        pontos += PESOS_VINCULO["insumo_estrutura_vinculada"]
+        justificativa.append(f"insumo/estrutura ligada à operação, vínculo confirmado ({_sinal(PESOS_VINCULO['insumo_estrutura_vinculada'])})")
 
     tem_evidencia_direta = any([
         sig.modalidade_mineracao, sig.mina_identificada,
@@ -142,8 +162,8 @@ def score_vinculo(sig: SignaisVinculo) -> Tuple[float, str, List[str]]:
 
     if sig.municipio_minerador:
         if tem_evidencia_direta:
-            pontos += 1
-            justificativa.append("município minerador, como desempate (+1)")
+            pontos += PESOS_VINCULO["municipio_minerador"]
+            justificativa.append(f"município minerador, como desempate ({_sinal(PESOS_VINCULO['municipio_minerador'])})")
         else:
             justificativa.append("município minerador ignorado — não é prova suficiente sozinho (carta §8, M8-A05)")
 
@@ -157,11 +177,11 @@ def score_vinculo(sig: SignaisVinculo) -> Tuple[float, str, List[str]]:
     # exige explicitamente que carga de minério confirmada não seja
     # descartada só pela modalidade rodoviária.
     if sig.produto_causa_nao_mineraria and not tem_evidencia_direta:
-        pontos -= 4
-        justificativa.append("produto/causa não minerária, sem empresa/destino/operação mineral (-4)")
+        pontos += REDUTORES_VINCULO["produto_causa_nao_mineraria"]
+        justificativa.append(f"produto/causa não minerária, sem empresa/destino/operação mineral ({_sinal(REDUTORES_VINCULO['produto_causa_nao_mineraria'])})")
     if sig.acidente_rodoviario_comum and not tem_evidencia_direta:
-        pontos -= 3
-        justificativa.append("acidente rodoviário comum, sem carga/destino/empresa do setor (-3)")
+        pontos += REDUTORES_VINCULO["acidente_rodoviario_comum"]
+        justificativa.append(f"acidente rodoviário comum, sem carga/destino/empresa do setor ({_sinal(REDUTORES_VINCULO['acidente_rodoviario_comum'])})")
 
     if sig.cadeia_mineral_industrial_nao_confirmada and pontos < 5:
         pontos = 5
@@ -235,17 +255,17 @@ def score_gravidade(sig: SignaisGravidade) -> Tuple[float, str]:
     """
     pontos = 0.0
     if sig.atingiu_ou_pode_atingir_curso_dagua:
-        pontos += 3
+        pontos += PESOS_GRAVIDADE["atingiu_ou_pode_atingir_curso_dagua"]
     if sig.ultrapassou_limites_operacao:
-        pontos += 2
+        pontos += PESOS_GRAVIDADE["ultrapassou_limites_operacao"]
     if sig.rejeito_ou_produto_perigoso_ou_volume_significativo:
-        pontos += 2
+        pontos += PESOS_GRAVIDADE["rejeito_ou_produto_perigoso_ou_volume_significativo"]
     if sig.risco_estrutural_ou_interrupcao_abastecimento:
-        pontos += 2
+        pontos += PESOS_GRAVIDADE["risco_estrutural_ou_interrupcao_abastecimento"]
     if sig.comunicacao_mais_de_6_horas:
-        pontos += 1
+        pontos += PESOS_GRAVIDADE["comunicacao_mais_de_6_horas"]
     if sig.vitimas_evacuacao_bloqueio_ou_risco_comunidade:
-        pontos += 1
+        pontos += PESOS_GRAVIDADE["vitimas_evacuacao_bloqueio_ou_risco_comunidade"]
 
     if pontos >= 7:
         nivel = "alerta_imediato"

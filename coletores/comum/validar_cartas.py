@@ -5,7 +5,8 @@ não coleta nada. Não acessa rede, banco nem Supabase; não chama IA.
 
 O que confere:
   1. Estrutura: as cartas obrigatórias existem, são JSON válido, têm os metadados e o tema certo.
-  2. Conteúdo: listas de termos não vazias e sem repetição, pesos/limiares com tipo e faixa coerentes,
+  2. Execução: a seção `execucao` de cada carta de tema (módulo, ativa, dias, tempo, parâmetros aceitos).
+  2b. Conteúdo: listas de termos não vazias e sem repetição, pesos/limiares com tipo e faixa coerentes,
      faixas de pontos sem buraco nem sobreposição.
   3. Paridade: enquanto os coletores ainda leem as constantes do código (etapa 1 das cartas), a carta
      precisa dizer exatamente o mesmo que o código (reusa coletores/comum/test_carta_paridade.py).
@@ -29,6 +30,9 @@ import sys
 import unicodedata
 import unittest
 from typing import List
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from registro_modulos import erros_execucao  # noqa: E402
 
 AQUI = os.path.dirname(os.path.abspath(__file__))
 RAIZ = os.path.dirname(os.path.dirname(AQUI))
@@ -159,6 +163,11 @@ def validar_estrutura(diretorio: str) -> List[str]:
             _conteudo(f"{tema}.filtro", carta["filtro"], erros)
         else:
             erros.append(f"{tema}: carta sem 'modulos' nem 'filtro'")
+        # Seção `execucao`: cartas de um módulo só acionam o coletor único; o filtro de descoberta não roda sozinho.
+        if len(modulos) == 1:
+            erros.extend(erros_execucao(tema, carta))
+        elif "execucao" in carta:
+            erros.append(f"{tema}: carta de vários módulos não aciona coleta (remova execucao)")
         checklist = [b.get("checklist", {}) for b in (carta.get("modulos") or {}).values() if isinstance(b, dict)]
         for c in checklist:
             alta, media = c.get("limiar_grau_alta"), c.get("limiar_grau_media")

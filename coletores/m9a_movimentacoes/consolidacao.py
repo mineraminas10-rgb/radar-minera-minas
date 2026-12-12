@@ -45,6 +45,15 @@ from dataclasses import dataclass
 from typing import List, Optional
 
 import classificacao_scm as clsf
+# Valores editoriais: lidos da carta (cartas/base/*.json); o valor escrito abaixo é o padrão do código,
+# usado só com RADAR_CARTAS_ORIGEM=codigo. Ver coletores/comum/cartas_config.py.
+import os as _os_cartas
+import sys as _sys_cartas
+_COMUM_CARTAS = _os_cartas.path.join(_os_cartas.path.dirname(_os_cartas.path.abspath(__file__)), "..", "comum")
+if _COMUM_CARTAS not in _sys_cartas.path:
+    _sys_cartas.path.insert(0, _COMUM_CARTAS)
+import cartas_config  # noqa: E402
+
 
 
 def normalizar_descricao(texto: str) -> str:
@@ -79,6 +88,7 @@ FAMILIAS_COMPLEMENTARES = [
     # na chave). Termos de família precisam ser específicos o bastante
     # para não colidir com regra 3.
 ]
+FAMILIAS_COMPLEMENTARES = cartas_config.valor("direitos-minerarios", "modulos.M9A.familias_eventos.complementares", FAMILIAS_COMPLEMENTARES)
 
 
 def familia_de(descricao_normalizada: str) -> Optional[frozenset]:

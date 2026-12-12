@@ -16,6 +16,23 @@
     }
   ],
   "nota": "Etapa 1: nenhum coletor lê este arquivo ainda. Mudar um valor aqui não muda a coleta; o teste de paridade falha até o código ser mudado junto.",
+  "execucao": {
+    "modulo": "M6",
+    "ativa": true,
+    "dias_semana": [
+      "seg",
+      "ter",
+      "qua",
+      "qui",
+      "sex",
+      "sab",
+      "dom"
+    ],
+    "timeout_minutos": 30,
+    "parametros": {
+      "limite": 10
+    }
+  },
   "modulos": {
     "M6": {
       "rotas": {

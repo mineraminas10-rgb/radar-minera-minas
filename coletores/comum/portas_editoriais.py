@@ -8,9 +8,15 @@ from __future__ import annotations
 import re
 import unicodedata
 from typing import Any, Mapping
+# Valores editoriais: lidos da carta (cartas/base/*.json); o valor escrito abaixo é o padrão do código,
+# usado só com RADAR_CARTAS_ORIGEM=codigo. Ver coletores/comum/cartas_config.py.
+import cartas_config
+
 
 VERSAO_REGRA = "CARTA-DESCOBERTA-1.1"
+VERSAO_REGRA = cartas_config.valor("descoberta", "filtro.versao_regra", VERSAO_REGRA)
 MODO_PADRAO = "shadow"
+MODO_PADRAO = cartas_config.valor("descoberta", "filtro.modo", MODO_PADRAO)
 ATIVIDADE = (
     "mineração", "atividade minerária", "empreendimento minerário", "extração mineral",
     "pesquisa mineral", "prospecção mineral", "beneficiamento mineral", "tratamento de minério",
@@ -18,7 +24,9 @@ ATIVIDADE = (
     "drenagem ácida de mina", "lavra a céu aberto", "lavra subterrânea", "duto de polpa",
     "espodumênio", "minério de ferro", "bauxita", "manganês", "ouro", "lítio", "terras raras",
 )
+ATIVIDADE = cartas_config.valor("descoberta", "filtro.termos_atividade", ATIVIDADE)
 CNAES = ("07103", "07294", "081")
+CNAES = cartas_config.valor("descoberta", "filtro.cnaes_alvo", CNAES)
 PORTAS_TEXTO = {
     "P1_DANO_OU_RISCO_AMBIENTAL": ("contaminação", "poluição", "assoreamento", "turbidez", "vazamento", "rejeitos", "erosão", "drenagem ácida", "aquífero", "lençol freático", "metais pesados", "arsênio", "chumbo", "cádmio", "cianeto", "mercúrio", "supressão vegetal", "desmatamento", "fauna", "flora", "cavidade", "poeira", "emissão atmosférica", "material particulado", "ruído", "vibração"),
     "P2_VIDA_SAUDE_SEGURANCA_OU_COMUNIDADE": ("comunidade", "morador", "trabalhador", "terceirizado", "vítima", "ferido", "hospitalização", "morte", "óbito", "evacuação", "reassentamento", "saúde pública", "escola", "abastecimento", "poço artesiano", "cisterna", "captação comunitária", "pescadores", "agricultores", "potabilidade", "dessedentação de animais"),
@@ -30,19 +38,28 @@ PORTAS_TEXTO = {
     "P9_CRUZAMENTO_REINCIDENCIA_OU_PADRAO": ("reincidência", "reincidente", "reiterado", "repetição de ocorrências", "casos relacionados", "padrão recorrente"),
     "P10_INTERESSE_PUBLICO_TERRITORIAL_OU_POLITICO": ("conflito territorial", "terra indígena", "território quilombola", "unidade de conservação", "desapropriação", "servidão", "patrimônio cultural", "patrimônio histórico", "audiência pública", "interesse público", "acesso interrompido", "estrada bloqueada"),
 }
+PORTAS_TEXTO = cartas_config.valor("descoberta", "filtro.portas_texto", PORTAS_TEXTO)
 PORTAS_ESTRUTURADAS = {
     "P8_ENTIDADE_PROJETO_OU_ATIVO_ESTRATEGICO": ("empresa_watchlist", "ativo_watchlist", "projeto_estrategico"),
     "P9_CRUZAMENTO_REINCIDENCIA_OU_PADRAO": ("reincidencia_confirmada", "casos_relacionados"),
     "P11_ANTECEDENCIA_OU_EXCLUSIVIDADE": ("antecedencia_relevante", "exclusividade_jornalistica"),
     "P12_ATUALIZACAO_MATERIAL_DE_CASO": ("atualizacao_material",),
 }
+PORTAS_ESTRUTURADAS = cartas_config.valor("descoberta", "filtro.portas_estruturadas", PORTAS_ESTRUTURADAS)
 VINCULOS_OFICIAIS = ("processo_anm", "identificador_sigbm", "cnpj_watchlist_confirmado", "empresa_watchlist_confirmada", "ativo_watchlist_confirmado", "atividade_licenciada_mineraria", "vinculo_oficial_confirmado", "empresa_watchlist", "ativo_watchlist", "projeto_estrategico")
+VINCULOS_OFICIAIS = cartas_config.valor("descoberta", "filtro.vinculos_oficiais", VINCULOS_OFICIAIS)
 NEGACOES = ("não houve", "não ocorreu", "não foi constatado", "não foi constatada", "não foi identificada", "sem registro de", "ausência de", "não se verificou", "inexistência de")
+NEGACOES = cartas_config.valor("descoberta", "filtro.semantica.negacoes", NEGACOES)
 ALEGACOES = ("alega que", "denuncia que", "segundo moradores", "investiga possível", "suspeita de")
+ALEGACOES = cartas_config.valor("descoberta", "filtro.semantica.alegacoes", ALEGACOES)
 RISCOS = ("risco de", "possibilidade de", "potencial de", "pode ocorrer", "ameaça de")
+RISCOS = cartas_config.valor("descoberta", "filtro.semantica.riscos", RISCOS)
 PEDIDOS = ("pedido de", "requerimento de", "solicitação de", "solicitou", "protocolou pedido")
+PEDIDOS = cartas_config.valor("descoberta", "filtro.semantica.pedidos", PEDIDOS)
 DECISOES_NEGATIVAS = ("indeferiu", "negou o pedido", "não concedeu", "cancelou", "revogou", "anulou")
+DECISOES_NEGATIVAS = cartas_config.valor("descoberta", "filtro.semantica.decisoes_negativas", DECISOES_NEGATIVAS)
 ATOS_EFETIVADOS = ("deferiu", "concedeu", "autorizou", "aprovou", "publicou", "embargou", "interditou", "cassou")
+ATOS_EFETIVADOS = cartas_config.valor("descoberta", "filtro.semantica.atos_efetivados", ATOS_EFETIVADOS)
 
 def normalizar(valor: Any) -> str:
     s = unicodedata.normalize("NFKD", str(valor or ""))

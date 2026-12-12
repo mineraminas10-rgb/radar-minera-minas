@@ -20,6 +20,15 @@ não comunicados de acidente):
     honesto dizer "não localizado".
 """
 from typing import Optional
+# Valores editoriais: lidos da carta (cartas/base/*.json); o valor escrito abaixo é o padrão do código,
+# usado só com RADAR_CARTAS_ORIGEM=codigo. Ver coletores/comum/cartas_config.py.
+import os as _os_cartas
+import sys as _sys_cartas
+_COMUM_CARTAS = _os_cartas.path.join(_os_cartas.path.dirname(_os_cartas.path.abspath(__file__)), "..", "comum")
+if _COMUM_CARTAS not in _sys_cartas.path:
+    _sys_cartas.path.insert(0, _COMUM_CARTAS)
+import cartas_config  # noqa: E402
+
 
 RESPOSTA_CONFIRMADO = "confirmado"
 RESPOSTA_NAO_LOCALIZADO = "nao_localizado"
@@ -105,7 +114,9 @@ def derivar_checklist_m9a(
 # partir do tamanho do texto (regra explícita da Rapha, 28/09/2026). Mesmos
 # limiares usados em coletores/m8_acidentes/checklist_editorial.py.
 LIMIAR_GRAU_ALTA = 0.75   # >= 9/12 confirmadas
+LIMIAR_GRAU_ALTA = cartas_config.valor("direitos-minerarios", "modulos.M9A.checklist.limiar_grau_alta", LIMIAR_GRAU_ALTA)
 LIMIAR_GRAU_MEDIA = 0.40  # >= 5/12 confirmadas
+LIMIAR_GRAU_MEDIA = cartas_config.valor("direitos-minerarios", "modulos.M9A.checklist.limiar_grau_media", LIMIAR_GRAU_MEDIA)
 
 
 def calcular_grau_completude(respostas: dict) -> str:

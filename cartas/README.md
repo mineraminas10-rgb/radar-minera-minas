@@ -6,8 +6,26 @@ O texto completo de cada carta continua nas Cartas Operacionais do Google Drive
 
 ## Etapa 1 (esta pasta, 12/12/2026)
 
-`base/` contém as cartas-base: os valores que hoje estão no código, copiados sem
-alteração. Nenhum coletor lê estes arquivos ainda, então a coleta não muda.
+`base/` contém as cartas-base: os valores que estavam no código, copiados sem
+alteração.
+
+## Etapa 2: os coletores leem a carta
+
+M6, M8, M9A e o filtro de descoberta passam a usar o valor da carta. Cada constante
+continua escrita no código como valor padrão, seguida de uma linha como
+
+    PESOS_M9A = cartas_config.valor("direitos-minerarios", "modulos.M9A.score.pesos", PESOS_M9A)
+
+(`coletores/comum/cartas_config.py`). Regras:
+
+- `RADAR_CARTAS_ORIGEM=carta` (padrão) usa a carta; `RADAR_CARTAS_ORIGEM=codigo`
+  ignora as cartas e usa o valor escrito no código (reversão sem mexer em arquivo).
+- Carta ausente, JSON inválido ou campo faltando interrompe o coletor na hora de
+  carregar (`ErroCarta`), em vez de rodar com metade da configuração.
+- Enquanto as cartas-base forem iguais ao código, a coleta não muda. Mudar um valor
+  aqui muda a coleta, e o teste de paridade passa a apontar a diferença até o padrão
+  do código ser atualizado junto.
+- `coletores/comum/test_cartas_config.py` prova que o valor da carta chega ao coletor.
 
 | Arquivo | Tema | Módulos |
 | --- | --- | --- |
@@ -21,6 +39,30 @@ constante do código e falha com qualquer diferença. Para rodar:
 
     cd coletores/comum
     python -m unittest -v test_carta_paridade.py
+
+## Etapa 3: coletor único que aciona cada carta
+
+Cada carta de tema tem uma seção `execucao`, que o coletor único (`coletores/coletor.py`) lê:
+
+    "execucao": {
+      "modulo": "M8",                 # qual coleta esta carta aciona
+      "ativa": true,                  # false = a rodada diária pula esta carta
+      "dias_semana": ["seg", "ter", "qua", "qui", "sex", "sab", "dom"],
+      "timeout_minutos": 30,          # tempo máximo do job
+      "parametros": {"janela_dias": 30}
+    }
+
+A rodada diária (`radar_diario.yml`) valida as cartas, lista o que roda hoje
+(`coletor.py planejar`) e chama `coletor.yml` uma vez por empresa x carta, em paralelo.
+Os parâmetros aceitos por módulo e a parte técnica (pasta, programas, testes) ficam em
+`coletores/comum/registro_modulos.py`. Uma empresa cuja pasta (`cartas/<empresa>/`) tenha cartas de coleta (schema `radar-carta/1`
+com `execucao`) usa as suas; sem elas, usa a carta-base. As cartas editoriais de
+`mineraminas/` não contam: hoje a Mineraminas coleta com a carta-base.
+
+Para rodar uma carta à mão: Actions > "Coletor único - aciona uma carta" > Run workflow,
+com `ajustes` em JSON para mudar um parâmetro só naquela rodada (ex.: `{"limite": 3}`).
+Os workflows antigos `coletor_m6.yml`, `coletor_m8.yml` e `coletor_m9a.yml` continuam
+disponíveis até duas rodadas aprovadas do coletor único.
 
 ## O que ainda não está na carta-base
 
@@ -37,8 +79,10 @@ expressões regulares de extração, tamanhos de download e `HOSTS_OFICIAIS`.
 
 ## Reverter
 
-Apagar a pasta `cartas/` e o arquivo `coletores/comum/test_carta_paridade.py`.
-Nada mais foi alterado.
+Etapa 3: reverter o commit do coletor único; a rodada diária volta a chamar os três workflows antigos.
+
+Etapa 2: definir `RADAR_CARTAS_ORIGEM=codigo` no workflow, ou reverter o commit da etapa 2.
+Etapa 1: apagar a pasta `cartas/` e o arquivo `coletores/comum/test_carta_paridade.py`.
 
 ## Cartas editoriais da Mineraminas (`mineraminas/`, 12/12/2026)
 

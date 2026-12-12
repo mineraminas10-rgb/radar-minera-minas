@@ -9,8 +9,24 @@ Versão da regra: SCORE-M9A-V0.3.
 """
 from dataclasses import dataclass
 from typing import List, Tuple
+# Valores editoriais: lidos da carta (cartas/base/*.json); o valor escrito abaixo é o padrão do código,
+# usado só com RADAR_CARTAS_ORIGEM=codigo. Ver coletores/comum/cartas_config.py.
+import os as _os_cartas
+import sys as _sys_cartas
+_COMUM_CARTAS = _os_cartas.path.join(_os_cartas.path.dirname(_os_cartas.path.abspath(__file__)), "..", "comum")
+if _COMUM_CARTAS not in _sys_cartas.path:
+    _sys_cartas.path.insert(0, _COMUM_CARTAS)
+import cartas_config  # noqa: E402
+
+
+def _sinal(v) -> str:
+    """Peso formatado como na carta: +4, -5, +1.5."""
+    v = int(v) if float(v).is_integer() else v
+    return f"+{v}" if v >= 0 else f"{v}"
+
 
 VERSAO_REGRA_SCORE = "SCORE-M9A-V0.3"
+VERSAO_REGRA_SCORE = cartas_config.valor("direitos-minerarios", "modulos.M9A.score.versao_regra", VERSAO_REGRA_SCORE)
 
 # ----------------------------------------------------------------------------
 # Pesos documentados (extração pura dos números já usados dentro de
@@ -29,15 +45,18 @@ PESOS_M9A = {
     "reserva_ou_substancia": 1,
     "varios_municipios": 1,
 }
+PESOS_M9A = cartas_config.valor("direitos-minerarios", "modulos.M9A.score.pesos", PESOS_M9A)
 REDUTORES_M9A = {
     "rotina": -5,
     "exigencia_generica": -3,
     "retificacao_formal": -2,
 }
+REDUTORES_M9A = cartas_config.valor("direitos-minerarios", "modulos.M9A.score.redutores", REDUTORES_M9A)
 
 # Escala já é 0-10 por definição da carta (§6) — não é uma leitura minha
 # como o teto do M8-gravidade é; é o valor literal do documento.
 TETO_NORMALIZACAO_M9A = 10.0
+TETO_NORMALIZACAO_M9A = cartas_config.valor("direitos-minerarios", "modulos.M9A.score.teto_normalizacao_pontos", TETO_NORMALIZACAO_M9A)
 
 
 def calcular_score_normalizado(score_bruto: float, teto_teorico: float = TETO_NORMALIZACAO_M9A) -> float:
@@ -85,20 +104,21 @@ def score_m9a(sig: SignaisM9A) -> Tuple[float, str, List[str]]:
     justificativa: List[str] = []
 
     positivos = [
-        (sig.mudanca_material_direito, 4, "mudança material do direito (+4)"),
-        (sig.autorizacao_extracao, 3, "autorização de extração (+3)"),
-        (sig.avanco_pesquisa, 3, "avanço de pesquisa (+3)"),
-        (sig.alvara_comum_pesquisa, 2, "alvará comum de pesquisa (+2)"),
-        (sig.dimensao_objetiva, 2, "dimensão objetiva (+2)"),
-        (sig.mineral_estrategico, 2, "mineral estratégico (+2)"),
-        (sig.reserva_ou_substancia, 1, "reserva ou substância (+1)"),
-        (sig.varios_municipios, 1, "vários municípios (+1)"),
-        (sig.empresa_relevante, 1, "empresa relevante — fator secundário (+1)"),
+        (sig.mudanca_material_direito, PESOS_M9A["mudanca_material_direito"], "mudança material do direito"),
+        (sig.autorizacao_extracao, PESOS_M9A["autorizacao_extracao"], "autorização de extração"),
+        (sig.avanco_pesquisa, PESOS_M9A["avanco_pesquisa"], "avanço de pesquisa"),
+        (sig.alvara_comum_pesquisa, PESOS_M9A["alvara_comum_pesquisa"], "alvará comum de pesquisa"),
+        (sig.dimensao_objetiva, PESOS_M9A["dimensao_objetiva"], "dimensão objetiva"),
+        (sig.mineral_estrategico, PESOS_M9A["mineral_estrategico"], "mineral estratégico"),
+        (sig.reserva_ou_substancia, PESOS_M9A["reserva_ou_substancia"], "reserva ou substância"),
+        (sig.varios_municipios, PESOS_M9A["varios_municipios"], "vários municípios"),
+        (sig.empresa_relevante, PESOS_M9A["empresa_relevante"], "empresa relevante — fator secundário"),
     ]
+    # Pesos lidos de PESOS_M9A (carta direitos-minerarios); o texto mostra o peso efetivamente usado.
     for ativo, valor, texto in positivos:
         if ativo:
             pontos += valor
-            justificativa.append(texto)
+            justificativa.append(f"{texto} ({_sinal(valor)})")
 
     # Escala é 0-10 (§6); espelha o teto de acumulação positiva do M8 antes
     # dos redutores, por simetria — a carta M9A não repete essa frase
@@ -106,14 +126,14 @@ def score_m9a(sig: SignaisM9A) -> Tuple[float, str, List[str]]:
     pontos = min(pontos, 10)
 
     if sig.rotina:
-        pontos -= 5
-        justificativa.append("rotina: protocolo/juntada/TAH/RAL/documento diverso (-5)")
+        pontos += REDUTORES_M9A["rotina"]
+        justificativa.append(f"rotina: protocolo/juntada/TAH/RAL/documento diverso ({_sinal(REDUTORES_M9A['rotina'])})")
     if sig.exigencia_generica:
-        pontos -= 3
-        justificativa.append("exigência genérica (-3)")
+        pontos += REDUTORES_M9A["exigencia_generica"]
+        justificativa.append(f"exigência genérica ({_sinal(REDUTORES_M9A['exigencia_generica'])})")
     if sig.retificacao_formal:
-        pontos -= 2
-        justificativa.append("retificação formal, sem alteração material (-2)")
+        pontos += REDUTORES_M9A["retificacao_formal"]
+        justificativa.append(f"retificação formal, sem alteração material ({_sinal(REDUTORES_M9A['retificacao_formal'])})")
 
     pontos = max(pontos, 0.0)
 
@@ -171,12 +191,14 @@ def score_m9a(sig: SignaisM9A) -> Tuple[float, str, List[str]]:
 _PISO_FRAGMENTOS_M9A = [
     ("piso A: decaimento/caducidade/interdição de concessão de lavra", 8.0),
 ]
+_PISO_FRAGMENTOS_M9A = cartas_config.valor("direitos-minerarios", "modulos.M9A.score.pisos_semanticos", _PISO_FRAGMENTOS_M9A)
 _TETO_FRAGMENTOS_M9A = [
     ("teto: rotina não gera prioridade", 1.0),
     ("teto: exigência genérica não vira alerta", 4.0),
     ("teto B: relatório de pesquisa aprovado", 7.0),
     ("teto C: alvará comum de pesquisa", 4.0),
 ]
+_TETO_FRAGMENTOS_M9A = cartas_config.valor("direitos-minerarios", "modulos.M9A.score.tetos_semanticos", _TETO_FRAGMENTOS_M9A)
 
 
 def montar_memoria_calculo(sig: SignaisM9A, justificativa: List[str]) -> dict:
