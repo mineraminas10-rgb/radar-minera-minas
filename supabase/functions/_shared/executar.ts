@@ -492,7 +492,7 @@ async function executarIAInterno(
     // fica contada), resposta bruta preservada para auditoria, nenhuma promoção de status.
     if (porDossie) {
       const incompleta = j.status === 'incomplete';
-      const v = incompleta ? { ok: false, erros: ['resposta_incompleta'], avisos: [] as string[], analise: undefined } : validarAnalise(texto, typeof payload.input === 'string' ? payload.input : '', nEvidencias, versaoPrompt.endsWith('_V4'));
+      const v = incompleta ? { ok: false, erros: ['resposta_incompleta'], avisos: [] as string[], analise: undefined } : validarAnalise(texto, typeof payload.input === 'string' ? payload.input : '', nEvidencias, /_V[45]$/.test(versaoPrompt));
       if (!v.ok) {
         const resumoErro = `resposta_invalida: ${v.erros.slice(0, 6).join('; ')}`.slice(0, 480);
         await deps.repo.updateExecucao(execId, {
