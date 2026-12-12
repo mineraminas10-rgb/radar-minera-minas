@@ -30,6 +30,31 @@ from bs4 import BeautifulSoup
 
 URL_PAGINA_ANUAL = "https://meioambiente.mg.gov.br/comunicados-de-acidentes-ambientais-2026"
 
+# A SEMAD publica uma página por ano ("...-ambientais-2026", "...-ambientais-2027"). A URL cadastrada na
+# fonte (url_base) continua sendo a de 2026 — ela é a chave da fonte no banco —, mas a página LIDA é a do
+# ano corrente. Nos primeiros DIAS_VIRADA_ANO dias de janeiro lê também a do ano anterior, para não perder
+# comunicado de fim de dezembro publicado depois da virada.
+_RE_ANO_NA_URL = re.compile(r"(comunicados-de-acidentes-ambientais-)(20\d{2})(?!\d)")
+DIAS_VIRADA_ANO = 31
+
+
+def url_pagina_do_ano(url_base: str, ano: int) -> str:
+    """Troca o ano no endereço da página anual. URL sem o padrão volta sem mudança."""
+    return _RE_ANO_NA_URL.sub(lambda m: f"{m.group(1)}{ano}", url_base or "", count=1)
+
+
+def anos_a_consultar(hoje, dias_virada: int = DIAS_VIRADA_ANO) -> List[int]:
+    """[ano corrente] e, até o dia `dias_virada` do ano, também o anterior (ano corrente primeiro)."""
+    anos = [hoje.year]
+    if hoje.timetuple().tm_yday <= dias_virada:
+        anos.append(hoje.year - 1)
+    return anos
+
+
+def urls_paginas_anuais(url_base: str, hoje, dias_virada: int = DIAS_VIRADA_ANO) -> List[str]:
+    """Páginas anuais a ler hoje, sem repetir (url_base sem ano no endereço vira uma página só)."""
+    return list(dict.fromkeys(url_pagina_do_ano(url_base, a) for a in anos_a_consultar(hoje, dias_virada)))
+
 SELETOR_ITEM_LISTA = "dd.card-page-item-asset, dd[data-qa-id='row']"   # um cartão por comunicado (Liferay)
 SELETOR_TITULO = "a.card-title"
 SELETOR_IMAGEM = "img"
