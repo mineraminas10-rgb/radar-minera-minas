@@ -40,6 +40,29 @@ constante do código e falha com qualquer diferença. Para rodar:
     cd coletores/comum
     python -m unittest -v test_carta_paridade.py
 
+## Etapa 3: coletor único que aciona cada carta
+
+Cada carta de tema tem uma seção `execucao`, que o coletor único (`coletores/coletor.py`) lê:
+
+    "execucao": {
+      "modulo": "M8",                 # qual coleta esta carta aciona
+      "ativa": true,                  # false = a rodada diária pula esta carta
+      "dias_semana": ["seg", "ter", "qua", "qui", "sex", "sab", "dom"],
+      "timeout_minutos": 30,          # tempo máximo do job
+      "parametros": {"janela_dias": 30}
+    }
+
+A rodada diária (`radar_diario.yml`) valida as cartas, lista o que roda hoje
+(`coletor.py planejar`) e chama `coletor.yml` uma vez por empresa x carta, em paralelo.
+Os parâmetros aceitos por módulo e a parte técnica (pasta, programas, testes) ficam em
+`coletores/comum/registro_modulos.py`. Uma empresa com pasta própria (`cartas/<empresa>/`)
+usa as suas cartas; sem ela, usa a carta-base.
+
+Para rodar uma carta à mão: Actions > "Coletor único - aciona uma carta" > Run workflow,
+com `ajustes` em JSON para mudar um parâmetro só naquela rodada (ex.: `{"limite": 3}`).
+Os workflows antigos `coletor_m6.yml`, `coletor_m8.yml` e `coletor_m9a.yml` continuam
+disponíveis até duas rodadas aprovadas do coletor único.
+
 ## O que ainda não está na carta-base
 
 Estes valores continuam escritos dentro do corpo de funções, sem nome próprio, e só
@@ -54,6 +77,8 @@ Também ficam de fora, de propósito, por serem técnicos da fonte: URLs, seleto
 expressões regulares de extração, tamanhos de download e `HOSTS_OFICIAIS`.
 
 ## Reverter
+
+Etapa 3: reverter o commit do coletor único; a rodada diária volta a chamar os três workflows antigos.
 
 Etapa 2: definir `RADAR_CARTAS_ORIGEM=codigo` no workflow, ou reverter o commit da etapa 2.
 Etapa 1: apagar a pasta `cartas/` e o arquivo `coletores/comum/test_carta_paridade.py`.

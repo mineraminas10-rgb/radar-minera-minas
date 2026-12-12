@@ -16,6 +16,24 @@
     }
   ],
   "nota": "Etapa 1: nenhum coletor lê este arquivo ainda. Mudar um valor aqui não muda a coleta; o teste de paridade falha até o código ser mudado junto.",
+  "execucao": {
+    "modulo": "M9A",
+    "ativa": true,
+    "dias_semana": [
+      "seg",
+      "ter",
+      "qua",
+      "qui",
+      "sex",
+      "sab",
+      "dom"
+    ],
+    "timeout_minutos": 60,
+    "parametros": {
+      "limite_casos": 100,
+      "offset_casos": 0
+    }
+  },
   "modulos": {
     "M9A": {
       "rotas": {

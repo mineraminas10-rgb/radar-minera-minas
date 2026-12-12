@@ -1,0 +1,159 @@
+name: Coletor único - aciona uma carta
+
+# Um coletor para todos os temas: a carta (cartas/<empresa>/ ou cartas/base/) diz qual módulo coletar
+# (M6, M8, M9A), com quais parâmetros e em que dias (seção `execucao`). Ver coletores/coletor.py.
+# Chamado pela rodada diária (radar_diario.yml), uma vez por empresa x carta, em paralelo.
+# Também pode ser rodado à mão em "Run workflow" para uma carta só.
+# SEM AGENDAMENTO próprio: quem agenda é a rodada diária.
+on:
+  workflow_dispatch:
+    inputs:
+      carta:
+        description: 'Carta a acionar (outorgas-agua | acidentes-ambientais | direitos-minerarios)'
+        required: true
+      empresa:
+        description: 'Sigla da empresa (usa as variáveis RADAR_EMPRESA_ID_<SIGLA> e RADAR_CARTEIRA_ID_<SIGLA>)'
+        required: true
+        default: 'MINERAMINAS'
+      ambiente:
+        description: 'Ambiente (piloto | homologacao | producao)'
+        required: false
+        default: 'piloto'
+      ajustes:
+        description: 'Parâmetros só desta rodada, em JSON (ex.: {"limite": 3}); vazio = os da carta'
+        required: false
+        default: ''
+      timeout_minutos:
+        description: 'Tempo máximo do job em minutos'
+        required: false
+        default: '60'
+  workflow_call:
+    inputs:
+      carta:
+        type: string
+        required: true
+      empresa:
+        type: string
+        required: true
+      ambiente:
+        type: string
+        required: false
+        default: 'piloto'
+      ajustes:
+        type: string
+        required: false
+        default: ''
+      timeout_minutos:
+        type: string
+        required: false
+        default: '60'
+      empresa_id:
+        description: 'Empresa da coleta'
+        type: string
+        required: false
+        default: ''
+      carteira_id:
+        description: 'Carteira da coleta'
+        type: string
+        required: false
+        default: ''
+      exigir_empresa:
+        description: 'sim = falha se empresa_id vier vazio (nunca cai na empresa padrão)'
+        type: string
+        required: false
+        default: 'sim'
+
+env:
+  PYTHONUNBUFFERED: '1'
+
+jobs:
+  coletar:
+    name: ${{ inputs.empresa }} - ${{ inputs.carta }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: ${{ fromJSON(inputs.timeout_minutos || '60') }}
+    env:
+      # Na rodada diária vem empresa_id; no "Run workflow" manual, a variável da sigla.
+      EMPRESA_ID: ${{ inputs.empresa_id || vars[format('RADAR_EMPRESA_ID_{0}', inputs.empresa)] }}
+      CARTEIRA_ID: ${{ inputs.carteira_id || vars[format('RADAR_CARTEIRA_ID_{0}', inputs.empresa)] }}
+      # Valores digitados passam por variável de ambiente, nunca colados direto no comando.
+      CARTA: ${{ inputs.carta }}
+      EMPRESA: ${{ inputs.empresa }}
+      AMBIENTE: ${{ inputs.ambiente || 'piloto' }}
+    steps:
+      - name: Conferir empresa da rodada
+        if: ${{ inputs.exigir_empresa != 'nao' && env.EMPRESA_ID == '' }}
+        run: |
+          echo "Variável RADAR_EMPRESA_ID_<EMPRESA> não definida: esta empresa não será coletada."
+          exit 1
+
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Qual módulo esta carta aciona
+        id: modulo
+        run: |
+          set -e
+          for campo in modulo pasta pacotes_sistema testes; do
+            valor="$(python coletores/coletor.py modulo --carta "$CARTA" --empresa "$EMPRESA" --campo "$campo")"
+            echo "$campo=$valor" >> "$GITHUB_OUTPUT"
+          done
+
+      - name: Instalar programas do sistema (LibreOffice no M6, OCR no M8)
+        if: ${{ steps.modulo.outputs.pacotes_sistema != '' }}
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ${{ steps.modulo.outputs.pacotes_sistema }}
+
+      - name: Instalar dependências
+        run: pip install -r coletores/${{ steps.modulo.outputs.pasta }}/requirements.txt
+
+      - name: Rodar testes do módulo
+        working-directory: coletores/${{ steps.modulo.outputs.pasta }}
+        run: |
+          export GITHUB_STEP_SUMMARY=/dev/null   # testes simulam falhas; não podem poluir o resumo da execução real
+          for t in ${{ steps.modulo.outputs.testes }}; do python -m unittest "$t" -v; done
+
+      - name: Rodar testes comuns e do coletor único
+        run: |
+          export GITHUB_STEP_SUMMARY=/dev/null
+          (cd coletores/comum && python -m unittest test_acesso.py test_diagnostico.py test_pre_ia.py test_cartas_config.py -v)
+          (cd coletores && python -m unittest test_coletor.py -v)
+
+      - name: Diagnosticar certificado da ANM e completar a cadeia (só M9A; verificação SSL continua LIGADA)
+        if: ${{ steps.modulo.outputs.modulo == 'M9A' }}
+        continue-on-error: true
+        run: |
+          mkdir -p .scm_dump/certs && cd .scm_dump/certs
+          CERTIFI="$(python -c 'import certifi; print(certifi.where())')"
+          H=dadosabertos.anm.gov.br
+          echo | openssl s_client -connect "$H:443" -servername "$H" -showcerts -CAfile "$CERTIFI" > "$H.txt" 2>&1 || true
+          openssl x509 -in <(awk '/BEGIN CERTIFICATE/{f=1} f{print} /END CERTIFICATE/{exit}' "$H.txt") -out leaf.pem 2>/dev/null || { echo "não consegui ler o certificado da ANM"; exit 0; }
+          if openssl verify -CAfile "$CERTIFI" leaf.pem >/dev/null 2>&1; then
+            cp "$CERTIFI" bundle.pem
+            echo "Cadeia TLS já completa; usando bundle certifi."
+            exit 0
+          fi
+          AIA="$(openssl x509 -in leaf.pem -noout -text | grep -A1 'CA Issuers' | grep -o 'http[^ ]*' | head -1)"
+          echo "Intermediário informado pelo certificado: ${AIA:-nenhum}"
+          [ -n "$AIA" ] || exit 0
+          curl -fsSL --max-time 30 "$AIA" -o inter.bin || { echo "falha ao baixar o intermediário"; exit 0; }
+          openssl x509 -inform DER -in inter.bin -out inter.pem 2>/dev/null || openssl x509 -inform PEM -in inter.bin -out inter.pem 2>/dev/null || { echo "intermediário ilegível"; exit 0; }
+          if openssl verify -CAfile "$CERTIFI" -untrusted inter.pem leaf.pem; then
+            cat "$CERTIFI" inter.pem > bundle.pem
+            echo "Intermediário confiável verificado."
+          else
+            echo "Intermediário não encadeia até raiz confiável; não será usado."
+          fi
+
+      - name: Rodar coletor (valida as cartas antes; carta inválida bloqueia)
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          RADAR_EMPRESA_ID: ${{ env.EMPRESA_ID }}
+          RADAR_CARTEIRA_ID: ${{ env.CARTEIRA_ID }}
+          AJUSTES: ${{ inputs.ajustes }}
+        run: |
+          python coletores/coletor.py rodar --carta "$CARTA" --empresa "$EMPRESA" --ambiente "$AMBIENTE" --ajustes "$AJUSTES"

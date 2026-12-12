@@ -1,0 +1,219 @@
+"""Coletor único: aciona cada carta separadamente.
+
+A carta diz qual módulo coletar (M6, M8, M9A), se está ativa, em que dias roda e com quais parâmetros
+(seção `execucao`). Este arquivo só lê a carta e chama o main.py do módulo em um processo separado:
+os módulos têm arquivos com o mesmo nome (signals.py, scoring.py...) e não podem dividir um processo.
+
+Comandos (a partir da raiz do repositório):
+    python coletores/coletor.py planejar --empresas MINERAMINAS [--data AAAA-MM-DD]
+        Lista, em JSON, as combinações empresa x carta que rodam na data (padrão: hoje em Brasília).
+        Com GITHUB_OUTPUT definido, grava também `matriz=<json>` para o workflow.
+    python coletores/coletor.py modulo --carta outorgas-agua [--empresa MINERAMINAS] [--campo pasta]
+        Mostra um dado técnico do módulo da carta (pasta, pacotes_sistema, testes) para o workflow.
+    python coletores/coletor.py rodar --carta outorgas-agua [--empresa MINERAMINAS] [--ambiente piloto]
+                                      [--ajustes '{"limite": 3}'] [--simular]
+        Valida as cartas, monta a linha de comando a partir da carta e roda o módulo.
+        --simular só mostra o que rodaria, sem chamar nada.
+
+Cartas da empresa: cartas/<empresa em minúsculas>/ se existir; senão a carta-base (cartas/base).
+Não acessa rede nem banco por conta própria (quem acessa é o módulo chamado).
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import subprocess
+import sys
+from datetime import date, datetime, timedelta, timezone
+from typing import Dict, List, Optional
+
+AQUI = os.path.dirname(os.path.abspath(__file__))
+RAIZ = os.path.dirname(AQUI)
+COMUM = os.path.join(AQUI, "comum")
+DIR_CARTAS = os.path.join(RAIZ, "cartas")
+if COMUM not in sys.path:
+    sys.path.insert(0, COMUM)
+
+from registro_modulos import DIAS_SEMANA, MODULOS, erros_execucao  # noqa: E402
+
+BRASILIA = timezone(timedelta(hours=-3))  # sem horário de verão desde 2019
+
+
+class ErroColetor(RuntimeError):
+    pass
+
+
+def pasta_cartas(empresa: Optional[str]) -> str:
+    """Pasta de cartas da empresa, ou a carta-base quando a empresa ainda não tem cartas próprias."""
+    if empresa:
+        propria = os.path.join(DIR_CARTAS, empresa.strip().lower())
+        if os.path.isdir(propria):
+            return propria
+    return os.path.join(DIR_CARTAS, "base")
+
+
+def ler_carta(diretorio: str, tema: str) -> dict:
+    caminho = os.path.join(diretorio, f"{tema}.json")
+    try:
+        with open(caminho, encoding="utf-8") as f:
+            return json.load(f)
+    except FileNotFoundError:
+        raise ErroColetor(f"carta {tema!r} não encontrada em {diretorio}") from None
+    except ValueError as e:
+        raise ErroColetor(f"carta {tema!r} com JSON inválido: {e}") from None
+
+
+def cartas_de_coleta(diretorio: str) -> Dict[str, dict]:
+    """Cartas da pasta que têm seção `execucao` (as que acionam um módulo)."""
+    saida = {}
+    for nome in sorted(os.listdir(diretorio)):
+        if nome.endswith(".json"):
+            carta = ler_carta(diretorio, nome[:-5])
+            if isinstance(carta.get("execucao"), dict):
+                saida[carta.get("tema") or nome[:-5]] = carta
+    return saida
+
+
+def hoje_brasilia() -> date:
+    return datetime.now(BRASILIA).date()
+
+
+def planejar(empresas: List[str], dia: date) -> List[dict]:
+    """Combinações empresa x carta que rodam em `dia`. Carta inválida interrompe o plano todo."""
+    sigla_dia = DIAS_SEMANA[dia.weekday()]
+    matriz = []
+    for empresa in empresas:
+        diretorio = pasta_cartas(empresa)
+        for tema, carta in cartas_de_coleta(diretorio).items():
+            erros = erros_execucao(tema, carta)
+            if erros:
+                raise ErroColetor("; ".join(erros))
+            ex = carta["execucao"]
+            if not ex["ativa"] or sigla_dia not in ex["dias_semana"]:
+                continue
+            matriz.append({
+                "empresa": empresa,
+                "carta": tema,
+                "modulo": ex["modulo"],
+                "timeout_minutos": ex["timeout_minutos"],
+            })
+    return matriz
+
+
+def linha_de_comando(carta: dict, ambiente: str, ajustes: Optional[dict] = None) -> List[str]:
+    """Argumentos do main.py do módulo a partir da carta (e de ajustes manuais, se houver)."""
+    ex = carta["execucao"]
+    mod = MODULOS[ex["modulo"]]
+    valores = dict(ex.get("parametros") or {})
+    for k, v in (ajustes or {}).items():
+        if k not in mod["parametros"] and k not in mod["chaves"]:
+            raise ErroColetor(f"ajuste {k!r} não existe para {ex['modulo']} "
+                              f"(aceitos: {sorted(mod['parametros']) + sorted(mod['chaves'])})")
+        valores[k] = v
+    args = ["--ambiente", ambiente] + list(mod["argumentos_fixos"])
+    for k in sorted(valores):
+        v = valores[k]
+        if k in mod["chaves"]:
+            if v is True or str(v).lower() in ("sim", "true"):
+                args.append(mod["chaves"][k])
+            continue
+        if v is None or v == "":
+            continue
+        opcao, tipo = mod["parametros"][k]
+        try:
+            v = tipo(v)
+        except (TypeError, ValueError):
+            raise ErroColetor(f"{k}: valor {v!r} não é {tipo.__name__}") from None
+        args += [opcao, str(v)]
+    return args
+
+
+def _validar_cartas(diretorio: str) -> None:
+    import validar_cartas
+    erros = validar_cartas.validar(diretorio)
+    if erros:
+        raise ErroColetor("cartas bloqueadas: " + "; ".join(erros))
+
+
+def rodar(tema: str, empresa: Optional[str], ambiente: str, ajustes: Optional[dict], simular: bool) -> int:
+    diretorio = pasta_cartas(empresa)
+    _validar_cartas(diretorio)
+    carta = ler_carta(diretorio, tema)
+    erros = erros_execucao(tema, carta)
+    if erros:
+        raise ErroColetor("; ".join(erros))
+    ex = carta["execucao"]
+    if not ex["ativa"]:
+        print(f"[coletor] carta {tema} está inativa: nada a coletar.")
+        return 0
+    mod = MODULOS[ex["modulo"]]
+    pasta = os.path.join(AQUI, mod["pasta"])
+    args = linha_de_comando(carta, ambiente, ajustes)
+    env = dict(os.environ, RADAR_CARTAS_DIR=diretorio, PYTHONUNBUFFERED="1")
+    passos = []
+    if mod["preparar"]:
+        passos.append((list(mod["preparar"]), dict(env, **mod["preparar_env"])))
+    passos.append(([sys.executable, "main.py"] + args, env))
+    print(f"[coletor] empresa={empresa or '-'} carta={tema} módulo={ex['modulo']} cartas={diretorio}")
+    for cmd, env_passo in passos:
+        if cmd[0] == "python":
+            cmd = [sys.executable] + cmd[1:]
+        print(f"[coletor] {mod['pasta']}$ python {' '.join(cmd[1:])}", flush=True)
+        if simular:
+            continue
+        r = subprocess.run(cmd, cwd=pasta, env=env_passo)
+        if r.returncode != 0:
+            print(f"[coletor] carta {tema}: passo falhou (código {r.returncode}).")
+            return r.returncode
+    return 0
+
+
+def main(argv=None) -> int:
+    ap = argparse.ArgumentParser(description="Coletor único: aciona cada carta separadamente.")
+    sub = ap.add_subparsers(dest="comando", required=True)
+    p = sub.add_parser("planejar")
+    p.add_argument("--empresas", required=True, help="siglas separadas por vírgula ou espaço (ex.: MINERAMINAS)")
+    p.add_argument("--data", default=None, help="AAAA-MM-DD (padrão: hoje em Brasília)")
+    m = sub.add_parser("modulo")
+    m.add_argument("--carta", required=True)
+    m.add_argument("--empresa", default=None)
+    m.add_argument("--campo", default="pasta", choices=["pasta", "pacotes_sistema", "testes", "modulo"])
+    r = sub.add_parser("rodar")
+    r.add_argument("--carta", required=True)
+    r.add_argument("--empresa", default=None)
+    r.add_argument("--ambiente", default="piloto", choices=["piloto", "homologacao", "producao"])
+    r.add_argument("--ajustes", default="", help='JSON com parâmetros desta rodada, ex.: {"limite": 3}')
+    r.add_argument("--simular", action="store_true", help="só mostra o que rodaria")
+    a = ap.parse_args(argv)
+    try:
+        if a.comando == "planejar":
+            empresas = [e for e in a.empresas.replace(",", " ").split() if e]
+            dia = date.fromisoformat(a.data) if a.data else hoje_brasilia()
+            matriz = planejar(empresas, dia)
+            texto = json.dumps(matriz, ensure_ascii=False)
+            print(texto)
+            if os.environ.get("GITHUB_OUTPUT"):
+                with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as f:
+                    f.write(f"matriz={texto}\n")
+            return 0
+        if a.comando == "modulo":
+            carta = ler_carta(pasta_cartas(a.empresa), a.carta)
+            erros = erros_execucao(a.carta, carta)
+            if erros:
+                raise ErroColetor("; ".join(erros))
+            nome = carta["execucao"]["modulo"]
+            valor = nome if a.campo == "modulo" else MODULOS[nome][a.campo]
+            print(" ".join(valor) if isinstance(valor, list) else valor)
+            return 0
+        ajustes = json.loads(a.ajustes) if a.ajustes.strip() else None
+        if ajustes is not None and not isinstance(ajustes, dict):
+            raise ErroColetor("--ajustes precisa ser um objeto JSON")
+        return rodar(a.carta, a.empresa, a.ambiente, ajustes, a.simular)
+    except (ErroColetor, ValueError) as e:
+        print(f"[coletor] BLOQUEADO: {e}")
+        return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

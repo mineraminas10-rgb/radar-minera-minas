@@ -2,7 +2,8 @@ name: Rodada diária - cartas, coletores e IA assistida (sem custo)
 
 # Ordem (definida pela Rapha, 12/12/2026):
 #   1. valida as cartas (BLOQUEANTE: se falhar, nada coleta);
-#   2. coletores M6, M8 e M9A, uma cópia por empresa, em paralelo (hoje só Minera Minas);
+#   2. coletor único (coletor.yml), uma cópia por empresa x carta que roda hoje, em paralelo (hoje só Minera Minas).
+#      O que roda, em que dias e com quais parâmetros vem da seção `execucao` de cada carta;
 #   3. IA assistida SÓ PREPARA: confere a versão do prompt e lista a fila elegível, sem chamada paga e sem gravar.
 #
 # HORÁRIO: 06h de Brasília (09:00 UTC; o Brasil não tem horário de verão desde 2019), uma vez por dia.
@@ -42,52 +43,43 @@ jobs:
           pip install -r coletores/m6_outorgas/requirements.txt -r coletores/m8_acidentes/requirements.txt -r coletores/m9a_movimentacoes/requirements.txt
       - name: Testes do validador
         working-directory: coletores/comum
-        run: python -m unittest test_validar_cartas.py test_carta_paridade.py test_carteira_evento.py -v
+        run: python -m unittest test_validar_cartas.py test_carta_paridade.py test_carteira_evento.py test_cartas_config.py -v
       - name: Validar cartas (bloqueante)
         run: python coletores/comum/validar_cartas.py
 
-  coletar_m6:
+  planejar:
+    # Lê a seção `execucao` de cada carta e lista o que roda hoje (dia da semana em Brasília):
+    # uma linha por empresa x carta ativa. A carta-base vale para a empresa que ainda não tem cartas próprias.
     needs: validar_cartas
-    strategy:
-      fail-fast: false
-      matrix:
-        empresa: [MINERAMINAS]   # Poder Minas entra quando tiver coletores próprios (decisão da Rapha, 12/12)
-    uses: ./.github/workflows/coletor_m6.yml
-    secrets: inherit
-    with:
-      ambiente: ${{ inputs.ambiente || 'piloto' }}
-      limite: '10'
-      exigir_empresa: 'sim'
-      empresa_id: ${{ vars[format('RADAR_EMPRESA_ID_{0}', matrix.empresa)] }}
-      carteira_id: ${{ vars[format('RADAR_CARTEIRA_ID_{0}', matrix.empresa)] }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      matriz: ${{ steps.plano.outputs.matriz }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Cartas que rodam hoje
+        id: plano
+        # Poder Minas entra quando tiver coletores próprios (decisão da Rapha, 12/12)
+        run: python coletores/coletor.py planejar --empresas MINERAMINAS
 
-  coletar_m8:
-    needs: validar_cartas
+  coletar:
+    # Coletor único (coletor.yml), uma cópia por empresa x carta, em paralelo. A falha de uma carta não para as outras.
+    needs: planejar
+    if: ${{ needs.planejar.outputs.matriz != '[]' }}
     strategy:
       fail-fast: false
       matrix:
-        empresa: [MINERAMINAS]   # Poder Minas entra quando tiver coletores próprios (decisão da Rapha, 12/12)
-    uses: ./.github/workflows/coletor_m8.yml
+        include: ${{ fromJSON(needs.planejar.outputs.matriz) }}
+    uses: ./.github/workflows/coletor.yml
     secrets: inherit
     with:
+      carta: ${{ matrix.carta }}
+      empresa: ${{ matrix.empresa }}
       ambiente: ${{ inputs.ambiente || 'piloto' }}
-      janela_dias: '30'
-      exigir_empresa: 'sim'
-      empresa_id: ${{ vars[format('RADAR_EMPRESA_ID_{0}', matrix.empresa)] }}
-      carteira_id: ${{ vars[format('RADAR_CARTEIRA_ID_{0}', matrix.empresa)] }}
-
-  coletar_m9a:
-    needs: validar_cartas
-    strategy:
-      fail-fast: false
-      matrix:
-        empresa: [MINERAMINAS]   # Poder Minas entra quando tiver coletores próprios (decisão da Rapha, 12/12)
-    uses: ./.github/workflows/coletor_m9a.yml
-    secrets: inherit
-    with:
-      ambiente: ${{ inputs.ambiente || 'piloto' }}
-      limite_casos: '100'
-      offset_casos: '0'
+      timeout_minutos: ${{ format('{0}', matrix.timeout_minutos) }}
       exigir_empresa: 'sim'
       empresa_id: ${{ vars[format('RADAR_EMPRESA_ID_{0}', matrix.empresa)] }}
       carteira_id: ${{ vars[format('RADAR_CARTEIRA_ID_{0}', matrix.empresa)] }}
@@ -95,7 +87,7 @@ jobs:
   ia_assistida_preparar:
     # Roda por último, mesmo se um coletor falhar (a fila do que já está no banco continua útil),
     # mas nunca se as cartas não passaram.
-    needs: [validar_cartas, coletar_m6, coletar_m8, coletar_m9a]
+    needs: [validar_cartas, planejar, coletar]
     if: ${{ always() && needs.validar_cartas.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
