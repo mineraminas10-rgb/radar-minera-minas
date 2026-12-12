@@ -2,7 +2,7 @@ name: Rodada diária - cartas, coletores e IA assistida (sem custo)
 
 # Ordem (definida pela Rapha, 12/12/2026):
 #   1. valida as cartas (BLOQUEANTE: se falhar, nada coleta);
-#   2. coletores M6, M8 e M9A, uma cópia por empresa, em paralelo;
+#   2. coletores M6, M8 e M9A, uma cópia por empresa, em paralelo (hoje só Minera Minas);
 #   3. IA assistida SÓ PREPARA: confere a versão do prompt e lista a fila elegível, sem chamada paga e sem gravar.
 #
 # HORÁRIO: 06h de Brasília (09:00 UTC; o Brasil não tem horário de verão desde 2019), uma vez por dia.
@@ -10,7 +10,8 @@ name: Rodada diária - cartas, coletores e IA assistida (sem custo)
 # de `schedule` abaixo. Para desligar, comentar de novo (ou desativar o workflow na aba Actions).
 #
 # Empresas: cada uma precisa das variáveis (Settings > Secrets and variables > Actions > Variables):
-#   RADAR_EMPRESA_ID_MINERAMINAS, RADAR_CARTEIRA_ID_MINERAMINAS, RADAR_EMPRESA_ID_PODERMINAS, RADAR_CARTEIRA_ID_PODERMINAS
+#   RADAR_EMPRESA_ID_<EMPRESA> e RADAR_CARTEIRA_ID_<EMPRESA> (hoje: MINERAMINAS). Para incluir outra empresa, criar as
+#   duas variáveis dela e acrescentá-la nas listas `empresa:` abaixo.
 # Sem a variável da empresa, o job daquela empresa FALHA (nunca usa a empresa de outra).
 on:
   # schedule:
@@ -50,7 +51,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        empresa: [MINERAMINAS, PODERMINAS]
+        empresa: [MINERAMINAS]   # Poder Minas entra quando tiver coletores próprios (decisão da Rapha, 12/12)
     uses: ./.github/workflows/coletor_m6.yml
     secrets: inherit
     with:
@@ -65,7 +66,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        empresa: [MINERAMINAS, PODERMINAS]
+        empresa: [MINERAMINAS]   # Poder Minas entra quando tiver coletores próprios (decisão da Rapha, 12/12)
     uses: ./.github/workflows/coletor_m8.yml
     secrets: inherit
     with:
@@ -80,7 +81,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        empresa: [MINERAMINAS, PODERMINAS]
+        empresa: [MINERAMINAS]   # Poder Minas entra quando tiver coletores próprios (decisão da Rapha, 12/12)
     uses: ./.github/workflows/coletor_m9a.yml
     secrets: inherit
     with:
@@ -101,7 +102,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        empresa: [MINERAMINAS, PODERMINAS]
+        empresa: [MINERAMINAS]   # Poder Minas entra quando tiver coletores próprios (decisão da Rapha, 12/12)
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
