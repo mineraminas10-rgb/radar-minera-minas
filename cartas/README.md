@@ -39,3 +39,30 @@ expressões regulares de extração, tamanhos de download e `HOSTS_OFICIAIS`.
 
 Apagar a pasta `cartas/` e o arquivo `coletores/comum/test_carta_paridade.py`.
 Nada mais foi alterado.
+
+## Cartas editoriais da Mineraminas (`mineraminas/`, 12/12/2026)
+
+A pasta `mineraminas/` traz a carteira enxuta de 7 cartas que a Raphaela decidiu em 12/12/2026. As cartas de `base/` continuam organizadas por coletor. As editoriais são organizadas pelo que o leitor recebe, e cada uma informa quais coletores a alimentam.
+
+| Arquivo | Carta | Coletores (coletando / planejados) |
+| --- | --- | --- |
+| `carta-1-descoberta.json` | Descoberta e roteamento | M6, M8, M9A |
+| `carta-2-emergencias-geotecnia.json` | Emergências, acidentes e geotecnia | M8 / M9B |
+| `carta-3-direitos-regulacao.json` | Direitos minerários e regulação | M9A |
+| `carta-4-licenciamento-agua.json` | Licenciamento ambiental e água | M6 / M7 |
+| `carta-5-fiscalizacao-justica.json` | Fiscalização, multas, justiça e crimes | — / M3 |
+| `carta-6-mercado-arrecadacao.json` | Mercado, minerais críticos e arrecadação | — |
+| `carta-7-territorio-patrimonio.json` | Território, comunidades e patrimônio | — |
+
+Todas estão em `rascunho`. **Nenhum coletor lê estes arquivos**, e a validação que roda antes da coleta (`radar_diario.yml`) não olha esta pasta. Assim, uma carta editorial com erro nunca bloqueia a rodada.
+
+Cada carta lista separadamente as fontes já aprovadas e as fontes pendentes. Uma fonte só entra como aprovada se o endereço passar por `rotas.url_permitida`, ou seja, se estiver dentro dos hosts oficiais. Fonte com host novo fica como pendente até a aprovação da Raphaela.
+
+Na carta 1, o roteamento segue uma ordem: **primeiro o tipo de ato oficial, depois o risco agudo**. Essa ordem é uma proposta e ainda está pendente de decisão. A carta também traz casos de referência que servirão de teste para o roteador da etapa 2.
+
+Para validar:
+
+    python coletores/comum/validar_cartas.py --editoriais
+    cd coletores/comum && python -m unittest -v test_cartas_editoriais.py
+
+Para reverter, apague `cartas/mineraminas/` e `coletores/comum/test_cartas_editoriais.py` e desfaça a mudança em `coletores/comum/validar_cartas.py`. A coleta não é afetada.

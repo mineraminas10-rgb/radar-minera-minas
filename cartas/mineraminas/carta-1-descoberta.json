@@ -1,0 +1,119 @@
+{
+  "schema": "radar-carta-editorial/1",
+  "tipo": "carta-editorial",
+  "empresa": "mineraminas",
+  "carteira": "Mineração",
+  "numero": 1,
+  "tema": "descoberta",
+  "titulo": "Descoberta (carta-base de triagem)",
+  "versao": "mm-2026-12-12.1",
+  "status": "rascunho",
+  "nota": "Etapa 1: nenhum coletor lê este arquivo. A carta registra a decisão editorial (12/12/2026) e o que cada coletor alimenta; mudar um valor aqui não muda a coleta.",
+  "alimentada_por": {
+    "coletando": [
+      "M6",
+      "M8",
+      "M9A"
+    ],
+    "planejados": []
+  },
+  "funcao": "Filtrar ruído e rotear cada fato oficial para uma única carta entre a 2 e a 7.",
+  "regra_de_ouro": "Prioriza o ato formal específico; o fato agudo sem ato formal vai para a carta 2.",
+  "filtro_base": "cartas/base/descoberta.json",
+  "fontes_aprovadas": [
+    {
+      "nome": "Diário Oficial da União",
+      "url": "https://www.in.gov.br/",
+      "modulo": "M9A"
+    },
+    {
+      "nome": "Diário Oficial de Minas Gerais (Jornal Minas Gerais)",
+      "url": "https://www.jornalminasgerais.mg.gov.br/",
+      "modulo": "-"
+    }
+  ],
+  "fontes_pendentes": [
+    {
+      "nome": "Alertas de imprensa e feeds institucionais",
+      "motivo": "Regra do Radar (rotas.py): notícia só enriquece. Proposta: entrar como pista de pauta para apuração humana, nunca como fato na fila."
+    }
+  ],
+  "roteamento": {
+    "situacao": "proposta: primeiro o tipo de ato, depois o risco agudo (pendente de decisão da Raphaela)",
+    "regras": [
+      {
+        "ordem": 1,
+        "pergunta": "É auto de infração, multa, embargo, ação judicial, inquérito, TAC ou operação policial?",
+        "carta": 5
+      },
+      {
+        "ordem": 2,
+        "pergunta": "É licença ambiental, decisão do Copam, condicionante, PRAD ou outorga/qualidade de água?",
+        "carta": 4
+      },
+      {
+        "ordem": 3,
+        "pergunta": "É ato registral na ANM, lei, decreto ou portaria do setor mineral?",
+        "carta": 3
+      },
+      {
+        "ordem": 4,
+        "pergunta": "Há vítima, acidente ou risco físico/geotécnico agudo, ou mudança de nível de emergência?",
+        "carta": 2
+      },
+      {
+        "ordem": 5,
+        "pergunta": "É dinheiro, empresa, logística, mineral crítico (sem ato na ANM) ou CFEM/TFRM?",
+        "carta": 6
+      },
+      {
+        "ordem": 6,
+        "pergunta": "É impacto urbano, comunidade, patrimônio ou caverna?",
+        "carta": 7
+      }
+    ],
+    "vinculo": "Evento ligado a outro (ex.: multa por acidente) fica na carta do seu ato e é vinculado ao caso original, sem nota duplicada.",
+    "casos_referencia": [
+      {
+        "descricao": "Comunicado SEMAD de vazamento em mina",
+        "carta_esperada": 2
+      },
+      {
+        "descricao": "Barragem muda para nível de emergência 2 no SIGBM",
+        "carta_esperada": 2
+      },
+      {
+        "descricao": "Auto de infração aplicado dias depois do vazamento",
+        "carta_esperada": 5
+      },
+      {
+        "descricao": "Concessão de lavra publicada no DOU",
+        "carta_esperada": 3
+      },
+      {
+        "descricao": "Cessão de direitos minerários entre empresas na ANM",
+        "carta_esperada": 3
+      },
+      {
+        "descricao": "Copam aprova licença de ampliação de mina",
+        "carta_esperada": 4
+      },
+      {
+        "descricao": "Portaria IGAM de outorga para rebaixamento de lençol",
+        "carta_esperada": 4
+      },
+      {
+        "descricao": "TAC publicado no Diário Oficial de MG",
+        "carta_esperada": 5
+      },
+      {
+        "descricao": "Repasse mensal de CFEM aos municípios",
+        "carta_esperada": 6
+      },
+      {
+        "descricao": "Tombamento de serra pelo Iepha",
+        "carta_esperada": 7
+      }
+    ]
+  }
+}

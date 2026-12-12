@@ -1,0 +1,84 @@
+{
+  "schema": "radar-carta-editorial/1",
+  "tipo": "carta-editorial",
+  "empresa": "mineraminas",
+  "carteira": "Mineração",
+  "numero": 2,
+  "tema": "emergencias-geotecnia",
+  "titulo": "Emergências, acidentes e geotecnia",
+  "versao": "mm-2026-12-12.1",
+  "status": "rascunho",
+  "nota": "Etapa 1: nenhum coletor lê este arquivo. A carta registra a decisão editorial (12/12/2026) e o que cada coletor alimenta; mudar um valor aqui não muda a coleta.",
+  "alimentada_por": {
+    "coletando": [
+      "M8"
+    ],
+    "planejados": [
+      "M9B"
+    ]
+  },
+  "entra": [
+    "acidentes operacionais e trabalhistas em mina",
+    "interdições imediatas",
+    "extravasamentos",
+    "colapso ou perda de cava",
+    "estabilidade de pilhas de estéril e rejeito filtrado",
+    "mudança de nível de emergência no SIGBM",
+    "obras de descaracterização de barragens"
+  ],
+  "nao_entra": [
+    {
+      "o_que": "multas aplicadas depois do acidente",
+      "vai_para": 5
+    },
+    {
+      "o_que": "votações de licença",
+      "vai_para": 4
+    }
+  ],
+  "trava_rascunho": {
+    "situacao": "proposta (pendente de decisão)",
+    "regra": "Fica em rascunho o que ainda não tem ato ou registro oficial. O que vem de fonte oficial (SEMAD, SIGBM) segue para a fila com revisão humana.",
+    "sempre_rascunho_ate_fonte_oficial": [
+      "perda de cava"
+    ]
+  },
+  "fontes_aprovadas": [
+    {
+      "nome": "SEMAD, comunicados de acidentes ambientais",
+      "url": "https://meioambiente.mg.gov.br/comunicados-de-acidentes-ambientais-2026",
+      "modulo": "M8"
+    },
+    {
+      "nome": "ANM SIGBM (dados abertos)",
+      "url": "https://dadosabertos.anm.gov.br/SIGBM/",
+      "modulo": "M9B"
+    }
+  ],
+  "fontes_pendentes": [
+    {
+      "nome": "Defesa Civil MG",
+      "motivo": "host novo"
+    },
+    {
+      "nome": "Corpo de Bombeiros MG",
+      "motivo": "host novo"
+    },
+    {
+      "nome": "MTE (acidentes de trabalho)",
+      "motivo": "host novo"
+    },
+    {
+      "nome": "FEAM (barragens estaduais)",
+      "motivo": "confirmar fonte estruturada"
+    }
+  ],
+  "assuntos": [
+    "acidentes",
+    "barragens",
+    "declarações de estabilidade",
+    "pilhas",
+    "perda de cava",
+    "descaracterização"
+  ]
+}
