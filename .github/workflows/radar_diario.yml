@@ -1,0 +1,127 @@
+name: Rodada diária - cartas, coletores e IA assistida (sem custo)
+
+# Ordem (definida pela Rapha, 12/12/2026):
+#   1. valida as cartas (BLOQUEANTE: se falhar, nada coleta);
+#   2. coletores M6, M8 e M9A, uma cópia por empresa, em paralelo;
+#   3. IA assistida SÓ PREPARA: confere a versão do prompt e lista a fila elegível, sem chamada paga e sem gravar.
+#
+# HORÁRIO: 06h de Brasília (09:00 UTC; o Brasil não tem horário de verão desde 2019), uma vez por dia.
+# O agendamento só é ligado na etapa 4, depois de uma rodada manual aprovada. Para ligar, descomentar as 2 linhas
+# de `schedule` abaixo. Para desligar, comentar de novo (ou desativar o workflow na aba Actions).
+#
+# Empresas: cada uma precisa das variáveis (Settings > Secrets and variables > Actions > Variables):
+#   RADAR_EMPRESA_ID_MINERAMINAS, RADAR_CARTEIRA_ID_MINERAMINAS, RADAR_EMPRESA_ID_PODERMINAS, RADAR_CARTEIRA_ID_PODERMINAS
+# Sem a variável da empresa, o job daquela empresa FALHA (nunca usa a empresa de outra).
+on:
+  # schedule:
+  #   - cron: '0 9 * * *'
+  workflow_dispatch:
+    inputs:
+      ambiente:
+        description: 'Ambiente (piloto | homologacao | producao)'
+        required: false
+        default: 'piloto'
+
+# Uma rodada por vez: se a anterior ainda estiver rodando, a nova espera.
+concurrency:
+  group: radar-diario
+  cancel-in-progress: false
+
+jobs:
+  validar_cartas:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Instalar dependências (a paridade importa os módulos dos coletores)
+        run: |
+          pip install -r coletores/m6_outorgas/requirements.txt -r coletores/m8_acidentes/requirements.txt -r coletores/m9a_movimentacoes/requirements.txt
+      - name: Testes do validador
+        working-directory: coletores/comum
+        run: python -m unittest test_validar_cartas.py test_carta_paridade.py -v
+      - name: Validar cartas (bloqueante)
+        run: python coletores/comum/validar_cartas.py
+
+  coletar_m6:
+    needs: validar_cartas
+    strategy:
+      fail-fast: false
+      matrix:
+        empresa: [MINERAMINAS, PODERMINAS]
+    uses: ./.github/workflows/coletor_m6.yml
+    secrets: inherit
+    with:
+      ambiente: ${{ inputs.ambiente || 'piloto' }}
+      limite: '10'
+      exigir_empresa: 'sim'
+      empresa_id: ${{ vars[format('RADAR_EMPRESA_ID_{0}', matrix.empresa)] }}
+      carteira_id: ${{ vars[format('RADAR_CARTEIRA_ID_{0}', matrix.empresa)] }}
+
+  coletar_m8:
+    needs: validar_cartas
+    strategy:
+      fail-fast: false
+      matrix:
+        empresa: [MINERAMINAS, PODERMINAS]
+    uses: ./.github/workflows/coletor_m8.yml
+    secrets: inherit
+    with:
+      ambiente: ${{ inputs.ambiente || 'piloto' }}
+      janela_dias: '30'
+      exigir_empresa: 'sim'
+      empresa_id: ${{ vars[format('RADAR_EMPRESA_ID_{0}', matrix.empresa)] }}
+      carteira_id: ${{ vars[format('RADAR_CARTEIRA_ID_{0}', matrix.empresa)] }}
+
+  coletar_m9a:
+    needs: validar_cartas
+    strategy:
+      fail-fast: false
+      matrix:
+        empresa: [MINERAMINAS, PODERMINAS]
+    uses: ./.github/workflows/coletor_m9a.yml
+    secrets: inherit
+    with:
+      ambiente: ${{ inputs.ambiente || 'piloto' }}
+      limite_casos: '100'
+      offset_casos: '0'
+      exigir_empresa: 'sim'
+      empresa_id: ${{ vars[format('RADAR_EMPRESA_ID_{0}', matrix.empresa)] }}
+      carteira_id: ${{ vars[format('RADAR_CARTEIRA_ID_{0}', matrix.empresa)] }}
+
+  ia_assistida_preparar:
+    # Roda por último, mesmo se um coletor falhar (a fila do que já está no banco continua útil),
+    # mas nunca se as cartas não passaram.
+    needs: [validar_cartas, coletar_m6, coletar_m8, coletar_m9a]
+    if: ${{ always() && needs.validar_cartas.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        empresa: [MINERAMINAS, PODERMINAS]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Instalar dependências
+        run: pip install -r coletores/m8_acidentes/requirements.txt
+      - name: Testes da preparação
+        working-directory: coletores/comum
+        run: python -m unittest test_preparar_ia.py -v
+      - name: Preparar IA assistida (sem chamada paga, sem gravação)
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          RADAR_EMPRESA_ID: ${{ vars[format('RADAR_EMPRESA_ID_{0}', matrix.empresa)] }}
+          RADAR_EMPRESA_NOME: ${{ matrix.empresa }}
+        run: python coletores/comum/preparar_ia.py --saida fila_ia_${{ matrix.empresa }}.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: fila-ia-${{ matrix.empresa }}
+          path: fila_ia_${{ matrix.empresa }}.json
+          if-no-files-found: ignore
