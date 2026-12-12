@@ -15,7 +15,8 @@ Comandos (a partir da raiz do repositório):
         Valida as cartas, monta a linha de comando a partir da carta e roda o módulo.
         --simular só mostra o que rodaria, sem chamar nada.
 
-Cartas da empresa: cartas/<empresa em minúsculas>/ se existir; senão a carta-base (cartas/base).
+Cartas da empresa: cartas/<empresa em minúsculas>/ se ela tiver cartas de coleta (schema radar-carta/1 com
+seção execucao); senão a carta-base (cartas/base). As cartas editoriais (cartas/mineraminas/) não contam.
 Não acessa rede nem banco por conta própria (quem acessa é o módulo chamado).
 """
 from __future__ import annotations
@@ -44,11 +45,28 @@ class ErroColetor(RuntimeError):
     pass
 
 
+def _tem_cartas_de_coleta(diretorio: str) -> bool:
+    """A pasta tem ao menos uma carta de coleta (schema radar-carta/1 com seção execucao)?
+
+    As cartas editoriais (radar-carta-editorial/1, ex.: cartas/mineraminas/) não acionam coleta e não contam."""
+    for nome in os.listdir(diretorio):
+        if not nome.endswith(".json"):
+            continue
+        try:
+            with open(os.path.join(diretorio, nome), encoding="utf-8") as f:
+                carta = json.load(f)
+        except (OSError, ValueError):
+            return True  # carta quebrada: deixa a validação bloquear, em vez de cair na carta-base sem avisar
+        if isinstance(carta, dict) and carta.get("schema") == "radar-carta/1" and "execucao" in carta:
+            return True
+    return False
+
+
 def pasta_cartas(empresa: Optional[str]) -> str:
-    """Pasta de cartas da empresa, ou a carta-base quando a empresa ainda não tem cartas próprias."""
+    """Pasta de cartas de coleta da empresa, ou a carta-base quando a empresa ainda não tem as suas."""
     if empresa:
         propria = os.path.join(DIR_CARTAS, empresa.strip().lower())
-        if os.path.isdir(propria):
+        if os.path.isdir(propria) and _tem_cartas_de_coleta(propria):
             return propria
     return os.path.join(DIR_CARTAS, "base")
 

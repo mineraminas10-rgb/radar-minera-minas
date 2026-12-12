@@ -1,0 +1,78 @@
+{
+  "schema": "radar-carta-editorial/1",
+  "tipo": "carta-editorial",
+  "empresa": "mineraminas",
+  "carteira": "Mineração",
+  "numero": 5,
+  "tema": "fiscalizacao-justica",
+  "titulo": "Fiscalização, multas, justiça e crimes",
+  "versao": "mm-2026-12-12.1",
+  "status": "rascunho",
+  "nota": "Etapa 1: nenhum coletor lê este arquivo. A carta registra a decisão editorial (12/12/2026) e o que cada coletor alimenta; mudar um valor aqui não muda a coleta.",
+  "alimentada_por": {
+    "coletando": [],
+    "planejados": [
+      "M3"
+    ]
+  },
+  "entra": [
+    "autos de infração",
+    "multas ambientais e minerárias",
+    "embargos",
+    "inquéritos civis",
+    "ações judiciais",
+    "TACs",
+    "operações contra garimpo ilegal, transporte clandestino e usurpação mineral"
+  ],
+  "nao_entra": [
+    {
+      "o_que": "alertas geotécnicos preventivos sem autuação",
+      "vai_para": 2
+    },
+    {
+      "o_que": "audiências regulares de licenciamento",
+      "vai_para": 4
+    }
+  ],
+  "trava_rascunho": {
+    "situacao": "proposta",
+    "sempre_rascunho_ate_fonte_oficial": [
+      "extração ilegal sem ato oficial"
+    ]
+  },
+  "fontes_aprovadas": [
+    {
+      "nome": "Diário Oficial de Minas Gerais (TACs publicados)",
+      "url": "https://www.jornalminasgerais.mg.gov.br/",
+      "modulo": "-"
+    }
+  ],
+  "fontes_pendentes": [
+    {
+      "nome": "SEMAD/FEAM fiscalização",
+      "motivo": "formato de coleta a testar"
+    },
+    {
+      "nome": "Ibama, autos e embargos (dados abertos)",
+      "motivo": "host novo"
+    },
+    {
+      "nome": "ANM fiscalização",
+      "motivo": "confirmar onde é publicada"
+    },
+    {
+      "nome": "MPMG e MPF",
+      "motivo": "hosts novos"
+    },
+    {
+      "nome": "Polícia Federal e PMMG",
+      "motivo": "hosts novos"
+    }
+  ],
+  "assuntos": [
+    "autos de infração",
+    "Ministério Público",
+    "TACs",
+    "extração ilegal"
+  ]
+}

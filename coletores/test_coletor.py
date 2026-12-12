@@ -81,6 +81,19 @@ class TestPlanejar(Base):
         self.assertNotIn(("OUTRAEMPRESA", "outorgas-agua"), cartas)
 
 
+    def test_pasta_so_com_cartas_editoriais_usa_a_carta_base(self):
+        editoriais = os.path.join(self.raiz, "mineraminas")
+        os.makedirs(editoriais)
+        with open(os.path.join(editoriais, "carta-4-licenciamento-agua.json"), "w", encoding="utf-8") as f:
+            json.dump({"schema": "radar-carta-editorial/1", "tema": "licenciamento-agua"}, f)
+        self.assertEqual(coletor.pasta_cartas("MINERAMINAS"), self.base)
+        self.assertEqual(len(coletor.planejar(["MINERAMINAS"], SABADO)), 3)
+
+    def test_pasta_real_da_mineraminas_hoje_usa_a_carta_base(self):
+        coletor.DIR_CARTAS = self._dir
+        self.assertEqual(coletor.pasta_cartas("MINERAMINAS"), os.path.join(self._dir, "base"))
+
+
 class TestLinhaDeComando(Base):
     """Os parâmetros da carta reproduzem exatamente a rodada diária de hoje (radar_diario.yml)."""
 
