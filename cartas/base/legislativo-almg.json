@@ -1,0 +1,73 @@
+{
+  "schema": "radar-carta/1",
+  "tipo": "carta-base",
+  "tema": "legislativo-almg",
+  "alimenta_modulos": [
+    "M11"
+  ],
+  "versao": "base-2026-12-12.1",
+  "status": "rascunho",
+  "fonte_dos_valores": "Primeira versão, escrita para a homologação do gabarito PL 6.309/2026 (FI-20261212-02). Termos tirados do Diário do Legislativo de 20/11/2026 e 4/12/2026. Precisa de validação editorial antes de virar vigente.",
+  "cartas_em_texto": [],
+  "nota": "Carta lida pelo M11 (coletores/m11_legislativo_almg). Não é carta obrigatória da rodada diária: o M11 ainda não entra no radar_diario.yml. Os termos são comparados sem acento e sem caixa.",
+  "modulos": {
+    "M11": {
+      "fonte": {
+        "diario": "Diário do Legislativo da ALMG (PDF diário, L<AAAAMMDD>.pdf)",
+        "ficha": "Página da proposição no portal da ALMG, só para conferência"
+      },
+      "atos": {
+        "atos_retirada_pauta": [
+          "retirado da pauta",
+          "retirada da pauta",
+          "retirados da pauta",
+          "retiradas da pauta",
+          "retirado de pauta",
+          "retirados de pauta",
+          "retira da pauta"
+        ],
+        "atos_retirada_tramitacao": [
+          "retirado de tramitacao",
+          "retirada de tramitacao",
+          "retirados de tramitacao"
+        ],
+        "termos_retirada_coletiva": [
+          "todos os projetos constantes na pauta",
+          "todos os projetos constantes da pauta",
+          "todas as materias constantes na pauta",
+          "todas as materias constantes da pauta",
+          "todas as proposicoes constantes na pauta",
+          "todas as proposicoes constantes da pauta"
+        ],
+        "termos_verbo_retirada": [
+          "retira",
+          "retirados",
+          "retirado",
+          "retiradas",
+          "retirada"
+        ],
+        "atos_convocacao": [
+          "convoca os membros",
+          "convoca os deputados",
+          "convoca a comissao"
+        ],
+        "atos_ordem_pauta": [
+          "em primeiro lugar",
+          "em ultimo lugar"
+        ],
+        "atos_parecer": [
+          "parecer"
+        ],
+        "atos_leitura": [
+          "le a seguinte correspondencia",
+          "encaminhando o projeto de lei",
+          "encaminhando o projeto de lei complementar"
+        ]
+      },
+      "nao_e_pauta": [
+        "Convocação de reunião que cita a proposição não é retirada nem votação.",
+        "Republicação do mesmo ato no mesmo Diário e página não é ato novo."
+      ]
+    }
+  }
+}
