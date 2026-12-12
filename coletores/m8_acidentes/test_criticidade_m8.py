@@ -10,15 +10,19 @@ class _Q:
     def __init__(self, sb): self.sb, self.f, self.op, self.p = sb, {}, "select", None
     def select(self, *_): return self
     def eq(self, k, v): self.f[k] = v; return self
+    def like(self, k, padrao): self.l = getattr(self, "l", {}); self.l[k] = padrao.rstrip("%"); return self
+    def _casa(self, x):
+        return all(x.get(k) == v for k, v in self.f.items()) and \
+            all(str(x.get(k) or "").startswith(p) for k, p in getattr(self, "l", {}).items())
     def update(self, p): self.op, self.p = "update", p; return self
     def insert(self, p): self.op, self.p = "insert", p; return self
     def execute(self):
         class R: data = []
         r = R()
-        if self.op == "select": r.data = [x for x in self.sb.rows if all(x.get(k) == v for k, v in self.f.items())]
+        if self.op == "select": r.data = [x for x in self.sb.rows if self._casa(x)]
         elif self.op == "update":
             for x in self.sb.rows:
-                if all(x.get(k) == v for k, v in self.f.items()): x.update(self.p)
+                if self._casa(x): x.update(self.p)
         else: self.sb.rows.append(dict(self.p))
         return r
 

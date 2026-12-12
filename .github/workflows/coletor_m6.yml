@@ -19,12 +19,51 @@ on:
         description: 'Reabrir também documentos já processados (true | false) — só depois de corrigir a leitura'
         required: false
         default: 'false'
+  # Chamado pela rodada diária (radar_diario.yml), uma vez por empresa.
+  workflow_call:
+    inputs:
+      ambiente:
+        type: string
+        description: 'Ambiente (piloto | homologacao | producao)'
+        required: false
+        default: 'piloto'
+      limite:
+        type: string
+        description: 'Ler só os N documentos novos mais recentes (deixar vazio para todos — no primeiro uso, use 3)'
+        required: false
+        default: '3'
+      reverificar:
+        type: string
+        description: 'Reabrir também documentos já processados (true | false) — só depois de corrigir a leitura'
+        required: false
+        default: 'false'
+      empresa_id:
+        description: 'Empresa da coleta (vazio = variável RADAR_EMPRESA_ID)'
+        required: false
+        type: string
+        default: ''
+      carteira_id:
+        description: 'Carteira da coleta (vazio = variável RADAR_CARTEIRA_ID)'
+        required: false
+        type: string
+        default: ''
+      exigir_empresa:
+        description: 'sim = falha se empresa_id vier vazio (nunca cai na empresa padrão)'
+        required: false
+        type: string
+        default: ''
 
 jobs:
   coletar:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
+      - name: Conferir empresa da rodada
+        if: ${{ inputs.exigir_empresa == 'sim' && inputs.empresa_id == '' }}
+        run: |
+          echo "Variável RADAR_EMPRESA_ID_<EMPRESA> não definida: esta empresa não será coletada."
+          exit 1
+
       - uses: actions/checkout@v4
 
       - uses: actions/setup-python@v5
@@ -60,14 +99,14 @@ jobs:
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
-          RADAR_EMPRESA_ID: ${{ vars.RADAR_EMPRESA_ID }}
-          RADAR_CARTEIRA_ID: ${{ vars.RADAR_CARTEIRA_ID }}
+          RADAR_EMPRESA_ID: ${{ inputs.empresa_id || vars.RADAR_EMPRESA_ID }}
+          RADAR_CARTEIRA_ID: ${{ inputs.carteira_id || vars.RADAR_CARTEIRA_ID }}
         run: |
-          ARGS="--ambiente ${{ github.event.inputs.ambiente || 'piloto' }}"
-          if [ -n "${{ github.event.inputs.limite }}" ]; then
-            ARGS="$ARGS --limite ${{ github.event.inputs.limite }}"
+          ARGS="--ambiente ${{ inputs.ambiente || 'piloto' }}"
+          if [ -n "${{ inputs.limite }}" ]; then
+            ARGS="$ARGS --limite ${{ inputs.limite }}"
           fi
-          if [ "${{ github.event.inputs.reverificar }}" = "true" ]; then
+          if [ "${{ inputs.reverificar }}" = "true" ]; then
             ARGS="$ARGS --reverificar"
           fi
           python main.py $ARGS

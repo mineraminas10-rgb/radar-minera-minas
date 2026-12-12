@@ -1,0 +1,182 @@
+{
+  "schema": "radar-carta/1",
+  "tipo": "carta-base",
+  "tema": "acidentes-ambientais",
+  "alimenta_modulos": [
+    "M8"
+  ],
+  "versao": "base-2026-12-12.1",
+  "status": "rascunho",
+  "fonte_dos_valores": "Constantes do código em main f91aef8 (29/11/2026), copiadas sem alteração. Conferidas por coletores/comum/test_carta_paridade.py.",
+  "cartas_em_texto": [
+    {
+      "documento": "Carta_Operacional_Modulo_8_Acidentes_Ambientais_SEMAD",
+      "versao_que_o_codigo_segue": "v1.0 (19/09/2026)",
+      "versao_vigente_no_drive": "v1.2 (04/12/2026)"
+    }
+  ],
+  "nota": "Etapa 1: nenhum coletor lê este arquivo ainda. Mudar um valor aqui não muda a coleta; o teste de paridade falha até o código ser mudado junto.",
+  "modulos": {
+    "M8": {
+      "rotas": {
+        "versao": "ROTAS-V1",
+        "usar": [
+          "descoberta",
+          "complementares"
+        ]
+      },
+      "criticidade": {
+        "arquivo": "coletores/comum/criticidade_parametros_v1_3.json",
+        "versao_regra": "CRIT-V1.3",
+        "versao_parametros": "CRIT-PARAMS-V1.3",
+        "sha256": "dddddc5ab113cea23a601157e56b3b3089bf08947e3717cd717e451f9ae5a89a",
+        "nota": "A carta-base referencia o arquivo de parâmetros de criticidade em vez de copiá-lo; o sha256 garante que é o mesmo arquivo."
+      },
+      "vinculo": {
+        "termos_modalidade_mineracao": [
+          "mineração",
+          "minerário",
+          "minerária",
+          "lavra",
+          "atividade minerária"
+        ],
+        "termos_material_mineral": [
+          "minério",
+          "minerio",
+          "rejeito",
+          "polpa mineral",
+          "polpa de minério",
+          "estéril",
+          "esteril",
+          "sedimento",
+          "turbidez"
+        ],
+        "termos_insumo_estrutura": [
+          "nitrato de amônia",
+          "nitrato de amonia",
+          "polímero",
+          "polimero",
+          "sump",
+          "cava",
+          "pilha de estéril",
+          "usina",
+          "barragem",
+          "sirene"
+        ],
+        "termos_acidente_rodoviario": [
+          "tombamento",
+          "acidente rodoviário",
+          "acidente rodoviario",
+          "transporte rodoviário",
+          "transporte rodoviario"
+        ],
+        "termos_produto_nao_minerario": [
+          "pigmento",
+          "concentrado alcatone",
+          "lifewood",
+          "carvão vegetal",
+          "carvao vegetal",
+          "óleo lubrificante",
+          "oleo lubrificante",
+          "emulsão asfáltica",
+          "emulsao asfaltica",
+          "cimento asfáltico",
+          "cimento asfaltico",
+          "leite cru",
+          "tinta",
+          "usina de asfalto"
+        ],
+        "municipios_mineradores": [
+          "conceição do pará",
+          "conceicao do para",
+          "conceição do mato dentro",
+          "conceicao do mato dentro",
+          "nova lima",
+          "congonhas",
+          "sabará",
+          "sabara",
+          "mariana",
+          "barão de cocais",
+          "barao de cocais",
+          "itabira",
+          "itatiaiuçu",
+          "itatiaiucu"
+        ]
+      },
+      "gravidade": {
+        "termos_curso_dagua": [
+          "córrego",
+          "corrego",
+          "ribeirão",
+          "ribeirao",
+          "rio ",
+          "curso d'água",
+          "curso dagua",
+          "captação",
+          "captacao",
+          "abastecimento"
+        ],
+        "termos_risco_estrutural": [
+          "barragem",
+          "sirene",
+          "rompimento",
+          "risco de rompimento",
+          "interrupção de abastecimento",
+          "interrupcao de abastecimento"
+        ],
+        "termos_vitimas_evacuacao": [
+          "vítima",
+          "vitima",
+          "evacuação",
+          "evacuacao",
+          "bloqueio",
+          "risco à comunidade",
+          "risco a comunidade"
+        ]
+      },
+      "leitura_texto": {
+        "negacoes": [
+          "sem ",
+          "não ",
+          "nao ",
+          "ausência de ",
+          "ausencia de ",
+          "nenhum ",
+          "nenhuma "
+        ],
+        "janela_negacao_caracteres": 25,
+        "janela_trecho_caracteres": 60
+      },
+      "score": {
+        "versao_regra": "SCORE-M8-V1.0",
+        "pesos_vinculo": {
+          "modalidade_mineracao": 4,
+          "mina_identificada": 4,
+          "material_mineral": 5,
+          "insumo_estrutura_vinculada": 2,
+          "municipio_minerador": 1
+        },
+        "redutores_vinculo": {
+          "produto_causa_nao_mineraria": -4,
+          "acidente_rodoviario_comum": -3
+        },
+        "pesos_gravidade": {
+          "atingiu_ou_pode_atingir_curso_dagua": 3,
+          "ultrapassou_limites_operacao": 2,
+          "rejeito_ou_produto_perigoso_ou_volume_significativo": 2,
+          "risco_estrutural_ou_interrupcao_abastecimento": 2,
+          "comunicacao_mais_de_6_horas": 1,
+          "vitimas_evacuacao_bloqueio_ou_risco_comunidade": 1
+        },
+        "teto_normalizacao_gravidade_pontos": 11.0
+      },
+      "execucao": {
+        "max_documentos_por_comunicado": 5
+      },
+      "checklist": {
+        "limiar_grau_alta": 0.75,
+        "limiar_grau_media": 0.4
+      }
+    }
+  }
+}

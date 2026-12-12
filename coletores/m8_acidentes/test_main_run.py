@@ -1,5 +1,6 @@
 """Rodada completa do M8 com banco e HTTP falsos: etapas, barreiras, deduplicação, sem IA."""
 import os, sys, unittest
+from datetime import date
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "comum"))
 import main as m
 import extractor
@@ -8,11 +9,11 @@ import db_writer
 LISTA = "https://meioambiente.mg.gov.br/comunicados-de-acidentes-ambientais-2026"
 PAGINA = ("<html><body><h1>Comunicado 179/2026</h1><p>" + "Vazamento de rejeito em barragem de mineração no município de Itabira, "
           "atingindo curso d'água. Empresa informou medidas de contenção. " * 5 + "</p></body></html>")
-def cartao(protocolo, href, municipio="Itabira", data="01/10/2026", id_arq="1"):
+def cartao(protocolo, href, municipio="Itabira", data="01/10/2026", id_arq="1", ano="2026"):
     """Cartão no formato REAL da página da SEMAD (Liferay): protocolo no nome da imagem, município/data no título."""
     titulo = f"Comunicado de Acidente - {municipio}/MG - {data}"
     return (f'<dd class=" card-page-item card-page-item-asset " data-qa-id="row" data-title="{titulo}">'
-            f'<input type="checkbox" value="{id_arq}"><img alt="" src="./pagina_files/Emergência ambiental {protocolo}_2026.png">'
+            f'<input type="checkbox" value="{id_arq}"><img alt="" src="./pagina_files/Emergência ambiental {protocolo}_{ano}.png">'
             f'<a class="card-title" href="{href}" title="{titulo}">{titulo}</a></dd>')
 
 
@@ -123,6 +124,8 @@ class TestRodadaM8(unittest.TestCase):
 
     def rodar(self, mapa, sb=None, **kw):
         s = Sessao(mapa); sb = sb or SB()
+        # Data fixa: sem ela a página anual lida mudaria com o relógio (2027 em diante) e os testes quebrariam.
+        kw.setdefault("hoje", date(2026, 10, 14))
         try:
             out = m.run(sb=sb, sessao_http=s, env=kw.pop("env", ENV_OK), **kw)
             return out, s, sb, None
@@ -281,3 +284,47 @@ class TestRodadaM8(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+LISTA_2027 = "https://meioambiente.mg.gov.br/comunicados-de-acidentes-ambientais-2027"
+HTML_LISTA_2027 = "<dl>" + cartao("1", "/comunicados/1-2027", "Itabira", "01/01/2027", "21", ano="2027") + "</dl>"
+
+
+class TestViradaDoAno(unittest.TestCase):
+    """O M8 não pode parar em 01/01: a página lida é a do ano corrente, e em janeiro também a do ano anterior."""
+    setUp = TestRodadaM8.setUp
+    tearDown = TestRodadaM8.tearDown
+    rodar = TestRodadaM8.rodar
+
+    def paginas_lidas(self, s):
+        return [u for u in s.chamadas if u in (LISTA, LISTA_2027)]
+
+    def test_dezembro_le_so_a_pagina_do_ano(self):
+        out, s, sb, err = self.rodar({LISTA: Resp(body=HTML_LISTA)}, hoje=date(2026, 12, 31))
+        self.assertIsNone(err)
+        self.assertEqual(self.paginas_lidas(s), [LISTA])
+
+    def test_janeiro_le_ano_novo_e_ano_anterior(self):
+        out, s, sb, err = self.rodar({LISTA_2027: Resp(body=HTML_LISTA_2027), LISTA: Resp(body=HTML_LISTA)},
+                                     hoje=date(2027, 1, 2))
+        self.assertIsNone(err)
+        self.assertEqual(self.paginas_lidas(s), [LISTA_2027, LISTA])
+        self.assertEqual(out["resumo"]["brutos"], 3)
+        self.assertEqual(self.final["status"], "concluída")
+
+    def test_janeiro_sem_pagina_nova_ainda_segue_com_a_do_ano_anterior(self):
+        out, s, sb, err = self.rodar({LISTA_2027: Resp(status=404, body="nao encontrado"), LISTA: Resp(body=HTML_LISTA)},
+                                     hoje=date(2027, 1, 2))
+        self.assertIsNone(err)
+        self.assertEqual(out["resumo"]["brutos"], 2)
+
+    def test_fevereiro_le_so_o_ano_novo(self):
+        out, s, sb, err = self.rodar({LISTA_2027: Resp(body=HTML_LISTA_2027)}, hoje=date(2027, 2, 10))
+        self.assertIsNone(err)
+        self.assertEqual(self.paginas_lidas(s), [LISTA_2027])
+        self.assertEqual(out["resumo"]["brutos"], 1)
+
+    def test_janeiro_com_as_duas_paginas_falhando_para_a_rodada(self):
+        out, s, sb, err = self.rodar({LISTA_2027: Resp(status=404, body="x"), LISTA: Resp(status=404, body="x")},
+                                     hoje=date(2027, 1, 2))
+        self.assertIsNotNone(err)

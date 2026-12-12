@@ -255,3 +255,19 @@ class TestProtocoloLidoDoComunicado(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestPaginaDoAno(unittest.TestCase):
+    URL = "https://meioambiente.mg.gov.br/comunicados-de-acidentes-ambientais-2026"
+
+    def test_troca_o_ano_do_endereco(self):
+        from datetime import date
+        self.assertEqual(discovery.url_pagina_do_ano(self.URL, 2027), self.URL[:-4] + "2027")
+        self.assertEqual(discovery.urls_paginas_anuais(self.URL, date(2026, 12, 12)), [self.URL])
+        self.assertEqual(discovery.urls_paginas_anuais(self.URL, date(2027, 1, 31)), [self.URL[:-4] + "2027", self.URL])
+        self.assertEqual(discovery.urls_paginas_anuais(self.URL, date(2027, 2, 1)), [self.URL[:-4] + "2027"])
+
+    def test_endereco_sem_ano_nao_muda(self):
+        from datetime import date
+        self.assertEqual(discovery.urls_paginas_anuais("https://meioambiente.mg.gov.br/outra", date(2027, 1, 2)),
+                         ["https://meioambiente.mg.gov.br/outra"])

@@ -666,18 +666,37 @@ def run(ambiente: str = "piloto", limite: int = None, reverificar: bool = False,
                                      **({"max_requisicoes": max_requisicoes} if max_requisicoes else {}))
 
         with etapas.etapa("descoberta"):
-            url_lista = config_carteira.get("url_base") or config_carteira.get("url_secundaria")
-            resp = acessador.get(url_lista, metodo_acesso="m8_descoberta")
-            print(f"[M8] página anual: status={resp.status} mime={resp.content_type} bytes={len(resp.corpo)} url_final={resp.url_final}")
-            inventario = discovery.parse_inventario(resp.texto, base_url=resp.url_final)
+            url_cadastrada = config_carteira.get("url_base") or config_carteira.get("url_secundaria")
+            from datetime import date as _date
+            urls_anuais = discovery.urls_paginas_anuais(url_cadastrada, hoje or _date.today())
+            print(f"[M8] páginas anuais a ler: {urls_anuais}")
+            inventario, outras, falhas = [], [], []
+            for url_lista in urls_anuais:
+                # Com mais de uma página (virada do ano), uma página que falhe não derruba a outra; a etapa
+                # só falha se NENHUMA página trouxer comunicados. Com uma página só, o erro sobe como antes.
+                try:
+                    resp = acessador.get(url_lista, metodo_acesso="m8_descoberta")
+                    print(f"[M8] página anual: status={resp.status} mime={resp.content_type} bytes={len(resp.corpo)} url_final={resp.url_final}")
+                    inv_ano = discovery.parse_inventario(resp.texto, base_url=resp.url_final)
+                    if not inv_ano:
+                        trecho = " ".join(resp.texto[:600].split())[:200]
+                        raise diagnostico.ErroEtapa(
+                            "descoberta", "a página foi aberta mas nenhum comunicado (cartão com protocolo/link) foi reconhecido",
+                            f"a estrutura da página mudou ou a resposta não é a lista; discovery.py precisa ser revisto. Início da página: {trecho!r}")
+                except Exception as e:
+                    if len(urls_anuais) == 1:
+                        raise
+                    falhas.append(e)
+                    print(f"[M8] aviso: página anual {url_lista} sem comunicados ({e}); sigo com as demais")
+                    continue
+                vistos_ano = {(it.protocolo, it.ano) for it in inventario}
+                inventario.extend(it for it in inv_ano if (it.protocolo, it.ano) not in vistos_ano)
+                total = discovery.total_informado(resp.texto)
+                outras_ano = discovery.urls_outras_paginas(resp.texto, base_url=resp.url_final)
+                outras.extend(outras_ano)
+                print(f"[M8] página 1 de {url_lista}: {len(inv_ano)} comunicados; a SEMAD informa {total} no total; {len(outras_ano)} outras páginas")
             if not inventario:
-                trecho = " ".join(resp.texto[:600].split())[:200]
-                raise diagnostico.ErroEtapa(
-                    "descoberta", "a página foi aberta mas nenhum comunicado (cartão com protocolo/link) foi reconhecido",
-                    f"a estrutura da página mudou ou a resposta não é a lista; discovery.py precisa ser revisto. Início da página: {trecho!r}")
-            total = discovery.total_informado(resp.texto)
-            outras = discovery.urls_outras_paginas(resp.texto, base_url=resp.url_final)
-            print(f"[M8] página 1: {len(inventario)} comunicados; a SEMAD informa {total} no total; {len(outras)} outras páginas")
+                raise falhas[0]
             # Com `limite` (piloto) não percorre a lista inteira: abre mais páginas só enquanto faltarem itens
             # ainda não processados para completar o limite. Sem limite, percorre todas (a lista é pequena).
             processados_previos = set() if reverificar else carregar_processados(sb, empresa_id)
