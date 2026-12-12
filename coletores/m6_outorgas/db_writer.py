@@ -118,15 +118,18 @@ def upsert_evento(sb: Client, id_evento: str, campos: dict, execucao_id: str,
     processo, portaria, CNPJ, empreendimento, município [...]' — quem
     monta `id_evento` (main.py) decide qual combinação usar; esta função
     só faz o upsert e registra diffs, igual ao M8."""
+    carteira_id = _escopo().carteira_da_execucao(sb, execucao_id)
     existente = buscar_evento_por_id_evento(sb, id_evento, empresa_id)
     if existente is None:
         payload = {
             "id_evento": id_evento, "modulo": MODULO,
-            "execucao_criacao_id": execucao_id, "empresa_id": empresa_id, **campos,
+            "execucao_criacao_id": execucao_id, "empresa_id": empresa_id, "carteira_id": carteira_id, **campos,
         }
         r = sb.table("events").insert(payload).execute()
         return r.data[0]["id"], True
 
+    if carteira_id and not existente.get("carteira_id"):
+        campos = {**campos, "carteira_id": carteira_id}
     diffs = {}
     for campo, valor_novo in campos.items():
         valor_anterior = existente.get(campo)

@@ -177,11 +177,12 @@ def upsert_evento(sb: Client, id_evento: str, campos: dict, execucao_id: str,
     diffs em auditoria_correcoes para cada campo que mudou (carta §7:
     'mesmo protocolo com novo hash: atualizar o evento... registrar os
     campos alterados')."""
+    carteira_id = _escopo().carteira_da_execucao(sb, execucao_id)
     existente = buscar_evento_por_id_evento(sb, id_evento, empresa_id)
     if existente is None:
         payload = {
             "id_evento": id_evento, "modulo": MODULO,
-            "execucao_criacao_id": execucao_id, "empresa_id": empresa_id, **campos,
+            "execucao_criacao_id": execucao_id, "empresa_id": empresa_id, "carteira_id": carteira_id, **campos,
         }
         r = sb.table("events").insert(payload).execute()
         return r.data[0]["id"], True
@@ -189,6 +190,8 @@ def upsert_evento(sb: Client, id_evento: str, campos: dict, execucao_id: str,
     # status_editorial e revisao_humana pertencem à pessoa que revisa: valem só na criação. Reprocessar um comunicado
     # (reverificar) NUNCA reabre um evento que alguém descartou/aprovou.
     campos = {k: v for k, v in campos.items() if k not in CAMPOS_DA_REVISAO_HUMANA}
+    if carteira_id and not existente.get("carteira_id"):
+        campos = {**campos, "carteira_id": carteira_id}
     diffs = {}
     for campo, valor_novo in campos.items():
         valor_anterior = existente.get(campo)
