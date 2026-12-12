@@ -1,0 +1,75 @@
+{
+  "schema": "radar-carta-editorial/1",
+  "tipo": "carta-editorial",
+  "empresa": "mineraminas",
+  "carteira": "Mineração",
+  "numero": 3,
+  "tema": "direitos-regulacao",
+  "titulo": "Direitos minerários e regulação",
+  "versao": "mm-2026-12-12.1",
+  "status": "rascunho",
+  "nota": "Etapa 1: nenhum coletor lê este arquivo. A carta registra a decisão editorial (12/12/2026) e o que cada coletor alimenta; mudar um valor aqui não muda a coleta.",
+  "alimentada_por": {
+    "coletando": [
+      "M9A"
+    ],
+    "planejados": []
+  },
+  "entra": [
+    "requerimentos de pesquisa",
+    "alvarás",
+    "concessões de lavra",
+    "cessões de direitos",
+    "disponibilidade e leilões de áreas",
+    "leis, decretos e portarias do setor mineral"
+  ],
+  "nao_entra": [
+    {
+      "o_que": "licenciamento ambiental",
+      "vai_para": 4
+    },
+    {
+      "o_que": "anúncios corporativos de projeto sem ato oficial",
+      "vai_para": 6
+    }
+  ],
+  "carta_base": "cartas/base/direitos-minerarios.json",
+  "fontes_aprovadas": [
+    {
+      "nome": "ANM SCM microdados",
+      "url": "https://dadosabertos.anm.gov.br/SCM/microdados/",
+      "modulo": "M9A"
+    },
+    {
+      "nome": "ANM SIGMINE",
+      "url": "https://dadosabertos.anm.gov.br/SIGMINE/PROCESSOS_MINERARIOS/",
+      "modulo": "M9A"
+    },
+    {
+      "nome": "Diário Oficial da União",
+      "url": "https://www.in.gov.br/",
+      "modulo": "M9A"
+    }
+  ],
+  "fontes_pendentes": [
+    {
+      "nome": "MME",
+      "motivo": "gov.br hoje só aprovado no caminho /anm/"
+    },
+    {
+      "nome": "ALMG",
+      "motivo": "host novo, coleta própria da Mineraminas"
+    },
+    {
+      "nome": "Câmara e Senado",
+      "motivo": "hosts novos"
+    }
+  ],
+  "assuntos": [
+    "direitos minerários",
+    "sanções da ANM",
+    "leilões",
+    "leis e portarias",
+    "lítio e terras raras com ato na ANM"
+  ]
+}

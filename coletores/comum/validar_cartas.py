@@ -10,9 +10,13 @@ O que confere:
   3. Paridade: enquanto os coletores ainda leem as constantes do código (etapa 1 das cartas), a carta
      precisa dizer exatamente o mesmo que o código (reusa coletores/comum/test_carta_paridade.py).
 
+Cartas editoriais (cartas/mineraminas, 7 cartas): validadas só com --editoriais. A validação padrão,
+que roda antes da coleta, não olha essa pasta; por isso uma carta editorial com erro nunca bloqueia a rodada.
+
 Uso (a partir da raiz do repositório):
     python coletores/comum/validar_cartas.py              # valida cartas/base
     python coletores/comum/validar_cartas.py --dir OUTRA   # valida outra pasta (testes)
+    python coletores/comum/validar_cartas.py --editoriais  # valida cartas/mineraminas
 """
 from __future__ import annotations
 
@@ -192,10 +196,128 @@ def validar(diretorio: str = DIR_PADRAO) -> List[str]:
     return validar_paridade(diretorio)
 
 
+# ---------------------------------------------------------------------------------------------------------
+# Cartas editoriais da Mineraminas (etapa 1 das 7 cartas). Não são lidas por nenhum coletor.
+# ---------------------------------------------------------------------------------------------------------
+DIR_EDITORIAIS = os.path.join(RAIZ, "cartas", "mineraminas")
+SCHEMA_EDITORIAL = "radar-carta-editorial/1"
+CARTAS_EDITORIAIS = {
+    1: "descoberta",
+    2: "emergencias-geotecnia",
+    3: "direitos-regulacao",
+    4: "licenciamento-agua",
+    5: "fiscalizacao-justica",
+    6: "mercado-arrecadacao",
+    7: "territorio-patrimonio",
+}
+# Módulos que já coletam ou estão planejados (rota cadastrada ou previstos nas cartas). "-" = fonte sem módulo.
+MODULOS_EDITORIAIS = {"M3", "M6", "M7", "M8", "M9A", "M9B", "-"}
+_DESTINOS = set(range(2, 8))
+
+
+def _carta_destino(caminho: str, valor, propria: int, erros: List[str]) -> None:
+    if isinstance(valor, bool) or not isinstance(valor, int) or valor not in _DESTINOS:
+        erros.append(f"{caminho}: destino precisa ser uma carta de 2 a 7 (está {valor!r})")
+    elif valor == propria:
+        erros.append(f"{caminho}: não pode mandar para a própria carta {propria}")
+
+
+def validar_editoriais(diretorio: str = DIR_EDITORIAIS) -> List[str]:
+    """Estrutura, destinos de roteamento e fontes aprovadas dentro dos hosts oficiais (rotas.py)."""
+    sys.path.insert(0, AQUI)
+    try:
+        import rotas
+    finally:
+        sys.path.remove(AQUI)
+    erros: List[str] = []
+    if not os.path.isdir(diretorio):
+        return [f"pasta de cartas editoriais não encontrada: {diretorio}"]
+    esperados = {f"carta-{n}-{t}.json" for n, t in CARTAS_EDITORIAIS.items()}
+    for extra in sorted(set(f for f in os.listdir(diretorio) if f.endswith(".json")) - esperados):
+        erros.append(f"{extra}: arquivo fora das 7 cartas previstas")
+    for n, tema in sorted(CARTAS_EDITORIAIS.items()):
+        nome = f"carta-{n}-{tema}"
+        arq = os.path.join(diretorio, f"{nome}.json")
+        if not os.path.isfile(arq):
+            erros.append(f"{nome}: carta editorial ausente")
+            continue
+        try:
+            with open(arq, encoding="utf-8") as f:
+                carta = json.load(f)
+        except (ValueError, UnicodeDecodeError) as e:
+            erros.append(f"{nome}: JSON inválido ({e})")
+            continue
+        if not isinstance(carta, dict):
+            erros.append(f"{nome}: a carta precisa ser um objeto JSON")
+            continue
+        for campo in ("schema", "tipo", "empresa", "numero", "tema", "titulo", "versao", "status",
+                      "alimentada_por", "fontes_aprovadas", "fontes_pendentes"):
+            if campo not in carta:
+                erros.append(f"{nome}: falta o campo {campo}")
+        if carta.get("schema") != SCHEMA_EDITORIAL:
+            erros.append(f"{nome}: schema {carta.get('schema')!r} (esperado {SCHEMA_EDITORIAL!r})")
+        if carta.get("numero") != n or carta.get("tema") != tema:
+            erros.append(f"{nome}: numero/tema ({carta.get('numero')!r}, {carta.get('tema')!r}) não batem com o nome do arquivo")
+        if carta.get("status") not in STATUS_VALIDOS:
+            erros.append(f"{nome}: status {carta.get('status')!r} (aceitos: {sorted(STATUS_VALIDOS)})")
+        if not isinstance(carta.get("versao"), str) or not _RE_VERSAO.match(carta.get("versao") or ""):
+            erros.append(f"{nome}: versao {carta.get('versao')!r} inválida")
+        alim = carta.get("alimentada_por") or {}
+        for grupo in ("coletando", "planejados"):
+            mods = alim.get(grupo) if isinstance(alim, dict) else None
+            if not isinstance(mods, list) or not set(mods) <= MODULOS_EDITORIAIS - {"-"}:
+                erros.append(f"{nome}: alimentada_por.{grupo} precisa listar módulos conhecidos (está {mods!r})")
+        for i, fonte in enumerate(carta.get("fontes_aprovadas") or []):
+            url = fonte.get("url") if isinstance(fonte, dict) else None
+            ok, motivo = rotas.url_permitida(url or "")
+            if not ok:
+                erros.append(f"{nome}: fontes_aprovadas[{i}] fora dos hosts oficiais ({motivo})")
+            if not isinstance(fonte, dict) or fonte.get("modulo") not in MODULOS_EDITORIAIS:
+                erros.append(f"{nome}: fontes_aprovadas[{i}] com módulo desconhecido")
+        for i, fonte in enumerate(carta.get("fontes_pendentes") or []):
+            if not isinstance(fonte, dict) or not fonte.get("nome") or not fonte.get("motivo"):
+                erros.append(f"{nome}: fontes_pendentes[{i}] precisa de nome e motivo")
+        for i, item in enumerate(carta.get("nao_entra") or []):
+            _carta_destino(f"{nome}.nao_entra[{i}].vai_para", (item or {}).get("vai_para"), n, erros)
+        if n == 1:
+            rot = carta.get("roteamento") or {}
+            regras = rot.get("regras") or []
+            if not regras:
+                erros.append(f"{nome}: carta de descoberta sem regras de roteamento")
+            ordens = [r.get("ordem") for r in regras]
+            if ordens != list(range(1, len(regras) + 1)):
+                erros.append(f"{nome}: ordens do roteamento precisam ser 1, 2, 3... (estão {ordens})")
+            for i, r in enumerate(regras):
+                _carta_destino(f"{nome}.roteamento.regras[{i}].carta", r.get("carta"), 1, erros)
+            faltam = _DESTINOS - {r.get("carta") for r in regras}
+            if faltam:
+                erros.append(f"{nome}: nenhuma regra leva às cartas {sorted(faltam)}")
+            casos = rot.get("casos_referencia") or []
+            if not casos:
+                erros.append(f"{nome}: roteamento sem casos de referência")
+            for i, caso in enumerate(casos):
+                _carta_destino(f"{nome}.roteamento.casos_referencia[{i}].carta_esperada",
+                               caso.get("carta_esperada"), 1, erros)
+    return erros
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description="Valida as cartas antes da coleta (bloqueante).")
-    ap.add_argument("--dir", default=DIR_PADRAO, help="pasta das cartas (padrão: cartas/base)")
+    ap.add_argument("--dir", default=None, help="pasta das cartas (padrão: cartas/base ou cartas/mineraminas)")
+    ap.add_argument("--editoriais", action="store_true",
+                    help="valida as 7 cartas editoriais da Mineraminas (não roda antes da coleta)")
     args = ap.parse_args(argv)
+    if args.editoriais:
+        pasta = args.dir or DIR_EDITORIAIS
+        erros = validar_editoriais(pasta)
+        if erros:
+            print(f"[cartas editoriais] COM PROBLEMAS: {len(erros)}. A coleta não é afetada.")
+            for e in erros:
+                print(f"  - {e}")
+            return 1
+        print(f"[cartas editoriais] OK: {len(CARTAS_EDITORIAIS)} cartas válidas ({pasta}).")
+        return 0
+    args.dir = args.dir or DIR_PADRAO
     erros = validar(args.dir)
     if erros:
         print(f"[cartas] BLOQUEADO: {len(erros)} problema(s). Nenhum coletor vai rodar.")
