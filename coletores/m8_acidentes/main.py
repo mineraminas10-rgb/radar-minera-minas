@@ -288,6 +288,11 @@ def processar_item(sb, execucao_id: str, source_id: str, item: discovery.ItemInv
     campos = campos_comunicado.extrair_campos(resultado_extracao.texto)
     detalhe_m8.update(campos_comunicado.para_detalhe(campos))
     data_oc = campos["data_hora_ocorrencia"]
+    # data_evento = data da OCORRÊNCIA (cabeçalho do comunicado; senão a dd/mm/aaaa do título). Antes só ia para a
+    # criticidade e o evento ficava sem data. Data ilegível => não grava (nunca chuta).
+    data_ev = _parse_data_segura(data_oc or _data_do_titulo(item.titulo_fonte) or "")
+    if data_ev:
+        campos_evento["data_evento"] = data_ev
 
     # Checklist §Inventário de documentos: um `documentos` por comunicado,
     # com proveniência própria (URL, hash, páginas) — não só o hash solto

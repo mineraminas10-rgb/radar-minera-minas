@@ -269,7 +269,10 @@ def gravar_score(sb: Client, event_id: str, score_bruto: float, prioridade: str,
     teria liberado automaticamente qualquer evento novo assim que o
     coletor encontrasse um real (o workflow já roda 2x/dia). Só passar
     estagio='final' explicitamente depois de uma homologação formal."""
-    sb.table("event_scores").update({"vigente": False}).eq("event_id", event_id).eq("vigente", True).execute()
+    # Desliga só o score desta família (SCORE-M8-%): a criticidade (CRIT-*) e os scores editoriais/manuais do mesmo
+    # evento continuam vigentes. Antes, cada coleta desligava TUDO, inclusive a criticidade.
+    sb.table("event_scores").update({"vigente": False}).eq("event_id", event_id).eq("vigente", True) \
+        .like("versao_score", "SCORE-M8-%").execute()
     sb.table("event_scores").insert({
         "event_id": event_id,
         "score_bruto": score_bruto,

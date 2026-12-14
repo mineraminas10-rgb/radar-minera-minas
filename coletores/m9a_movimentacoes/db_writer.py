@@ -331,7 +331,10 @@ def gravar_score(sb: Client, event_id: str, score_bruto: float, prioridade: str,
     razão documentada em coletores/m8_acidentes/db_writer.py — nenhuma
     fórmula está homologada, e este coletor está prestes a passar a rodar
     de verdade (item 1 da atualização de 01/10/2026)."""
-    sb.table("event_scores").update({"vigente": False}).eq("event_id", event_id).eq("vigente", True).execute()
+    # Desliga só o score desta família (SCORE-M9A-%): a criticidade (CRIT-*) e os scores editoriais/manuais do mesmo
+    # evento continuam vigentes. Antes, cada coleta desligava TUDO, inclusive a criticidade.
+    sb.table("event_scores").update({"vigente": False}).eq("event_id", event_id).eq("vigente", True) \
+        .like("versao_score", "SCORE-M9A-%").execute()
     sb.table("event_scores").insert({
         "event_id": event_id,
         "score_bruto": score_bruto,
