@@ -1506,8 +1506,11 @@ async function carregarFila(){
       for (let o = 0; o < Math.max(total, 1); o += TAMANHO_PAGINA_FILA) offsets.push(o);
       const rodarRpc = total <= FILA_LIMITE_RPC_REGRAS;
       if (!rodarRpc) fallbackRegras = 'volume';
+      // As páginas de eventos vão UMA DE CADA VEZ: em produção (14/12/2026), pedir as páginas juntas deixou cada
+      // consulta ~3x mais lenta no banco e estourou o statement_timeout (8 s) na empresa com ~1.550 eventos.
+      const paginasEmSequencia = async () => { const r = []; for (const o of offsets) { const pg = await paginaEventos(o); r.push(pg); if (pg.error || !escopoVigente(esc0)) break; } return r; };
       const [paginas, respRpc] = await Promise.all([
-        Promise.all(offsets.map(paginaEventos)),
+        paginasEmSequencia(),
         rodarRpc ? regrasDoBanco() : Promise.resolve(null),
       ]);
       if (!escopoVigente(esc0)) return;
