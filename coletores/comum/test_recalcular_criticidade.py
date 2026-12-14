@@ -64,6 +64,10 @@ class _SB:  # banco falso mínimo para criticidade_db.gravar_criticidade
             self.f[k] = v
             return self
 
+        def like(self, k, v):   # só prefixo ('CRIT-%'), como usado por gravar_criticidade
+            self.lk = (k, v.rstrip("%"))
+            return self
+
         def update(self, p):
             self.op, self.payload = "u", p
             return self
@@ -73,7 +77,9 @@ class _SB:  # banco falso mínimo para criticidade_db.gravar_criticidade
             return self
 
         def execute(self):
-            m = [r for r in self.sb.rows if all(r.get(k) == v for k, v in self.f.items())]
+            lk = getattr(self, 'lk', None)
+            m = [r for r in self.sb.rows if all(r.get(k) == v for k, v in self.f.items())
+                 and (lk is None or str(r.get(lk[0], '')).startswith(lk[1]))]
             if self.op == "i":
                 self.sb.rows.append(dict(self.payload, id=len(self.sb.rows) + 1))
             elif self.op == "u":
@@ -143,3 +149,32 @@ class TestSqlEspelhaParametros(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class _QFonte:
+    def __init__(self, dados): self.dados, self.f = dados, []
+    def select(self, *_): return self
+    def eq(self, c, v): self.f.append(lambda x: x.get(c) == v); return self
+    def like(self, c, v): self.f.append(lambda x: str(x.get(c, "")).startswith(v.rstrip("%"))); return self
+    def range(self, a, b): self.a, self.b = a, b; return self
+    def execute(self):
+        rows = [x for x in self.dados if all(f(x) for f in self.f)][self.a:self.b + 1]
+        return type("R", (), {"data": rows})()
+
+
+class _SBFonte:
+    def __init__(self, tabelas): self.tabelas = tabelas
+    def table(self, t): return _QFonte(self.tabelas.get(t, []))
+
+
+class TestPendentesIncluiM9ASemCriticidade(unittest.TestCase):
+    def test_evento_m9a_sem_crit_vigente_entra_e_o_com_crit_atual_nao(self):
+        import recalcular_criticidade as rc
+        sb = _SBFonte({
+            "event_scores": [{"event_id": "COM", "vigente": True, "versao_score": rc.c.VERSAO_REGRA,
+                              "componentes": {"modulo": "M9A", "provisoria": False, "evidencia_suficiente": True}}],
+            "events": [{"id": "COM", "modulo": "M9A_anm_movimentacoes"}, {"id": "SEM", "modulo": "M9A_anm_movimentacoes"},
+                       {"id": "M8", "modulo": "M8_acidentes_ambientais"}],
+        })
+        ids = [p["event_id"] for p in rc.FonteSupabase(sb).pendentes()]
+        self.assertEqual(ids, ["SEM"])
