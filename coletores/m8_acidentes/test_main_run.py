@@ -328,3 +328,31 @@ class TestViradaDoAno(unittest.TestCase):
         out, s, sb, err = self.rodar({LISTA_2027: Resp(status=404, body="x"), LISTA: Resp(status=404, body="x")},
                                      hoje=date(2027, 1, 2))
         self.assertIsNotNone(err)
+
+
+class TestCodigoSaida(unittest.TestCase):
+    """Rodada só fica vermelha por falha geral, não por 1 ou 2 comunicados ilegíveis."""
+    def r(self, acao, prot="arq1"):
+        return {"protocolo": prot, "acao": acao}
+
+    def test_sem_erros_sai_zero_sem_aviso(self):
+        self.assertEqual(m.codigo_saida({"erros": 0}, [self.r("processado")]), (0, []))
+
+    def test_uma_falha_de_leitura_entre_outros_vira_aviso(self):
+        cod, avisos = m.codigo_saida({"erros": 1}, [self.r("falha_extracao", "arq10333716"), self.r("processado", "a2"), self.r("descartado", "a3")])
+        self.assertEqual(cod, 0)
+        self.assertIn("arq10333716", avisos[0])
+
+    def test_tres_falhas_de_leitura_ficam_vermelhas(self):
+        rs = [self.r("falha_extracao", f"a{i}") for i in range(3)] + [self.r("processado", "ok")]
+        self.assertEqual(m.codigo_saida({"erros": 3}, rs)[0], 1)
+
+    def test_todos_os_abertos_falharam_fica_vermelha(self):
+        self.assertEqual(m.codigo_saida({"erros": 1}, [self.r("falha_extracao")])[0], 1)
+
+    def test_erro_inesperado_fica_vermelha(self):
+        self.assertEqual(m.codigo_saida({"erros": 1}, [{"protocolo": "x", "acao": "erro", "erro": "boom"}, self.r("processado")])[0], 1)
+
+    def test_rodada_sem_comunicados_sai_zero(self):
+        cod, avisos = m.codigo_saida({"erros": 0}, [])
+        self.assertEqual((cod, avisos), (0, []))
