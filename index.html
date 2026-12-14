@@ -360,11 +360,6 @@
           <div class="empty">Carregando carteiras…</div>
         </nav>
         <div class="filaCarteirasHint">A fila e os filtros acompanham a carteira selecionada.</div>
-        <div id="filaCartasBloco" hidden>
-          <div class="filaCarteirasTitle">Cartas</div>
-          <nav class="filaCarteirasNav" id="filaCartasNav" aria-label="Selecionar carta"></nav>
-          <div class="filaCarteirasHint">Carta deduzida do coletor de origem (rascunho, só leitura). Cartas 5 a 7 ainda não têm coletor.</div>
-        </div>
       </aside>
       <div class="filaMain">
     <h2 class="filaHeading" id="filaHeading">Fila do Editor</h2>
@@ -693,7 +688,7 @@ function bloqueiosPublicacao(item, acao){
   return r;
 }
 
-let sb, filaData = [], filaCarteiras = [], filaCarteiraSelecionada = null, filaCartaSelecionada = 'todas';
+let sb, filaData = [], filaCarteiras = [], filaCarteiraSelecionada = null;
 let iaAnalisados = {};   // event_id -> data da última análise de IA concluída (só master; vazio para os demais)
 let clientesCache = [], clienteSelecionado = null;
 
@@ -811,7 +806,7 @@ function exibirBloqueio({ titulo, msg, detalhe, acoes }){
 // Esvazia estado em memória e DOM do dashboard — assim, depois do logout (ou
 // troca de usuário) nada do usuário anterior fica no HTML nem em variáveis.
 function limparEstadoDoApp(){
-  filaData = []; filaCarteiras = []; filaCarteiraSelecionada = null; filaCartaSelecionada = 'todas'; clientesCache = []; clienteSelecionado = null;
+  filaData = []; filaCarteiras = []; filaCarteiraSelecionada = null; clientesCache = []; clienteSelecionado = null;
   carteirasCache = []; sourcesCache = []; camposCriterioCache = []; carteiraSelecionada = null;
   window.__erroFontes = '';
   authState = { user: null, perfil: null, empresas: [], permissoes: null };
@@ -1254,7 +1249,7 @@ function escopoVigente(e){ return e.seq === escopoSeq && e.empresa === clienteSe
 // Zera TUDO o que depende da empresa ativa (memória + tela). Chamado em toda troca/perda de empresa.
 function limparEscopoDaEmpresa(){
   escopoSeq++;
-  filaData = []; filaCarteiras = []; filaCarteiraSelecionada = null; filaCartaSelecionada = 'todas';
+  filaData = []; filaCarteiras = []; filaCarteiraSelecionada = null;
   carteirasCache = []; sourcesCache = []; carteiraSelecionada = null;
   window.__erroFontes = '';
   const set = (id, html)=>{ const el = document.getElementById(id); if (el) el.innerHTML = html; };
@@ -1478,12 +1473,12 @@ async function carregarFila(){
     filaCarteiras = (carteirasDaEmpresa || []).filter(c => c.empresa_id === esc0.empresa);
 
     // Fila única: todos os eventos são carregados diretamente de events.
-    // O campo tecnico "modulo" continua sem ser exibido; desde 12/12/2026 é lido só para deduzir a carta
-    // editorial da Minera Minas (cartas/mineraminas). Não altera carteira, score nem status.
+    // O campo tecnico "modulo" pode continuar existindo no banco por compatibilidade,
+    // mas não é consultado, exibido, filtrado nem usado para separar a interface.
         // O PostgREST limita cada resposta. Paginar evita omitir eventos antigos da fila.
     const TAMANHO_PAGINA_FILA = 500;
     const allEvents = [];
-    const selectEventos = `id, id_evento, carteira_id, modulo, titulo_fato, resumo_factual, empresa, municipio, fonte_id,
+    const selectEventos = `id, id_evento, carteira_id, titulo_fato, resumo_factual, empresa, municipio, fonte_id,
       status_editorial, revisao_humana, pre_release, url_oficial, data_evento, data_publicacao, created_at, processo, tipo_evento,
       decisao, situacao_processual, proximo_marco, palavras_chave, justificativa_editorial,
       event_scores ( score_bruto, score_normalizado, score_relevancia, componentes, prioridade, justificativa_score, versao_score, vigente, estagio ),
@@ -1561,56 +1556,10 @@ function todosItensFila(){
   return filaData;
 }
 
-// Cartas editoriais da Minera Minas (cartas/mineraminas/*.json). Rascunho: a carta é deduzida do coletor
-// de origem (events.modulo). Quando houver roteador por tipo de ato, a carta virá do banco.
-const CARTAS_MM = [
-  { n: 1, nome: '1 · Descoberta (a triar)' },
-  { n: 2, nome: '2 · Emergências e geotecnia' },
-  { n: 3, nome: '3 · Direitos e regulação' },
-  { n: 4, nome: '4 · Licenciamento e água' },
-  { n: 5, nome: '5 · Fiscalização e justiça' },
-  { n: 6, nome: '6 · Mercado e arrecadação' },
-  { n: 7, nome: '7 · Território e patrimônio' },
-];
-const CARTA_POR_MODULO = { M8: 2, M9B: 2, M9A: 3, M6: 4, M7: 4, M3: 5 };
-function cartaDoEvento(ev){
-  const m = /^(M\d+[A-Z]?)/i.exec(String((ev && ev.modulo) || ''));
-  return (m && CARTA_POR_MODULO[m[1].toUpperCase()]) || 1;
-}
-function clienteTemCartas(){
-  const c = clientesCache.find(x => x.id === clienteSelecionado);
-  const nome = String((c && (c.slug || c.nome)) || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z]/g, '');
-  return nome.includes('mineraminas');
-}
-function itensDaCarteiraSoCarteira(){
+function itensDaCarteiraSelecionada(){
   if(filaCarteiraSelecionada === 'todas') return filaData;
   if(filaCarteiraSelecionada === 'sem_carteira') return filaData.filter(i => !i.event.carteira_id || !filaCarteiras.some(c=>c.id===i.event.carteira_id));
   return filaData.filter(i => i.event.carteira_id === filaCarteiraSelecionada);
-}
-function itensDaCarteiraSelecionada(){
-  const itens = itensDaCarteiraSoCarteira();
-  if(!clienteTemCartas() || filaCartaSelecionada === 'todas') return itens;
-  return itens.filter(i => cartaDoEvento(i.event) === Number(filaCartaSelecionada));
-}
-
-function renderFilaCartas(){
-  const bloco = document.getElementById('filaCartasBloco');
-  const nav = document.getElementById('filaCartasNav');
-  if(!bloco || !nav) return;
-  if(!clienteTemCartas()){ bloco.hidden = true; filaCartaSelecionada = 'todas'; return; }
-  bloco.hidden = false;
-  const base = itensDaCarteiraSoCarteira();
-  const total = new Map(CARTAS_MM.map(c => [c.n, 0]));
-  base.forEach(i => { const n = cartaDoEvento(i.event); total.set(n, (total.get(n) || 0) + 1); });
-  const botoes = [{ id: 'todas', nome: 'Todas as cartas', total: base.length },
-    ...CARTAS_MM.map(c => ({ id: String(c.n), nome: c.nome, total: total.get(c.n) || 0 }))];
-  nav.innerHTML = botoes.map(c => `<button type="button" class="filaCarteiraBtn ${String(filaCartaSelecionada)===c.id?'sel':''}" data-carta="${esc(c.id)}" aria-pressed="${String(filaCartaSelecionada)===c.id}"><span>${esc(c.nome)}</span><span class="count">${c.total}</span></button>`).join('');
-  nav.querySelectorAll('[data-carta]').forEach(btn => btn.addEventListener('click', () => {
-    filaCartaSelecionada = btn.dataset.carta;
-    renderFilaCarteiras();
-    preencherOpcoesFiltros();
-    renderFila();
-  }));
 }
 
 function renderFilaCarteiras(){
@@ -1635,9 +1584,7 @@ function renderFilaCarteiras(){
   }));
   const atual = filaCarteiras.find(c=>c.id===filaCarteiraSelecionada);
   const titulo = filaCarteiraSelecionada === 'todas' ? 'Todas as carteiras' : filaCarteiraSelecionada === 'sem_carteira' ? 'Sem carteira' : atual?.nome || 'Fila do Editor';
-  const carta = clienteTemCartas() && filaCartaSelecionada !== 'todas' ? CARTAS_MM.find(c => String(c.n) === String(filaCartaSelecionada)) : null;
-  document.getElementById('filaHeading').textContent = `Fila do Editor — ${titulo}${carta ? ' — Carta ' + carta.nome : ''}`;
-  renderFilaCartas();
+  document.getElementById('filaHeading').textContent = `Fila do Editor — ${titulo}`;
 }
 
 function preencherSelect(id, valores, rotulo){
