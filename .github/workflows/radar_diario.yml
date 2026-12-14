@@ -7,16 +7,16 @@ name: Rodada diária - cartas, coletores e IA assistida (sem custo)
 #   3. IA assistida SÓ PREPARA: confere a versão do prompt e lista a fila elegível, sem chamada paga e sem gravar.
 #
 # HORÁRIO: 06h de Brasília (09:00 UTC; o Brasil não tem horário de verão desde 2019), uma vez por dia.
-# O agendamento só é ligado na etapa 4, depois de uma rodada manual aprovada. Para ligar, descomentar as 2 linhas
-# de `schedule` abaixo. Para desligar, comentar de novo (ou desativar o workflow na aba Actions).
+# Agendamento LIGADO em 14/12/2026, depois de duas rodadas manuais de piloto. No horário, o ambiente é 'piloto'.
+# Para desligar, comentar as 2 linhas de `schedule` abaixo (ou desativar o workflow na aba Actions).
 #
 # Empresas: cada uma precisa das variáveis (Settings > Secrets and variables > Actions > Variables):
 #   RADAR_EMPRESA_ID_<EMPRESA> e RADAR_CARTEIRA_ID_<EMPRESA> (hoje: MINERAMINAS). Para incluir outra empresa, criar as
 #   duas variáveis dela e acrescentá-la nas listas `empresa:` abaixo.
 # Sem a variável da empresa, o job daquela empresa FALHA (nunca usa a empresa de outra).
 on:
-  # schedule:
-  #   - cron: '0 9 * * *'
+  schedule:
+    - cron: '0 9 * * *'   # 06h de Brasília, todo dia (ligado em 14/12/2026 pela Rapha)
   workflow_dispatch:
     inputs:
       ambiente:

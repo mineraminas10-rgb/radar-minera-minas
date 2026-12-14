@@ -795,6 +795,33 @@ def run(ambiente: str = "piloto", limite: int = None, reverificar: bool = False,
     return {"id_execucao": id_execucao, "resumo": resumo, "resultados": resultados}
 
 
+# Quantos comunicados com falha de leitura a rodada tolera sem ficar vermelha. Acima disso (ou se nenhum
+# comunicado foi lido, ou se houve erro inesperado), a rodada falha: pode ser mudança no site da SEMAD.
+MAX_FALHAS_EXTRACAO_TOLERADAS = 2
+
+
+def codigo_saida(resumo: dict, resultados: list) -> tuple:
+    """Decide se a rodada termina vermelha. Devolve (codigo, avisos).
+
+    Um ou dois comunicados que não abrem (PDF ilegível, arquivo quebrado na origem) NÃO derrubam a rodada:
+    viram aviso no resumo do GitHub, com o protocolo, e continuam marcados como falha_extracao no banco.
+    Fica vermelha quando: houve erro inesperado (exceção) em algum item; mais de MAX_FALHAS_EXTRACAO_TOLERADAS
+    comunicados falharam na leitura; ou todos os comunicados abertos falharam."""
+    falhas = [r.get("protocolo") for r in resultados if r.get("acao") == "falha_extracao"]
+    inesperados = [r.get("protocolo") for r in resultados if r.get("acao") == "erro"]
+    abertos = len(resultados)
+    if not falhas and not inesperados and resumo.get("erros", 0) == 0:
+        return 0, []
+    avisos = []
+    if falhas:
+        avisos.append(f"{len(falhas)} comunicado(s) sem leitura (falha_extracao): {', '.join(map(str, falhas))}")
+    if inesperados:
+        avisos.append(f"{len(inesperados)} erro(s) inesperado(s): {', '.join(map(str, inesperados))}")
+    if inesperados or len(falhas) > MAX_FALHAS_EXTRACAO_TOLERADAS or (abertos and len(falhas) == abertos):
+        return 1, avisos
+    return 0, avisos
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Coletor M8 — Acidentes SEMAD")
     parser.add_argument("--ambiente", default="piloto", choices=["piloto", "homologacao", "producao"])
@@ -817,6 +844,11 @@ if __name__ == "__main__":
     print(f"Execução {resultado['id_execucao']}: {resultado['resumo']}")
     for r in resultado["resultados"]:
         print(" -", r)
-    if resultado["resumo"]["erros"] > 0:
-        sys.exit(1)
+    codigo, avisos = codigo_saida(resultado["resumo"], resultado["resultados"])
+    for a in avisos:
+        print(f"::warning::[M8] {a}")
+    if avisos and os.environ.get("GITHUB_STEP_SUMMARY"):
+        with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as f:
+            f.write("### Avisos do M8\n" + "".join(f"- {a}\n" for a in avisos))
+    sys.exit(codigo)
 
