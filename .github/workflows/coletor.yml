@@ -108,7 +108,10 @@ jobs:
           sudo apt-get install -y --no-install-recommends ${{ steps.modulo.outputs.pacotes_sistema }}
 
       - name: Instalar dependências
-        run: pip install -r coletores/${{ steps.modulo.outputs.pasta }}/requirements.txt
+        # Os testes comuns (test_cartas_config) importam M6, M8 e M9A juntos; por isso instala os três.
+        run: |
+          pip install -r coletores/${{ steps.modulo.outputs.pasta }}/requirements.txt
+          pip install -r coletores/m6_outorgas/requirements.txt -r coletores/m8_acidentes/requirements.txt -r coletores/m9a_movimentacoes/requirements.txt
 
       - name: Rodar testes do módulo
         working-directory: coletores/${{ steps.modulo.outputs.pasta }}
