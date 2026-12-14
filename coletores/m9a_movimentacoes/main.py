@@ -176,6 +176,9 @@ def processar_caso(sb, execucao_id: str, atos: list, empresa_id=None, fonte_id=N
         "revisao_humana": "Pendente",
         "tipo_evento": "movimentacao_scm_anm",
     }
+    # data do ato que abre o caso (mesma usada no checklist); antes o caso consolidado ficava sem data_evento
+    if primeiro.data_evento:
+        campos_evento["data_evento"] = primeiro.data_evento
 
     event_id, criado = db_writer.upsert_caso_editorial(sb, id_evento, campos_evento, execucao_id,
                                                          empresa_id=empresa_id)

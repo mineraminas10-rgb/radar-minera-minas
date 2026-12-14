@@ -265,5 +265,34 @@ class TestRodadaM9A(unittest.TestCase):
         self.assertEqual(self.final["status"], "falha")
 
 
+
+import db_writer as DBW
+FAMILIA = "SCORE-M9A-%"
+
+class _QFam:
+    def __init__(self, log, tabela): self.log, self.t, self.op = log, tabela, None
+    def update(self, v): self.op = ["update", self.t, v, []]; return self
+    def insert(self, v): self.op = ["insert", self.t, v, []]; return self
+    def eq(self, c, v): self.op[3].append(("eq", c, v)); return self
+    def like(self, c, v): self.op[3].append(("like", c, v)); return self
+    def execute(self): self.log.append(self.op); return type("R", (), {"data": [{"id": "S1"}]})()
+
+
+class _SBFam:
+    def __init__(self): self.log = []
+    def table(self, t): return _QFam(self.log, t)
+
+
+class TestScoreSoDesligaASuaFamilia(unittest.TestCase):
+    """gravar_score não pode desligar a criticidade (CRIT-*) nem scores editoriais do mesmo evento."""
+    def test_desliga_so_a_familia_do_modulo(self):
+        sb = _SBFam()
+        DBW.gravar_score(sb, "EV", score_bruto=5, prioridade="C", componentes={}, empresa_id="EMP")
+        upd = [o for o in sb.log if o[0] == "update" and o[1] == "event_scores"]
+        self.assertEqual(len(upd), 1)
+        self.assertIn(("like", "versao_score", FAMILIA), upd[0][3])
+        self.assertTrue(any(o[0] == "insert" and o[1] == "event_scores" for o in sb.log))
+
+
 if __name__ == "__main__":
     unittest.main()
