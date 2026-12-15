@@ -2,6 +2,7 @@ import unittest
 
 from signals import (
     extrair_signais_vinculo,
+    extrair_signais_gravidade,
     extrair_evidencias_vinculo,
     extrair_evidencias_gravidade,
 )
@@ -57,6 +58,36 @@ class TestEvidenciasGravidade(unittest.TestCase):
         evidencias = extrair_evidencias_gravidade(texto)
         campos = {e["campo"] for e in evidencias}
         self.assertIn("vitimas_evacuacao_bloqueio_ou_risco_comunidade", campos)
+
+    def test_horizontes_barragem_local_nao_e_risco_estrutural(self):
+        # semad-m8-262 / event_id bd88f24c-…: barragem como local/contenção;
+        # «não alterou a situação da barragem» fica fora da janela de 25 chars.
+        texto = (
+            "Ocorreu represamento pontual do curso d'água junto à contenção. "
+            "O material ficou retido na barragem e não alterou a situação da barragem."
+        )
+        sinais = extrair_signais_gravidade(texto)
+        self.assertTrue(sinais.atingiu_ou_pode_atingir_curso_dagua)
+        self.assertFalse(sinais.risco_estrutural_ou_interrupcao_abastecimento)
+        campos = {e["campo"] for e in extrair_evidencias_gravidade(texto)}
+        self.assertNotIn("risco_estrutural_ou_interrupcao_abastecimento", campos)
+
+    def test_barragem_com_contexto_de_risco_dispara_estrutural(self):
+        texto = "Há risco de rompimento da barragem."
+        sinais = extrair_signais_gravidade(texto)
+        self.assertTrue(sinais.risco_estrutural_ou_interrupcao_abastecimento)
+        campos = {e["campo"] for e in extrair_evidencias_gravidade(texto)}
+        self.assertIn("risco_estrutural_ou_interrupcao_abastecimento", campos)
+
+    def test_sirene_e_interrupcao_abastecimento_seguem_estruturais(self):
+        self.assertTrue(
+            extrair_signais_gravidade("Acionamento de sirene na área industrial.")
+            .risco_estrutural_ou_interrupcao_abastecimento
+        )
+        self.assertTrue(
+            extrair_signais_gravidade("Houve interrupção de abastecimento no município.")
+            .risco_estrutural_ou_interrupcao_abastecimento
+        )
 
 
 class TestConsistenciaComSignais(unittest.TestCase):

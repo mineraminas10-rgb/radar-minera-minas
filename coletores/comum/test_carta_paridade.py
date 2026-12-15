@@ -64,6 +64,8 @@ MAPA = {
         ("modulos", "M8", "vinculo", "municipios_mineradores"): ("m8_acidentes", "signals", "_KW_MUNICIPIOS_MINERADORES"),
         ("modulos", "M8", "gravidade", "termos_curso_dagua"): ("m8_acidentes", "signals", "_KW_CURSO_DAGUA"),
         ("modulos", "M8", "gravidade", "termos_risco_estrutural"): ("m8_acidentes", "signals", "_KW_RISCO_ESTRUTURAL"),
+        ("modulos", "M8", "gravidade", "termos_contexto_risco_barragem"): ("m8_acidentes", "signals", "_KW_CONTEXTO_RISCO_BARRAGEM"),
+        ("modulos", "M8", "gravidade", "janela_contexto_barragem_caracteres"): ("m8_acidentes", "signals", "_JANELA_CONTEXTO_BARRAGEM_CHARS"),
         ("modulos", "M8", "gravidade", "termos_vitimas_evacuacao"): ("m8_acidentes", "signals", "_KW_VITIMAS_EVACUACAO"),
         ("modulos", "M8", "leitura_texto", "negacoes"): ("m8_acidentes", "signals", "_NEGACOES"),
         ("modulos", "M8", "leitura_texto", "janela_negacao_caracteres"): ("m8_acidentes", "signals", "_JANELA_NEGACAO_CHARS"),

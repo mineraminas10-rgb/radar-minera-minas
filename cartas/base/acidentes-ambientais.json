@@ -134,13 +134,19 @@
           "abastecimento"
         ],
         "termos_risco_estrutural": [
-          "barragem",
           "sirene",
           "rompimento",
           "risco de rompimento",
           "interrupção de abastecimento",
           "interrupcao de abastecimento"
         ],
+        "termos_contexto_risco_barragem": [
+          "risco",
+          "rompimento",
+          "interrupção",
+          "interrupcao"
+        ],
+        "janela_contexto_barragem_caracteres": 60,
         "termos_vitimas_evacuacao": [
           "vítima",
           "vitima",
