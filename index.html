@@ -1451,33 +1451,27 @@ async function carregarFila(){
   try{
     if (!sb) throw new Error('Cliente Supabase ainda não foi inicializado (falha no boot).');
 
-    // Catálogo de fontes do cliente, para exibir a fonte oficial de cada evento.
-    const { data: fontesEvento, error: eFontesEvento } = await comLimiteDeTempo(
-      sb.from('sources')
-        .select('id, nome, url_base, ativa')
-        .eq('empresa_id', clienteSelecionado),
-      TIMEOUT_MS, 'sources'
-    );
+    // VELOCIDADE: as consultas que não dependem umas das outras saem JUNTAS (antes iam uma de cada vez).
+    // 1ª leva: fontes, carteiras e a CONTAGEM de eventos da empresa (contagem só devolve um número).
+    const empresaFila = clienteSelecionado;
+    const [rFontes, rCarteiras, rContagem] = await Promise.all([
+      comLimiteDeTempo(sb.from('sources').select('id, nome, url_base, ativa').eq('empresa_id', empresaFila), TIMEOUT_MS, 'sources'),
+      comLimiteDeTempo(sb.from('carteiras').select('id, nome, ativa, empresa_id').eq('empresa_id', empresaFila).order('nome'), TIMEOUT_MS, 'carteiras da fila'),
+      comLimiteDeTempo(sb.from('events').select('id', { count: 'exact', head: true }).eq('empresa_id', empresaFila), TIMEOUT_MS, 'contagem de events')
+        .catch(err => ({ error: err })),   // contagem é só atalho: se falhar, segue no jeito antigo
+    ]);
     if (!escopoVigente(esc0)) return;   // a empresa mudou durante a consulta: descarta
-    if (eFontesEvento) throw eFontesEvento;
+    if (rFontes.error) throw rFontes.error;
+    if (rCarteiras.error) throw rCarteiras.error;
 
     const fontesEventoPorId = {};
-    (fontesEvento || []).forEach(s => { fontesEventoPorId[s.id] = s; });
-
-    const { data: carteirasDaEmpresa, error: eCarteiras } = await comLimiteDeTempo(
-      sb.from('carteiras').select('id, nome, ativa, empresa_id').eq('empresa_id', clienteSelecionado).order('nome'),
-      TIMEOUT_MS, 'carteiras da fila'
-    );
-    if (!escopoVigente(esc0)) return;
-    if (eCarteiras) throw eCarteiras;
-    filaCarteiras = (carteirasDaEmpresa || []).filter(c => c.empresa_id === esc0.empresa);
+    (rFontes.data || []).forEach(s => { fontesEventoPorId[s.id] = s; });
+    filaCarteiras = (rCarteiras.data || []).filter(c => c.empresa_id === esc0.empresa);
 
     // Fila única: todos os eventos são carregados diretamente de events.
-    // O campo tecnico "modulo" pode continuar existindo no banco por compatibilidade,
-    // mas não é consultado, exibido, filtrado nem usado para separar a interface.
-        // O PostgREST limita cada resposta. Paginar evita omitir eventos antigos da fila.
+    // O PostgREST limita cada resposta. Paginar evita omitir eventos antigos da fila.
     const TAMANHO_PAGINA_FILA = 500;
-    const allEvents = [];
+    const FILA_LIMITE_RPC_REGRAS = 500;   // acima disso a RPC editorial pode exceder o statement_timeout
     const selectEventos = `id, id_evento, carteira_id, titulo_fato, resumo_factual, empresa, municipio, fonte_id,
       status_editorial, revisao_humana, pre_release, url_oficial, data_evento, data_publicacao, created_at, processo, tipo_evento,
       decisao, situacao_processual, proximo_marco, palavras_chave, justificativa_editorial,
@@ -1485,32 +1479,67 @@ async function carregarFila(){
       documentos ( id, url, tipo, orgao ),
       evidencias ( id, resumo_extraido, trecho_literal ),
       checklist_editorial ( pergunta_numero, resposta )`;
-    for (let offset = 0; ; offset += TAMANHO_PAGINA_FILA) {
-      const { data: pagina, error: eEv } = await comLimiteDeTempo(
-        sb.from('events').select(selectEventos)
-          .eq('empresa_id', clienteSelecionado)
-          .order('created_at', { ascending: false }).order('id', { ascending: false })
-          .range(offset, offset + TAMANHO_PAGINA_FILA - 1),
-        TIMEOUT_MS, 'events'
-      );
+    const paginaEventos = offset => comLimiteDeTempo(
+      sb.from('events').select(selectEventos)
+        .eq('empresa_id', empresaFila)
+        .order('created_at', { ascending: false }).order('id', { ascending: false })
+        .range(offset, offset + TAMANHO_PAGINA_FILA - 1),
+      TIMEOUT_MS, 'events');
+    const regrasDoBanco = () => comLimiteDeTempo(sb.rpc('fila_editorial', { p_empresa: empresaFila }), TIMEOUT_MS, 'fila_editorial');
+
+    // Se a contagem veio, já sabemos quantas páginas buscar e se a RPC de regras vai rodar:
+    // tudo sai em paralelo (páginas + RPC + selo de IA). Se a contagem falhou, volta ao jeito antigo (uma página por vez).
+    const total = (!rContagem.error && Number.isInteger(rContagem.count)) ? rContagem.count : null;
+    const ehMaster = pode('admin_painel');
+    const seloIa = ehMaster
+      ? sb.from('api_execucoes').select('event_id, data_inicio')
+          .eq('empresa_id', empresaFila).eq('operacao', 'analise_editorial').eq('status', 'sucesso').not('event_id', 'is', null)
+          .order('data_inicio', { ascending: false }).limit(1000)
+          .then(r => r, () => ({ error: true }))
+      : Promise.resolve(null);
+
+    const allEvents = [];
+    let rr = null;
+    let fallbackRegras = null;
+    if (total !== null) {
+      const offsets = [];
+      for (let o = 0; o < Math.max(total, 1); o += TAMANHO_PAGINA_FILA) offsets.push(o);
+      const rodarRpc = total <= FILA_LIMITE_RPC_REGRAS;
+      if (!rodarRpc) fallbackRegras = 'volume';
+      // As páginas de eventos vão UMA DE CADA VEZ: em produção (14/12/2026), pedir as páginas juntas deixou cada
+      // consulta ~3x mais lenta no banco e estourou o statement_timeout (8 s) na empresa com ~1.550 eventos.
+      const paginasEmSequencia = async () => { const r = []; for (const o of offsets) { const pg = await paginaEventos(o); r.push(pg); if (pg.error || !escopoVigente(esc0)) break; } return r; };
+      const [paginas, respRpc] = await Promise.all([
+        paginasEmSequencia(),
+        rodarRpc ? regrasDoBanco() : Promise.resolve(null),
+      ]);
       if (!escopoVigente(esc0)) return;
-      if (eEv) throw eEv;
-      const linhas = pagina || [];
-      allEvents.push(...linhas);
-      if (linhas.length < TAMANHO_PAGINA_FILA) break;
+      for (const pg of paginas) { if (pg.error) throw pg.error; allEvents.push(...(pg.data || [])); }
+      // Se entrou evento novo entre a contagem e a busca, a última página pode vir cheia: busca o resto.
+      for (let o = offsets.length * TAMANHO_PAGINA_FILA; paginas.length && (paginas[paginas.length - 1].data || []).length === TAMANHO_PAGINA_FILA; o += TAMANHO_PAGINA_FILA) {
+        const pg = await paginaEventos(o);
+        if (!escopoVigente(esc0)) return;
+        if (pg.error) throw pg.error;
+        allEvents.push(...(pg.data || []));
+        paginas.push(pg);
+      }
+      rr = respRpc;
+      if (rr && allEvents.length > FILA_LIMITE_RPC_REGRAS) { rr = null; fallbackRegras = 'volume'; }
+    } else {
+      for (let offset = 0; ; offset += TAMANHO_PAGINA_FILA) {
+        const pg = await paginaEventos(offset);
+        if (!escopoVigente(esc0)) return;
+        if (pg.error) throw pg.error;
+        const linhas = pg.data || [];
+        allEvents.push(...linhas);
+        if (linhas.length < TAMANHO_PAGINA_FILA) break;
+      }
+      if (allEvents.length > FILA_LIMITE_RPC_REGRAS) fallbackRegras = 'volume';
+      else { rr = await regrasDoBanco(); if (!escopoVigente(esc0)) return; }
     }
 
-
-    // Em filas grandes, evita a RPC editorial, que pode exceder o statement_timeout.
-    // montarItemFila aplica as regras locais e a tela informa essa condição ao editor.
-    const FILA_LIMITE_RPC_REGRAS = 500;
     let regrasDb = null;
-    let fallbackRegras = null;
-    if ((allEvents || []).length > FILA_LIMITE_RPC_REGRAS) {
-      fallbackRegras = 'volume';
-    } else {
-      const rr = await comLimiteDeTempo(sb.rpc('fila_editorial', { p_empresa: clienteSelecionado }), TIMEOUT_MS, 'fila_editorial');
-      if (!escopoVigente(esc0)) return;
+    if (rr) {
       if (rr.error) {
         if (['PGRST202', '42883'].includes(rr.error.code)) { /* modo de transição */ }
         else if (rr.error.code === '57014' || /statement timeout/i.test(rr.error.message || '')) fallbackRegras = 'timeout';
@@ -1525,20 +1554,13 @@ async function carregarFila(){
       return item;
     });
 
-    // Selo "IA analisada" (só master): leitura dos registros de chamadas concluídas; falha aqui não derruba a fila.
+    // Selo "IA analisada" (só master): a consulta já saiu junto com as outras; falha aqui não derruba a fila.
     iaAnalisados = {};
     const lblIa = document.getElementById('iaPrimeiroLabel');
-    const ehMaster = pode('admin_painel');
     if (lblIa) lblIa.hidden = !ehMaster;
     if (!ehMaster) { const c = document.getElementById('iaPrimeiro'); if (c) c.checked = false; }
-    if (ehMaster) {
-      try {
-        const ar = await sb.from('api_execucoes').select('event_id, data_inicio')
-          .eq('empresa_id', clienteSelecionado).eq('operacao', 'analise_editorial').eq('status', 'sucesso').not('event_id', 'is', null)
-          .order('data_inicio', { ascending: false }).limit(1000);
-        if (!ar.error) (ar.data || []).forEach(x => { if (!iaAnalisados[x.event_id]) iaAnalisados[x.event_id] = x.data_inicio; });
-      } catch (_) { /* sem selo; a fila segue normal */ }
-    }
+    const ar = await seloIa;
+    if (ar && !ar.error) (ar.data || []).forEach(x => { if (!iaAnalisados[x.event_id]) iaAnalisados[x.event_id] = x.data_inicio; });
     if (!escopoVigente(esc0)) return;
 
     renderFilaCarteiras();
