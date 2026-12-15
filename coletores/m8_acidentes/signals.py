@@ -87,8 +87,16 @@ _KW_MUNICIPIOS_MINERADORES = cartas_config.valor("acidentes-ambientais", "modulo
 
 _KW_CURSO_DAGUA = ["córrego", "corrego", "ribeirão", "ribeirao", "rio ", "curso d'água", "curso dagua", "captação", "captacao", "abastecimento"]
 _KW_CURSO_DAGUA = cartas_config.valor("acidentes-ambientais", "modulos.M8.gravidade.termos_curso_dagua", _KW_CURSO_DAGUA)
-_KW_RISCO_ESTRUTURAL = ["barragem", "sirene", "rompimento", "risco de rompimento", "interrupção de abastecimento", "interrupcao de abastecimento"]
+# "barragem" sozinha NÃO dispara gravidade estrutural: em muitos comunicados
+# ela é só o local/contenção (caso Horizontes, Nova Lima, semad-m8-262).
+# Só conta com contexto de risco/rompimento/interrupção na janela abaixo.
+_KW_RISCO_ESTRUTURAL = ["sirene", "rompimento", "risco de rompimento", "interrupção de abastecimento", "interrupcao de abastecimento"]
 _KW_RISCO_ESTRUTURAL = cartas_config.valor("acidentes-ambientais", "modulos.M8.gravidade.termos_risco_estrutural", _KW_RISCO_ESTRUTURAL)
+_KW_BARRAGEM = "barragem"
+_KW_CONTEXTO_RISCO_BARRAGEM = ["risco", "rompimento", "interrupção", "interrupcao"]
+_KW_CONTEXTO_RISCO_BARRAGEM = cartas_config.valor("acidentes-ambientais", "modulos.M8.gravidade.termos_contexto_risco_barragem", _KW_CONTEXTO_RISCO_BARRAGEM)
+_JANELA_CONTEXTO_BARRAGEM_CHARS = 60  # caracteres olhados para cada lado de "barragem"
+_JANELA_CONTEXTO_BARRAGEM_CHARS = cartas_config.valor("acidentes-ambientais", "modulos.M8.gravidade.janela_contexto_barragem_caracteres", _JANELA_CONTEXTO_BARRAGEM_CHARS)
 _KW_VITIMAS_EVACUACAO = ["vítima", "vitima", "evacuação", "evacuacao", "bloqueio", "risco à comunidade", "risco a comunidade"]
 _KW_VITIMAS_EVACUACAO = cartas_config.valor("acidentes-ambientais", "modulos.M8.gravidade.termos_vitimas_evacuacao", _KW_VITIMAS_EVACUACAO)
 
@@ -120,6 +128,27 @@ def _contem_alguma(texto: str, palavras: list) -> bool:
     return False
 
 
+def _janela_barragem_tem_contexto_risco(texto_lower: str, posicao: int) -> bool:
+    """True se, ao redor de 'barragem', há risco/rompimento/interrupção."""
+    inicio = max(0, posicao - _JANELA_CONTEXTO_BARRAGEM_CHARS)
+    fim = min(len(texto_lower), posicao + len(_KW_BARRAGEM) + _JANELA_CONTEXTO_BARRAGEM_CHARS)
+    janela = texto_lower[inicio:fim]
+    return any(ctx in janela for ctx in _KW_CONTEXTO_RISCO_BARRAGEM)
+
+
+def _iter_barragem_com_contexto_risco(texto: str):
+    t = texto.lower()
+    pos = t.find(_KW_BARRAGEM)
+    while pos != -1:
+        if not _tem_negacao_antes(t, pos) and _janela_barragem_tem_contexto_risco(t, pos):
+            yield pos
+        pos = t.find(_KW_BARRAGEM, pos + 1)
+
+
+def _contem_barragem_com_contexto_risco(texto: str) -> bool:
+    return next(_iter_barragem_com_contexto_risco(texto), None) is not None
+
+
 def extrair_signais_vinculo(texto: str, local_descrito: str = "", empresa_citada: str = "") -> SignaisVinculo:
     base = f"{texto}\n{local_descrito}\n{empresa_citada}"
 
@@ -146,7 +175,10 @@ def extrair_signais_gravidade(texto: str, atraso_comunicacao_minutos: Optional[i
         atingiu_ou_pode_atingir_curso_dagua=_contem_alguma(texto, _KW_CURSO_DAGUA),
         ultrapassou_limites_operacao=("fora da contenção" in texto.lower() or "área externa" in texto.lower() or "area externa" in texto.lower()),
         rejeito_ou_produto_perigoso_ou_volume_significativo=_contem_alguma(texto, ["rejeito", "produto perigoso", "volume significativo"]),
-        risco_estrutural_ou_interrupcao_abastecimento=_contem_alguma(texto, _KW_RISCO_ESTRUTURAL),
+        risco_estrutural_ou_interrupcao_abastecimento=(
+            _contem_alguma(texto, _KW_RISCO_ESTRUTURAL)
+            or _contem_barragem_com_contexto_risco(texto)
+        ),
         comunicacao_mais_de_6_horas=(atraso_comunicacao_minutos is not None and atraso_comunicacao_minutos > 6 * 60),
         vitimas_evacuacao_bloqueio_ou_risco_comunidade=_contem_alguma(texto, _KW_VITIMAS_EVACUACAO),
     )
@@ -189,6 +221,21 @@ def _trechos_para(texto: str, palavras: list, campo: str) -> list:
     return encontrados
 
 
+def _trechos_barragem_com_contexto_risco(texto: str, campo: str) -> list:
+    """Trechos de 'barragem' só quando há contexto de risco na janela."""
+    encontrados = []
+    vistos = set()
+    for pos in _iter_barragem_com_contexto_risco(texto):
+        inicio = max(0, pos - _JANELA_TRECHO_CHARS)
+        fim = min(len(texto), pos + len(_KW_BARRAGEM) + _JANELA_TRECHO_CHARS)
+        trecho = texto[inicio:fim].strip()
+        chave = (campo, trecho)
+        if chave not in vistos and trecho:
+            vistos.add(chave)
+            encontrados.append({"campo": campo, "trecho_literal": trecho, "palavra_gatilho": _KW_BARRAGEM})
+    return encontrados
+
+
 def extrair_evidencias_vinculo(texto: str, local_descrito: str = "", empresa_citada: str = "") -> list:
     """Evidências por trás de SignaisVinculo — uma entrada por campo que
     disparou algum sinal positivo do score de vínculo (carta §8)."""
@@ -210,5 +257,6 @@ def extrair_evidencias_gravidade(texto: str) -> list:
     evidencias += _trechos_para(texto, ["rejeito", "produto perigoso", "volume significativo"],
                                  "rejeito_ou_produto_perigoso_ou_volume_significativo")
     evidencias += _trechos_para(texto, _KW_RISCO_ESTRUTURAL, "risco_estrutural_ou_interrupcao_abastecimento")
+    evidencias += _trechos_barragem_com_contexto_risco(texto, "risco_estrutural_ou_interrupcao_abastecimento")
     evidencias += _trechos_para(texto, _KW_VITIMAS_EVACUACAO, "vitimas_evacuacao_bloqueio_ou_risco_comunidade")
     return evidencias
