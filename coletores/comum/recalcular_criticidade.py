@@ -86,6 +86,19 @@ class FonteSupabase:
                         or comp.get("evidencia_suficiente") is False)
             if versao_antiga or pendente:
                 out.append({"event_id": l["event_id"]})
+        # M9A que NUNCA teve criticidade vigente (o índice antigo de event_scores a recusava; corrigido em 14/12/2026)
+        com_crit = {l["event_id"] for l in linhas}
+        vistos = {o["event_id"] for o in out}
+        inicio = 0
+        while True:
+            pagina = (self.sb.table("events").select("id").eq("modulo", "M9A_anm_movimentacoes")
+                      .range(inicio, inicio + 999).execute().data or [])
+            for e in pagina:
+                if e["id"] not in com_crit and e["id"] not in vistos:
+                    out.append({"event_id": e["id"]})
+            if len(pagina) < 1000:
+                break
+            inicio += 1000
         return out
 
     def evento(self, event_id: str) -> dict:
