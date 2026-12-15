@@ -375,7 +375,7 @@ def coletar(ambiente: str = "piloto", limite: int = None, reverificar: bool = Fa
                     print(f"[M6] {doc.nome_arquivo}: formato={extractor.detectar_formato(r.corpo)} caracteres={len(texto)} atos={len(atos)}")
                     if not atos:
                         resumo["documentos_sem_atos"] += 1
-                        resultados.append({"acao": "erro", "documento": doc.nome_arquivo,
+                        resultados.append({"acao": "erro", "tipo": "sem_atos", "documento": doc.nome_arquivo,
                                            "erro": "documento convertido, mas nenhum ato foi reconhecido (layout novo?)"})
                         continue
                     for a in atos:
@@ -406,6 +406,33 @@ def coletar(ambiente: str = "piloto", limite: int = None, reverificar: bool = Fa
     return {"id_execucao": id_execucao, "resumo": resumo, "resultados": resultados}
 
 
+MAX_DOCUMENTOS_SEM_ATOS_TOLERADOS = 2
+
+
+def codigo_saida(resumo: dict, resultados: list) -> tuple:
+    """Decide se a rodada termina vermelha. Devolve (codigo, avisos). Mesma regra do M8.
+
+    Um ou dois documentos convertidos em que nenhum ato foi reconhecido (layout novo) NÃO derrubam a rodada:
+    viram aviso no resumo do GitHub, com o nome do documento, e continuam contados em `erros` no log de coleta.
+    Fica vermelha quando: houve qualquer outro erro; mais de MAX_DOCUMENTOS_SEM_ATOS_TOLERADOS documentos
+    sem atos; ou todos os documentos lidos ficaram sem atos (sinal de que o layout mudou de vez)."""
+    sem_atos = [r.get("documento") for r in resultados if r.get("acao") == "erro" and r.get("tipo") == "sem_atos"]
+    outros = [r.get("documento") or r.get("processo_ou_portaria") for r in resultados
+              if r.get("acao") == "erro" and r.get("tipo") != "sem_atos"]
+    if not sem_atos and not outros and resumo.get("erros", 0) == 0:
+        return 0, []
+    avisos = []
+    if sem_atos:
+        avisos.append(f"{len(sem_atos)} documento(s) sem nenhum ato reconhecido (layout novo?): {', '.join(map(str, sem_atos))}")
+    if outros:
+        avisos.append(f"{len(outros)} erro(s): {', '.join(map(str, outros))}")
+    lidos = resumo.get("documentos_lidos", 0)
+    if (outros or len(sem_atos) > MAX_DOCUMENTOS_SEM_ATOS_TOLERADOS or (lidos and len(sem_atos) >= lidos)
+            or resumo.get("erros", 0) > len(sem_atos) + len(outros)):
+        return 1, avisos
+    return 0, avisos
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Coletor M6 — Outorgas IGAM (sem IA)")
     parser.add_argument("--ambiente", default="piloto", choices=["piloto", "homologacao", "producao"])
@@ -419,5 +446,10 @@ if __name__ == "__main__":
     print(f"Execução {saida['id_execucao']}: {saida['resumo']}")
     for r in saida["resultados"]:
         print(" -", r)
-    if saida["resumo"]["erros"] > 0:
-        sys.exit(1)
+    codigo, avisos = codigo_saida(saida["resumo"], saida["resultados"])
+    for a in avisos:
+        print(f"::warning::[M6] {a}")
+    if avisos and os.environ.get("GITHUB_STEP_SUMMARY"):
+        with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as f:
+            f.write("### Avisos do M6\n" + "".join(f"- {a}\n" for a in avisos))
+    sys.exit(codigo)
