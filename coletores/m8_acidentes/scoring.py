@@ -225,6 +225,13 @@ class SignaisGravidade:
     risco_estrutural_ou_interrupcao_abastecimento: bool = False    # +2
     comunicacao_mais_de_6_horas: bool = False                      # +1
     vitimas_evacuacao_bloqueio_ou_risco_comunidade: bool = False   # +1
+    # SUSPEITA de rompimento ("eventual rompimento", "suspeita", "possível", "hipótese"): +2, só quando NÃO há
+    # rompimento/risco estrutural confirmado (+2). Decisão da Raphaela em 17/12/2026 (FI-15-09). Fica fora de
+    # PESOS_GRAVIDADE de propósito: é excludente com o +2, então o teto de normalização continua 11.
+    suspeita_rompimento: bool = False                              # +2 (excludente com o +2 confirmado)
+
+
+PESO_SUSPEITA_ROMPIMENTO = 2  # 17/12/2026 10:44 BRT: Raphaela mudou de +1 para +2 (igual ao confirmado; os dois juntos = só +2)
 
 
 def score_gravidade(sig: SignaisGravidade) -> Tuple[float, str]:
@@ -242,6 +249,8 @@ def score_gravidade(sig: SignaisGravidade) -> Tuple[float, str]:
         pontos += 2
     if sig.risco_estrutural_ou_interrupcao_abastecimento:
         pontos += 2
+    elif sig.suspeita_rompimento:
+        pontos += PESO_SUSPEITA_ROMPIMENTO
     if sig.comunicacao_mais_de_6_horas:
         pontos += 1
     if sig.vitimas_evacuacao_bloqueio_ou_risco_comunidade:
@@ -263,6 +272,8 @@ def montar_memoria_calculo_gravidade(sig: SignaisGravidade) -> dict:
     """Idem à de vínculo, para score_gravidade — não tem redutores nem
     piso/teto semânticos na Carta §9 (só soma direta até o limiar de nível)."""
     gatilhos = {campo: peso for campo, peso in PESOS_GRAVIDADE.items() if getattr(sig, campo, False)}
+    if sig.suspeita_rompimento and not sig.risco_estrutural_ou_interrupcao_abastecimento:
+        gatilhos["suspeita_rompimento"] = PESO_SUSPEITA_ROMPIMENTO
     return {
         "gatilhos_aplicados": gatilhos,
         "redutores_aplicados": {},
