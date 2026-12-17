@@ -740,10 +740,13 @@ def run(ambiente: str = "piloto", limite: int = None, reverificar: bool = False,
                 print(f"[M8] somente existentes: {len(mantidos)} comunicados já no banco serão atualizados; "
                       f"{resumo['ignorados_por_nao_existirem']} novos ignorados (nenhum evento será criado)")
             if somente_protocolos:
-                alvo = {_chave_protocolo(p) for p in somente_protocolos}
+                alvo, ids_arquivo = alvos_protocolos(sb, empresa_id, somente_protocolos)
                 antes = len(a_proc)
-                a_proc = [it for it in a_proc if _chave_protocolo(f"{it.protocolo}/{it.ano}") in alvo]
-                print(f"[M8] somente protocolos {sorted(alvo)}: {len(a_proc)} de {antes} comunicados serão abertos")
+                a_proc = [it for it in a_proc
+                          if _chave_protocolo(f"{it.protocolo}/{it.ano}") in alvo
+                          or (it.id_arquivo and str(it.id_arquivo) in ids_arquivo)]
+                print(f"[M8] somente protocolos {sorted(alvo)} (arquivos {sorted(ids_arquivo)}): "
+                      f"{len(a_proc)} de {antes} comunicados serão abertos")
             if janela_dias:
                 # Opcional (--janela-dias): não gasta requisições abrindo comunicados mais velhos que a janela
                 # (a régua CRIT já os deixaria abaixo de MEDIA). Item sem data legível é mantido. Nada é apagado.
@@ -832,6 +835,24 @@ def codigo_saida(resumo: dict, resultados: list) -> tuple:
     if inesperados or len(falhas) > MAX_FALHAS_EXTRACAO_TOLERADAS or (abertos and len(falhas) == abertos):
         return 1, avisos
     return 0, avisos
+
+
+def alvos_protocolos(sb, empresa_id: str, protocolos) -> tuple:
+    """Para o recálculo pontual: chaves 'NNN/AAAA' pedidas e os ids de arquivo (view_file/<id>) que o banco já
+    tem para esses protocolos. Na lista da SEMAD o cartão pode vir sem o protocolo (identificador provisório
+    arq<id>), então o id do arquivo também identifica o comunicado."""
+    alvo = {_chave_protocolo(p) for p in protocolos}
+    ids = set()
+    if empresa_id:
+        r = sb.table("m8_acidentes_detalhe").select("protocolo_semad, ano, url_detalhe").eq("empresa_id", empresa_id).execute()
+        for x in (r.data or []):
+            if x.get("protocolo_semad") is None or x.get("ano") is None:
+                continue
+            if _chave_protocolo(f"{x['protocolo_semad']}/{x['ano']}") in alvo:
+                m_id = re.search(r"view_file/(\d+)", x.get("url_detalhe") or "")
+                if m_id:
+                    ids.add(m_id.group(1))
+    return alvo, ids
 
 
 def _chave_protocolo(texto) -> str:
