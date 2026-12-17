@@ -32,6 +32,10 @@ on:
         description: 'Teto de requisições HTTP da rodada (vazio = 200, cerca de 37 comunicados; para reprocessar os pendentes use 450)'
         required: false
         default: ''
+      somente_protocolos:
+        description: 'Só abre estes comunicados, separados por vírgula (ex.: 257/2026,262/2026). Use com reverificar = sim. Vazio = todos'
+        required: false
+        default: ''
   # Chamado pela rodada diária (radar_diario.yml), uma vez por empresa.
   workflow_call:
     inputs:
@@ -63,6 +67,11 @@ on:
       max_requisicoes:
         type: string
         description: 'Teto de requisições HTTP da rodada (vazio = 200, cerca de 37 comunicados; para reprocessar os pendentes use 450)'
+        required: false
+        default: ''
+      somente_protocolos:
+        type: string
+        description: 'Só abre estes comunicados, separados por vírgula (ex.: 257/2026,262/2026). Vazio = todos'
         required: false
         default: ''
       empresa_id:
@@ -145,6 +154,9 @@ jobs:
           fi
           if [ "${{ inputs.reverificar }}" = "sim" ]; then
             ARGS="$ARGS --reverificar"
+          fi
+          if [ -n "${{ inputs.somente_protocolos }}" ]; then
+            ARGS="$ARGS --somente-protocolos ${{ inputs.somente_protocolos }}"
           fi
           if [ "${{ inputs.somente_existentes }}" = "sim" ]; then
             ARGS="$ARGS --somente-existentes"
