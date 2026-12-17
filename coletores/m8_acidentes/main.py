@@ -612,8 +612,9 @@ def contagens_log_coleta(resumo: dict, resultados: list, filtrados: int) -> dict
 def run(ambiente: str = "piloto", limite: int = None, reverificar: bool = False, sb=None,
         sessao_http=None, env=None, empresa_id: str = None, carteira_id: str = None,
         max_requisicoes: Optional[int] = None, janela_dias: Optional[int] = None, hoje=None,
-        somente_existentes: bool = False):
-    """somente_existentes: só atualiza comunicados que JÁ existem no banco; comunicado novo da lista é ignorado
+        somente_existentes: bool = False, somente_protocolos: Optional[list] = None):
+    """somente_protocolos: lista de "NNN/AAAA"; se dada, só esses comunicados são abertos (recálculo pontual).
+    somente_existentes: só atualiza comunicados que JÁ existem no banco; comunicado novo da lista é ignorado
     (contado em `ignorados_por_nao_existirem`) e nenhum evento é criado."""
     etapas = diagnostico.Etapas("M8")
     contador = pre_ia.ContadorPreIa()
@@ -738,6 +739,11 @@ def run(ambiente: str = "piloto", limite: int = None, reverificar: bool = False,
                 a_proc = mantidos
                 print(f"[M8] somente existentes: {len(mantidos)} comunicados já no banco serão atualizados; "
                       f"{resumo['ignorados_por_nao_existirem']} novos ignorados (nenhum evento será criado)")
+            if somente_protocolos:
+                alvo = {_chave_protocolo(p) for p in somente_protocolos}
+                antes = len(a_proc)
+                a_proc = [it for it in a_proc if _chave_protocolo(f"{it.protocolo}/{it.ano}") in alvo]
+                print(f"[M8] somente protocolos {sorted(alvo)}: {len(a_proc)} de {antes} comunicados serão abertos")
             if janela_dias:
                 # Opcional (--janela-dias): não gasta requisições abrindo comunicados mais velhos que a janela
                 # (a régua CRIT já os deixaria abaixo de MEDIA). Item sem data legível é mantido. Nada é apagado.
@@ -828,6 +834,13 @@ def codigo_saida(resumo: dict, resultados: list) -> tuple:
     return 0, avisos
 
 
+def _chave_protocolo(texto) -> str:
+    """'257/2026', ' 0257 / 2026 ' -> '257/2026'."""
+    num, _, ano = str(texto).strip().partition("/")
+    num = num.strip().lstrip("0") or "0"
+    return f"{num}/{ano.strip()}"
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Coletor M8 — Acidentes SEMAD")
     parser.add_argument("--ambiente", default="piloto", choices=["piloto", "homologacao", "producao"])
@@ -841,12 +854,15 @@ if __name__ == "__main__":
                         help="teto de requisições HTTP desta rodada (padrão 200 ≈ 37 comunicados; cada comunicado usa ~5)")
     parser.add_argument("--empresa-id", default=os.environ.get("RADAR_EMPRESA_ID"), help="empresa dona desta coleta (obrigatório se a fonte existir em mais de uma)")
     parser.add_argument("--carteira-id", default=os.environ.get("RADAR_CARTEIRA_ID"), help="carteira da empresa (padrão: a única que usa a fonte)")
+    parser.add_argument("--somente-protocolos", default=None,
+                        help='só abre estes comunicados, separados por vírgula (ex.: "257/2026,262/2026"); use com --reverificar')
     args = parser.parse_args()
 
     resultado = run(ambiente=args.ambiente, limite=args.limite, reverificar=args.reverificar,
                     empresa_id=args.empresa_id, carteira_id=args.carteira_id,
                     max_requisicoes=args.max_requisicoes, janela_dias=args.janela_dias,
-                    somente_existentes=args.somente_existentes)
+                    somente_existentes=args.somente_existentes,
+                    somente_protocolos=[p for p in (args.somente_protocolos or "").split(",") if p.strip()] or None)
     print(f"Execução {resultado['id_execucao']}: {resultado['resumo']}")
     for r in resultado["resultados"]:
         print(" -", r)
