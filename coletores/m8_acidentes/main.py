@@ -357,6 +357,7 @@ def processar_item(sb, execucao_id: str, source_id: str, item: discovery.ItemInv
             sig_gravidade.rejeito_ou_produto_perigoso_ou_volume_significativo,
             sig_gravidade.risco_estrutural_ou_interrupcao_abastecimento,
             sig_gravidade.vitimas_evacuacao_bloqueio_ou_risco_comunidade,
+            sig_gravidade.suspeita_rompimento,
         ))
         encaminhar_revisao = impacto_sinalizado
         if encaminhar_revisao:

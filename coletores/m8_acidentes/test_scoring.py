@@ -112,6 +112,27 @@ class TestScoreGravidadeLimiares(unittest.TestCase):
         self.assertEqual(nivel, "registro_acompanhamento")
 
 
+class TestSuspeitaRompimento(unittest.TestCase):
+    """Decisão da Raphaela 17/12/2026 (FI-15-09): suspeita de rompimento = +2 (era +1 até 10:44 BRT); confirmado = +2; os dois = só +2."""
+
+    def test_suspeita_soma_dois(self):
+        self.assertEqual(score_gravidade(SignaisGravidade(suspeita_rompimento=True)), (2, "registro_acompanhamento"))
+
+    def test_confirmado_soma_dois(self):
+        self.assertEqual(score_gravidade(SignaisGravidade(risco_estrutural_ou_interrupcao_abastecimento=True))[0], 2)
+
+    def test_suspeita_e_confirmado_conta_so_dois(self):
+        sig = SignaisGravidade(risco_estrutural_ou_interrupcao_abastecimento=True, suspeita_rompimento=True)
+        self.assertEqual(score_gravidade(sig)[0], 2)
+
+    def test_memoria_de_calculo_registra_suspeita_so_sem_confirmado(self):
+        from scoring import montar_memoria_calculo_gravidade
+        self.assertEqual(montar_memoria_calculo_gravidade(SignaisGravidade(suspeita_rompimento=True))["gatilhos_aplicados"],
+                         {"suspeita_rompimento": 2})
+        sig = SignaisGravidade(risco_estrutural_ou_interrupcao_abastecimento=True, suspeita_rompimento=True)
+        self.assertNotIn("suspeita_rompimento", montar_memoria_calculo_gravidade(sig)["gatilhos_aplicados"])
+
+
 class TestAtrasoComunicacao(unittest.TestCase):
 
     def test_caso_turmalina_atraso_21h11(self):
