@@ -117,6 +117,25 @@ class TestAceiteSabara257(unittest.TestCase):
     def test_singular_com_apostrofo_curvo_tambem_casa(self):
         self.assertTrue(extrair_signais_gravidade("Atingiu o curso d’água.").atingiu_ou_pode_atingir_curso_dagua)
 
+    def test_suspeita_com_quebra_de_linha_do_ocr(self):
+        """Texto REAL do OCR de produção (17/12): 'eventual' e 'rompimento' em linhas diferentes."""
+        texto = ("provocaram suspeitas de carreamento de sedimentos e resíduos sólidos para cursos d'água e eventual\n"
+                 "rompimento de dique de contenção de sedimentos em aterro de resíduos sólidos")
+        sig = extrair_signais_gravidade(texto)
+        self.assertFalse(sig.risco_estrutural_ou_interrupcao_abastecimento)
+        self.assertTrue(sig.suspeita_rompimento)
+        self.assertEqual(pontos_suspeita_gravidade(texto), 2.0)
+        for quebra in ("\r\n", "\t", "\u00a0"):
+            with self.subTest(quebra=repr(quebra)):
+                t2 = texto.replace("eventual\n", "eventual" + quebra)
+                self.assertFalse(extrair_signais_gravidade(t2).risco_estrutural_ou_interrupcao_abastecimento)
+                self.assertTrue(extrair_signais_gravidade(t2).suspeita_rompimento)
+
+    def test_negacao_da_barragem_com_quebra_de_linha(self):
+        """Horizontes 262/2026: 'não alterou a situação da barragem' quebrado pelo pdfplumber/OCR."""
+        texto = "O material aportado no reservatório não\nalterou a situação da barragem."
+        self.assertFalse(extrair_signais_gravidade(texto).risco_estrutural_ou_interrupcao_abastecimento)
+
     def test_curso_dagua_negado_continua_nao_disparando(self):
         self.assertFalse(extrair_signais_gravidade("Sem cursos d'água atingidos.").atingiu_ou_pode_atingir_curso_dagua)
 
