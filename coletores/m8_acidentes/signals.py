@@ -112,11 +112,15 @@ _KW_SUSPEITA = ["eventual ", "eventuais ", "suspeita", "possível ", "possivel "
                 "hipótese", "hipotese", "poderia", "pode ter", "podem ter", "provável ", "provavel "]
 _JANELA_SUSPEITA_CHARS = 30  # caracteres antes de "rompimento" onde a marca de suspeita é procurada
 
-_APOSTROFOS = str.maketrans({"’": "'", "‘": "'", "´": "'", "`": "'"})
+_APOSTROFOS = str.maketrans({"’": "'", "‘": "'", "´": "'", "`": "'",
+                             # Quebra de linha/tabulação do OCR e do pdfplumber vira espaço (1 por 1): "eventual\nrompimento"
+                             # e "não\nalterou" têm de ser lidos como no papel (Sabará 257/2026, Horizontes 262/2026).
+                             "\n": " ", "\r": " ", "\t": " ", "\f": " ", "\v": " ", "\u00a0": " "})
 
 
 def _lower_norm(texto: str) -> str:
-    """lower() + apóstrofos curvos -> reto. Troca 1 caractere por 1, então as posições batem com o texto original."""
+    """lower() + apóstrofos curvos -> reto + quebras de linha -> espaço. Troca 1 caractere por 1, então as posições
+    batem com o texto original."""
     return texto.lower().translate(_APOSTROFOS)
 
 
