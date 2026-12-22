@@ -309,6 +309,7 @@ class TestColetaDePontaAPonta(unittest.TestCase):
         self.assertEqual(out["resumo"]["documentos_sem_atos"], 1)
         self.assertEqual(out["resumo"]["erros"], 1)
         self.assertEqual(sb.store.get("events", []), [])
+        self.assertEqual(out["resultados"][0].get("tipo"), "sem_atos")
 
     def test_indice_sem_publicacoes_falha_alto(self):
         mapa = {discovery.URL_INDICE: _Resp(b"<html><body>fora do ar</body></html>", "text/html", discovery.URL_INDICE)}
@@ -330,6 +331,34 @@ class TestColetaDePontaAPonta(unittest.TestCase):
         c = main.contagens_log_coleta(res, brutos=5, identicos=2)
         self.assertEqual((c["descartados"], c["novos"], c["atualizados"], c["erros"]), (1, 2, 1, 1))
         _regra_do_banco(self, c)
+
+
+
+class TestCodigoSaidaM6(unittest.TestCase):
+    """Mesma regra do M8: 1 ou 2 documentos com layout novo viram aviso; o resto continua vermelho."""
+
+    def _sem_atos(self, nome):
+        return {"acao": "erro", "tipo": "sem_atos", "documento": nome, "erro": "nenhum ato"}
+
+    def test_sem_erros_fica_verde_sem_aviso(self):
+        self.assertEqual(main.codigo_saida({"erros": 0, "documentos_lidos": 5}, [{"acao": "criado"}]), (0, []))
+
+    def test_um_documento_sem_atos_vira_aviso_verde(self):
+        cod, avisos = main.codigo_saida({"erros": 1, "documentos_lidos": 10},
+                                        [{"acao": "criado"}, self._sem_atos("ptp12_06_2026_21803.doc")])
+        self.assertEqual(cod, 0)
+        self.assertIn("ptp12_06_2026_21803.doc", avisos[0])
+
+    def test_tres_documentos_sem_atos_fica_vermelho(self):
+        res = [self._sem_atos(f"d{i}.doc") for i in range(3)]
+        self.assertEqual(main.codigo_saida({"erros": 3, "documentos_lidos": 10}, res)[0], 1)
+
+    def test_todos_os_lidos_sem_atos_fica_vermelho(self):
+        self.assertEqual(main.codigo_saida({"erros": 1, "documentos_lidos": 1}, [self._sem_atos("d.doc")])[0], 1)
+
+    def test_outro_erro_fica_vermelho(self):
+        res = [{"acao": "erro", "documento": "x.doc", "erro": "timeout"}]
+        self.assertEqual(main.codigo_saida({"erros": 1, "documentos_lidos": 4}, res)[0], 1)
 
 
 if __name__ == "__main__":
