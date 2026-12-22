@@ -209,13 +209,12 @@ def extrair_itens_pauta(texto: str) -> List[ItemPauta]:
 
 
 def texto_pdf(conteudo: bytes) -> str:
-    """Texto nativo do PDF da pauta. Vazio se não for PDF ou se não houver camada de texto."""
+    """Texto nativo do PDF da pauta. Vazio se não for PDF ou se não houver camada de texto.
+    Falha de leitura (inclusive pdfplumber ausente) levanta exceção: quem chama registra o motivo."""
     if not conteudo or not conteudo.startswith(b"%PDF"):
         return ""
-    try:
-        import pdfplumber
-    except ImportError:
-        return ""
+    import pdfplumber
+
     textos = []
     with pdfplumber.open(io.BytesIO(conteudo)) as pdf:
         for page in pdf.pages:

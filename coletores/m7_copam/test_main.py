@@ -4,6 +4,7 @@ import sys
 import unittest
 from datetime import date
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).parent))
 sys.path.insert(0, str(Path(__file__).parent.parent / "comum"))
@@ -77,6 +78,7 @@ class TestColetarJanela(unittest.TestCase):
         )
         r2096 = next(r for r in saida if r["id_reuniao"] == "2096")
         self.assertEqual(r2096["itens_pauta"], [])
+        self.assertEqual(r2096["pautas"][0]["leitura"], "nao_e_pdf")
 
         import extractor
 
@@ -86,6 +88,72 @@ class TestColetarJanela(unittest.TestCase):
         self.assertEqual(i.municipio, "Ouro Preto")
         self.assertIn("Doutor", i.texto)
         self.assertIn("Timbopeba", i.texto)
+
+    def _coletar_2085(self, obter_bytes, texto_pdf, **kw):
+        view = (
+            "<h1 class='title-detalhes-reuniao'>142ª RO da CMI</h1>"
+            "<h4 class='data-detalhes-reuniao'>27/11/2026</h4>"
+            "<fieldset><legend>Pauta</legend>"
+            "<a href='/reunioes/uploads/pauta.pdf'>Pauta</a>"
+            "<a href='/reunioes/uploads/retificacao.pdf'>Retificação</a></fieldset>"
+        )
+
+        def obter_html(url, params=None):
+            return view if "id=2085" in url else self._obter_html(url, params)
+
+        with mock.patch.object(m.extractor, "texto_pdf", side_effect=texto_pdf):
+            saida = m.coletar(hoje=date(2026, 12, 22), obter_html=obter_html, obter_bytes=obter_bytes, **kw)
+        return next(r for r in saida if r["id_reuniao"] == "2085"), saida
+
+    @staticmethod
+    def _pdf_2085(url):
+        return b"%PDF retificacao" if "retificacao" in url else b"%PDF pauta"
+
+    @staticmethod
+    def _texto_2085(conteudo):
+        if b"retificacao" in conteudo:
+            return "9.1 Empresa Dois - Matozinhos/MG - PA/SLA/Nº 2849/2022"
+        return "9.1 Empresa Dois - Caeté/MG - PA/SLA/Nº 2849/2022"
+
+    def test_le_todas_as_pautas_e_guarda_origem(self):
+        r, _ = self._coletar_2085(self._pdf_2085, self._texto_2085)
+        self.assertEqual([p["leitura"] for p in r["pautas"]], ["ok", "ok"])
+        self.assertEqual(
+            [(i["numero"], i["municipio"], i["pauta_nome"]) for i in r["itens_pauta"]],
+            [("9.1", "Caeté", "Pauta"), ("9.1", "Matozinhos", "Retificação")],
+        )
+
+    def test_falha_em_um_pdf_e_registrada_e_nao_perde_o_outro(self):
+        def obter_bytes(url):
+            if "retificacao" in url:
+                raise RuntimeError("HTTP 404")
+            return self._pdf_2085(url)
+
+        r, saida = self._coletar_2085(obter_bytes, self._texto_2085)
+        self.assertEqual([p["leitura"] for p in r["pautas"]], ["ok", "falha_download"])
+        self.assertIn("HTTP 404", r["pautas"][1]["erro"])
+        self.assertEqual(len(r["itens_pauta"]), 1)
+        falhas = m._resumo_aceite(saida)["pautas_com_falha"]
+        self.assertIn(("2085", "Retificação"), [(f["id_reuniao"], f["nome"]) for f in falhas])
+
+    def test_motivos_de_pdf_sem_itens(self):
+        def quebrado(_):
+            raise ValueError("PDF corrompido")
+
+        for texto_pdf, esperado in (
+            (quebrado, "falha_leitura"),
+            (lambda _: "", "sem_texto"),
+            (lambda _: "texto sem numeração", "sem_itens"),
+        ):
+            with self.subTest(esperado):
+                r, _ = self._coletar_2085(self._pdf_2085, texto_pdf)
+                self.assertEqual([p["leitura"] for p in r["pautas"]], [esperado] * 2)
+                self.assertTrue(all(p["erro"] for p in r["pautas"]))
+
+    def test_sem_pauta_nao_conta_como_falha(self):
+        r, saida = self._coletar_2085(self._pdf_2085, self._texto_2085, baixar_pauta=False)
+        self.assertEqual([p["leitura"] for p in r["pautas"]], ["nao_lida"] * 2)
+        self.assertEqual(m._resumo_aceite(saida)["pautas_com_falha"], [])
 
     def test_coletar_nao_aceita_insert_por_assinatura(self):
         sig = inspect.signature(m.coletar)

@@ -2,8 +2,8 @@
 Módulo 7 — orquestrador do coletor CMI (COPAM).
 
 GET da lista pública (filtro tipo_id=15) + GET de cada view-externo na janela
-(30 dias atrás + datas futuras). Opcionalmente GET do PDF da pauta para
-segmentar itens. SEM INSERT: esta fatia não grava banco.
+(30 dias atrás + datas futuras). Opcionalmente GET de todos os PDFs de pauta
+(inclusive retificações) para segmentar itens. SEM INSERT: esta fatia não grava banco.
 """
 from __future__ import annotations
 
@@ -50,7 +50,38 @@ def descobrir_cmi(
     )
 
 
-def _detalhe_para_dict(item: discovery.ItemReuniao, det: extractor.DetalheReuniao, itens_pauta) -> dict:
+def _ler_pauta(pauta: extractor.Anexo, obter_bytes: ObterBytes):
+    """Lê um PDF de pauta. Devolve (itens, leitura, erro); falha nunca vira lista vazia sem motivo."""
+    try:
+        pdf = obter_bytes(pauta.url)
+    except Exception as e:
+        return [], "falha_download", _descricao_erro(e)
+    if not pdf or not pdf.startswith(b"%PDF"):
+        return [], "nao_e_pdf", "conteúdo recebido não é PDF"
+    try:
+        texto = extractor.texto_pdf(pdf)
+    except Exception as e:
+        return [], "falha_leitura", _descricao_erro(e)
+    if not texto:
+        return [], "sem_texto", "PDF sem camada de texto"
+    itens = extractor.extrair_itens_pauta(texto)
+    if not itens:
+        return [], "sem_itens", "nenhum item numerado reconhecido no texto"
+    return itens, "ok", None
+
+
+def _descricao_erro(erro: Exception) -> str:
+    detalhe = " ".join(str(erro).split())[:240]
+    return f"{type(erro).__name__}: {detalhe}" if detalhe else type(erro).__name__
+
+
+def _pautas_com_falha(reuniao: dict) -> List[dict]:
+    return [p for p in reuniao.get("pautas") or [] if p.get("leitura") not in ("ok", "nao_lida")]
+
+
+def _detalhe_para_dict(item: discovery.ItemReuniao, det: extractor.DetalheReuniao, leituras) -> dict:
+    """`leituras`: uma tupla (pauta, itens, leitura, erro) por PDF. Pauta e retificação podem repetir o
+    número do item: as versões ficam todas, com a origem; não se decide aqui qual vale."""
     return {
         "id_reuniao": det.id_reuniao or item.id_reuniao,
         "titulo": det.titulo or item.titulo,
@@ -58,7 +89,10 @@ def _detalhe_para_dict(item: discovery.ItemReuniao, det: extractor.DetalheReunia
         "data_listada": det.data_listada or item.data_listada,
         "url_view": item.url_view,
         "unidade": item.unidade,
-        "pautas": [{"nome": p.nome, "url": p.url} for p in det.pautas],
+        "pautas": [
+            {"nome": p.nome, "url": p.url, "leitura": leitura, "erro": erro, "n_itens": len(itens)}
+            for p, itens, leitura, erro in leituras
+        ],
         "documentos": [
             {"nome": d.nome, "municipio": d.municipio, "url": d.url} for d in det.documentos
         ],
@@ -72,8 +106,11 @@ def _detalhe_para_dict(item: discovery.ItemReuniao, det: extractor.DetalheReunia
                 "processo": i.processo,
                 "municipio": i.municipio,
                 "texto": i.texto,
+                "pauta_nome": p.nome,
+                "pauta_url": p.url,
             }
-            for i in itens_pauta
+            for p, itens, _, _ in leituras
+            for i in itens
         ],
     }
 
@@ -103,15 +140,13 @@ def coletar(
     for item in reunioes:
         html = obter_html(item.url_view)
         det = extractor.parse_view(html, id_reuniao=item.id_reuniao)
-        itens_pauta = []
-        if baixar_pauta and det.pautas and obter_bytes is not None:
-            try:
-                pdf = obter_bytes(det.pautas[0].url)
-                texto = extractor.texto_pdf(pdf)
-                itens_pauta = extractor.extrair_itens_pauta(texto)
-            except Exception:
-                itens_pauta = []
-        saida.append(_detalhe_para_dict(item, det, itens_pauta))
+        leituras = []
+        for pauta in det.pautas:
+            if baixar_pauta and obter_bytes is not None:
+                leituras.append((pauta, *_ler_pauta(pauta, obter_bytes)))
+            else:
+                leituras.append((pauta, [], "nao_lida", None))
+        saida.append(_detalhe_para_dict(item, det, leituras))
     return saida
 
 
@@ -153,6 +188,11 @@ def _resumo_aceite(saida: List[dict]) -> dict:
     return {
         "n_reunioes": len(saida),
         "ids": [r["id_reuniao"] for r in saida],
+        "pautas_com_falha": [
+            {"id_reuniao": r["id_reuniao"], "nome": p["nome"], "leitura": p["leitura"], "erro": p["erro"]}
+            for r in saida
+            for p in _pautas_com_falha(r)
+        ],
         "tem_2090_18_12": bool(
             r2090
             and r2090.get("data_iso") == "2026-12-18"
@@ -197,6 +237,9 @@ def main(argv: Optional[List[str]] = None) -> int:
         baixar_pauta=not args.sem_pauta,
     )
     aceite = _resumo_aceite(saida)
+    for f in aceite["pautas_com_falha"]:
+        print(f"AVISO: pauta não lida — reunião {f['id_reuniao']}, {f['nome']}: {f['leitura']} ({f['erro']})",
+              file=sys.stderr)
     if args.json:
         print(json.dumps({"reunioes": saida, "aceite": aceite}, ensure_ascii=False, indent=2))
     else:
