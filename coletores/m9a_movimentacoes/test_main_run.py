@@ -296,3 +296,27 @@ class TestScoreSoDesligaASuaFamilia(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestTituloSemNotaDeArquivo(unittest.TestCase):
+    """22/12/2026: OBEvento com nota de carga ('Arquivo: rel_226-2024_COCAU.txt - Data ...') não vira título."""
+
+    def _ato(self, narrativa):
+        import consolidacao
+        return consolidacao.Ato(processo="830.787/2020", descricao="AUT PESQ/CESSÃO PARCIAL DE DIREITOS AVERBADA",
+                                data_evento="2024-08-05", texto_narrativo=narrativa)
+
+    def test_nota_de_arquivo_usa_o_nome_do_evento(self):
+        import main as mm
+        for nota in ("Arquivo: rel_226-2024_COCAU.txt - Data 07/08/2024",
+                     "  arquivo: rel_316-2024_COCAU.TXT - Data 28/08/2024 15:00:12 - DNPMNET\\\\fulano"):
+            self.assertEqual(mm.titulo_do_ato(self._ato(nota)), "AUT PESQ/CESSÃO PARCIAL DE DIREITOS AVERBADA")
+
+    def test_narrativa_com_fato_continua_sendo_o_titulo(self):
+        import main as mm
+        self.assertEqual(mm.titulo_do_ato(self._ato("GUIA DE UTILIZAÇÃO Nº 12/2024 emitida")),
+                         "GUIA DE UTILIZAÇÃO Nº 12/2024 emitida")
+
+    def test_sem_narrativa_usa_o_nome_do_evento(self):
+        import main as mm
+        self.assertEqual(mm.titulo_do_ato(self._ato(None)), "AUT PESQ/CESSÃO PARCIAL DE DIREITOS AVERBADA")

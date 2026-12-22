@@ -21,6 +21,7 @@ IMPORTANTE — leia antes de rodar contra a fonte real:
 import argparse
 import json
 import os
+import re
 import sys
 import time
 from collections import defaultdict
@@ -47,6 +48,22 @@ import carteira_config
 from datetime import date
 
 
+
+# 22/12/2026 (cards "ocos", FI-20261222-05): na ANM, o OBEvento às vezes traz só a nota de carga em lote do sistema
+# ("Arquivo: rel_226-2024_COCAU.txt - Data 07/08/2024 ..."), sem nenhum fato. Usado como título, o card fica oco.
+# Nesses casos o título vem do nome do evento no dicionário (DSEvento), que sempre diz o que aconteceu.
+_RE_NOTA_DE_ARQUIVO = re.compile(r"^\s*Arquivo:\s*\S+\.(txt|csv|pdf|xml|zip)\b", re.IGNORECASE)
+
+
+def narrativa_util(texto) -> bool:
+    t = (texto or "").strip()
+    return bool(t) and not _RE_NOTA_DE_ARQUIVO.match(t)
+
+
+def titulo_do_ato(ato) -> str:
+    """Título do card: o texto narrativo do ato quando ele diz algo; senão o nome do evento (DSEvento)."""
+    return ato.texto_narrativo.strip() if narrativa_util(ato.texto_narrativo) else ato.descricao
+
 def gerar_id_evento(chave_caso: str) -> str:
     return f"anm-m9a-{chave_caso[:16]}"
 
@@ -57,7 +74,7 @@ def _preclassificar_carteira(atos: list, config: dict) -> dict:
     municipios = len({a.municipio for a in atos if a.municipio})
     sinais = scoring.SignaisM9A()
     for ato in atos:
-        linha = {"processo": ato.processo, "evento_tipo": ato.texto_narrativo or ato.descricao,
+        linha = {"processo": ato.processo, "evento_tipo": titulo_do_ato(ato),
                  "descricao_tipo_evento": ato.descricao, "id_tipo_evento": ato.id_tipo_evento,
                  "substancia": ato.substancia, "titular": ato.empresa,
                  "municipio": ato.municipio, "data_evento": ato.data_evento, "area_ha": ato.area_ha}
@@ -72,7 +89,7 @@ def _preclassificar_carteira(atos: list, config: dict) -> dict:
     pesos_externos_nao_aplicados = [p["componente"] for p in (config.get("pesos") or [])]
     processos = sorted({a.processo for a in atos})
     contexto = {"processo": "; ".join(processos),
-                "titulo_fato": primeiro.texto_narrativo or primeiro.descricao,
+                "titulo_fato": titulo_do_ato(primeiro),
                 "empresa": primeiro.empresa,
                 "municipio": "; ".join(sorted({a.municipio for a in atos if a.municipio})),
                 "tipo_evento": "movimentacao_scm_anm"}
@@ -112,7 +129,7 @@ def processar_caso(sb, execucao_id: str, atos: list, empresa_id=None, fonte_id=N
         # classificacao_scm.py.
         linha = {
             "processo": ato.processo,
-            "evento_tipo": ato.texto_narrativo or ato.descricao,
+            "evento_tipo": titulo_do_ato(ato),
             "descricao_tipo_evento": ato.descricao,
             "id_tipo_evento": ato.id_tipo_evento,
             "substancia": ato.substancia,
@@ -142,7 +159,7 @@ def processar_caso(sb, execucao_id: str, atos: list, empresa_id=None, fonte_id=N
     processos_envolvidos = sorted({a.processo for a in atos})
     contexto_carteira = {
         "processo": "; ".join(processos_envolvidos),
-        "titulo_fato": primeiro.texto_narrativo or primeiro.descricao,
+        "titulo_fato": titulo_do_ato(primeiro),
         "empresa": primeiro.empresa,
         "municipio": "; ".join(sorted({a.municipio for a in atos if a.municipio})),
         "tipo_evento": "movimentacao_scm_anm",
@@ -169,7 +186,7 @@ def processar_caso(sb, execucao_id: str, atos: list, empresa_id=None, fonte_id=N
 
     campos_evento = {
         "processo": "; ".join(processos_envolvidos),
-        "titulo_fato": primeiro.texto_narrativo or primeiro.descricao,
+        "titulo_fato": titulo_do_ato(primeiro),
         "empresa": primeiro.empresa,
         "municipio": "; ".join(sorted({a.municipio for a in atos if a.municipio})),
         "status_editorial": "em_apuracao",
