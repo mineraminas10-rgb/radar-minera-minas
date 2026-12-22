@@ -31,6 +31,9 @@ _RE_PROCESSO = re.compile(
 _RE_MUNICIPIO = re.compile(
     r"([A-ZÁÉÍÓÚÂÊÔÃÕÇ][A-Za-záéíóúâêôãõçÁÉÍÓÚÂÊÔÃÕÇ' ]+?)/MG\b"
 )
+# Retificação publicada: "Onde se lê:" (texto antigo) / "Leia-se:" (texto que vale), em início de linha.
+_RE_TRECHO = re.compile(r"^[ \t]*(?:(onde\s+se\s+l[êe])|(leia-se))\b", re.IGNORECASE | re.MULTILINE)
+_OMISSAO = "(...)"
 _RE_SEM_DECISAO = re.compile(r"n[aã]o possui decis", re.IGNORECASE)
 
 
@@ -59,6 +62,7 @@ class ItemPauta:
     texto: str
     processo: Optional[str] = None
     municipio: Optional[str] = None
+    trecho: Optional[str] = None  # "onde_se_le" | "leia_se" | None (pauta comum)
 
 
 @dataclass
@@ -191,10 +195,17 @@ def extrair_itens_pauta(texto: str) -> List[ItemPauta]:
     if not texto:
         return []
     achados = list(_RE_ITEM.finditer(texto))
+    marcas = [(m.start(), "onde_se_le" if m.group(1) else "leia_se") for m in _RE_TRECHO.finditer(texto)]
     itens: List[ItemPauta] = []
     for i, m in enumerate(achados):
         inicio = m.start()
         fim = achados[i + 1].start() if i + 1 < len(achados) else len(texto)
+        trecho = next((t for pos, t in reversed(marcas) if pos < inicio), None)
+        if trecho:
+            # Na retificação, o item acaba na próxima marca ou na omissão "(...)".
+            fim = min([fim] + [pos for pos, _ in marcas if pos > inicio])
+            omissao = texto.find(_OMISSAO, inicio, fim)
+            fim = omissao if omissao != -1 else fim
         bloco = re.sub(r"\s+", " ", texto[inicio:fim]).strip()
         numero = m.group(1)
         itens.append(
@@ -203,6 +214,7 @@ def extrair_itens_pauta(texto: str) -> List[ItemPauta]:
                 texto=bloco,
                 processo=_processo_do_item(bloco),
                 municipio=_municipio_do_item(bloco),
+                trecho=trecho,
             )
         )
     return itens

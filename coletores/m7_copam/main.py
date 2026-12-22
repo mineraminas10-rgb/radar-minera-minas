@@ -79,10 +79,31 @@ def _pautas_com_falha(reuniao: dict) -> List[dict]:
     return [p for p in reuniao.get("pautas") or [] if p.get("leitura") not in ("ok", "nao_lida")]
 
 
+def _marcar_vigencia(itens: List[dict], pautas: List[dict]) -> None:
+    """Preenche `vigente` em cada item, sem descartar versão nenhuma.
+      True  = versão que vale: única, ou o "Leia-se" da retificação;
+      False = histórico: "Onde se lê", ou versão substituída por um "Leia-se";
+      None  = indefinido, exige conferência humana: versões repetidas sem "Leia-se" único, ou algum PDF
+              de pauta da reunião não foi lido (poderia ser justamente a retificação)."""
+    leitura_completa = all(p["leitura"] == "ok" for p in pautas)
+    por_numero: dict = {}
+    for i in itens:
+        por_numero.setdefault(i["numero"], []).append(i)
+    for versoes in por_numero.values():
+        leia_se = [v for v in versoes if v["trecho"] == "leia_se"]
+        for v in versoes:
+            if v["trecho"] == "onde_se_le" or (leia_se and v["trecho"] != "leia_se"):
+                v["vigente"] = False
+            elif leitura_completa and (len(versoes) == 1 or len(leia_se) == 1):
+                v["vigente"] = True
+            else:
+                v["vigente"] = None
+
+
 def _detalhe_para_dict(item: discovery.ItemReuniao, det: extractor.DetalheReuniao, leituras) -> dict:
     """`leituras`: uma tupla (pauta, itens, leitura, erro) por PDF. Pauta e retificação podem repetir o
     número do item: as versões ficam todas, com a origem; não se decide aqui qual vale."""
-    return {
+    reuniao = {
         "id_reuniao": det.id_reuniao or item.id_reuniao,
         "titulo": det.titulo or item.titulo,
         "data_iso": det.data_iso or item.data_iso,
@@ -108,11 +129,14 @@ def _detalhe_para_dict(item: discovery.ItemReuniao, det: extractor.DetalheReunia
                 "texto": i.texto,
                 "pauta_nome": p.nome,
                 "pauta_url": p.url,
+                "trecho": i.trecho,
             }
             for p, itens, _, _ in leituras
             for i in itens
         ],
     }
+    _marcar_vigencia(reuniao["itens_pauta"], reuniao["pautas"])
+    return reuniao
 
 
 def coletar(
@@ -171,12 +195,12 @@ def _resumo_aceite(saida: List[dict]) -> dict:
     fonte_pauta = r2090 or r2096
     if fonte_pauta:
         item_pauta = next(
-            (i for i in fonte_pauta.get("itens_pauta") or [] if i.get("numero") == "11.2"),
+            (i for i in fonte_pauta.get("itens_pauta") or [] if i.get("numero") == "11.2" and i.get("vigente") is not False),
             None,
         )
         if item_pauta is None and r2096 and fonte_pauta is not r2096:
             item_pauta = next(
-                (i for i in r2096.get("itens_pauta") or [] if i.get("numero") == "11.2"),
+                (i for i in r2096.get("itens_pauta") or [] if i.get("numero") == "11.2" and i.get("vigente") is not False),
                 None,
             )
     texto = " ".join(
@@ -192,6 +216,11 @@ def _resumo_aceite(saida: List[dict]) -> dict:
             {"id_reuniao": r["id_reuniao"], "nome": p["nome"], "leitura": p["leitura"], "erro": p["erro"]}
             for r in saida
             for p in _pautas_com_falha(r)
+        ],
+        "itens_sem_versao_definida": [
+            {"id_reuniao": r["id_reuniao"], "numero": n}
+            for r in saida
+            for n in dict.fromkeys(i["numero"] for i in r["itens_pauta"] if i["vigente"] is None)
         ],
         "tem_2090_18_12": bool(
             r2090
@@ -239,6 +268,9 @@ def main(argv: Optional[List[str]] = None) -> int:
     aceite = _resumo_aceite(saida)
     for f in aceite["pautas_com_falha"]:
         print(f"AVISO: pauta não lida — reunião {f['id_reuniao']}, {f['nome']}: {f['leitura']} ({f['erro']})",
+              file=sys.stderr)
+    for i in aceite["itens_sem_versao_definida"]:
+        print(f"AVISO: versão válida indefinida — reunião {i['id_reuniao']}, item {i['numero']}: conferir na fonte",
               file=sys.stderr)
     if args.json:
         print(json.dumps({"reunioes": saida, "aceite": aceite}, ensure_ascii=False, indent=2))

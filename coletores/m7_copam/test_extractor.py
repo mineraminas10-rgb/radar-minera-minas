@@ -121,7 +121,38 @@ class TestExtratorView(unittest.TestCase):
         self.assertIn("decisao-fake.pdf", det.decisao.links[0].url)
 
 
+# Trecho real da retificação da 142ª RO (SEI 153631031, 13/11/2026).
+TEXTO_RETIFICACAO_142 = """Onde se lê:
+(...)
+9. Processo Administrativo para exame de Licença de Operação Corretiva:
+9.1 Mineração Belocal Ltda. - Lavra a céu aberto - Pilhas de rejeito/estéril - Barão de
+Cocais e Caeté/MG - PA/SLA/Nº 2849/2022 - ANMs: 832.457/2004 e 805.089/1970 - Classe 5. Apresentação: DGR/PLS.
+(...)
+Leia-se:
+(...)
+9. Processo Administrativo para exame de Licença de Operação Corretiva:
+9.1 Mineração Belocal Ltda. - Lavra a céu aberto - Pilhas de rejeito/estéril -
+Matozinhos/MG - PA/SLA/Nº 2849/2022 - ANMs: 832.457/2004 e 805.089/1970 - Classe 5. Apresentação: DGR/PLS.
+(...)
+*As demais informações permanecem inalteradas.
+"""
+
+
 class TestItensPauta(unittest.TestCase):
+    def test_retificacao_separa_onde_se_le_de_leia_se(self):
+        itens = extractor.extrair_itens_pauta(TEXTO_RETIFICACAO_142)
+        self.assertEqual(
+            [(i.numero, i.trecho, i.municipio, i.processo) for i in itens],
+            [
+                ("9.1", "onde_se_le", "Barão de Cocais e Caeté", "2849/2022"),
+                ("9.1", "leia_se", "Matozinhos", "2849/2022"),
+            ],
+        )
+        self.assertTrue(all(i.texto.endswith("DGR/PLS.") for i in itens))
+
+    def test_pauta_comum_nao_tem_trecho(self):
+        self.assertTrue(all(i.trecho is None for i in extractor.extrair_itens_pauta(TEXTO_PAUTA_143)))
+
     def test_item_11_2_timbopeba_doutor_1317(self):
         itens = extractor.extrair_itens_pauta(TEXTO_PAUTA_143)
         nrs = [i.numero for i in itens]

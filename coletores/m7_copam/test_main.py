@@ -136,6 +136,41 @@ class TestColetarJanela(unittest.TestCase):
         falhas = m._resumo_aceite(saida)["pautas_com_falha"]
         self.assertIn(("2085", "Retificação"), [(f["id_reuniao"], f["nome"]) for f in falhas])
 
+    @staticmethod
+    def _versoes(r):
+        return [(i["municipio"], i["trecho"], i["vigente"]) for i in r["itens_pauta"]]
+
+    def _texto_com_retificacao(self, conteudo):
+        return te.TEXTO_RETIFICACAO_142 if b"retificacao" in conteudo else self._texto_2085(conteudo)
+
+    def test_leia_se_e_a_versao_valida_e_as_outras_ficam_no_historico(self):
+        r, saida = self._coletar_2085(self._pdf_2085, self._texto_com_retificacao)
+        self.assertEqual(self._versoes(r), [
+            ("Caeté", None, False),
+            ("Barão de Cocais e Caeté", "onde_se_le", False),
+            ("Matozinhos", "leia_se", True),
+        ])
+        self.assertNotIn("2085", [i["id_reuniao"] for i in m._resumo_aceite(saida)["itens_sem_versao_definida"]])
+
+    def test_versoes_repetidas_sem_leia_se_ficam_indefinidas(self):
+        r, saida = self._coletar_2085(self._pdf_2085, self._texto_2085)
+        self.assertEqual([i["vigente"] for i in r["itens_pauta"]], [None, None])
+        self.assertIn({"id_reuniao": "2085", "numero": "9.1"},
+                      m._resumo_aceite(saida)["itens_sem_versao_definida"])
+
+    def test_dois_leia_se_do_mesmo_item_ficam_indefinidos(self):
+        r, _ = self._coletar_2085(self._pdf_2085, lambda _: te.TEXTO_RETIFICACAO_142)
+        self.assertEqual([i["vigente"] for i in r["itens_pauta"]], [False, None, False, None])
+
+    def test_retificacao_nao_lida_nao_confirma_a_pauta_original(self):
+        def obter_bytes(url):
+            if "retificacao" in url:
+                raise RuntimeError("HTTP 404")
+            return self._pdf_2085(url)
+
+        r, _ = self._coletar_2085(obter_bytes, self._texto_com_retificacao)
+        self.assertEqual(self._versoes(r), [("Caeté", None, None)])
+
     def test_motivos_de_pdf_sem_itens(self):
         def quebrado(_):
             raise ValueError("PDF corrompido")
