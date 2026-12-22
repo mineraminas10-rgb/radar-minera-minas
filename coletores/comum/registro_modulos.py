@@ -32,6 +32,7 @@ MODULOS: Dict[str, dict] = {
             "limite": ("--limite", int),
             "janela_dias": ("--janela-dias", int),
             "max_requisicoes": ("--max-requisicoes", int),
+            "somente_protocolos": ("--somente-protocolos", str),
         },
         "chaves": {"reverificar": "--reverificar", "somente_existentes": "--somente-existentes"},
         "preparar": None,

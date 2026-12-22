@@ -5,7 +5,7 @@
   "alimenta_modulos": [
     "M8"
   ],
-  "versao": "base-2026-12-12.1",
+  "versao": "base-2026-12-17.1",
   "status": "rascunho",
   "fonte_dos_valores": "Constantes do código em main f91aef8 (29/11/2026), copiadas sem alteração. Conferidas por coletores/comum/test_carta_paridade.py.",
   "cartas_em_texto": [
@@ -128,13 +128,18 @@
           "ribeirao",
           "rio ",
           "curso d'água",
+          "curso d'agua",
           "curso dagua",
+          "curso d agua",
+          "cursos d'água",
+          "cursos d'agua",
+          "cursos dagua",
+          "cursos d agua",
           "captação",
           "captacao",
           "abastecimento"
         ],
         "termos_risco_estrutural": [
-          "barragem",
           "sirene",
           "rompimento",
           "risco de rompimento",
@@ -165,7 +170,7 @@
         "janela_trecho_caracteres": 60
       },
       "score": {
-        "versao_regra": "SCORE-M8-V1.0",
+        "versao_regra": "SCORE-M8-V1.1",
         "pesos_vinculo": {
           "modalidade_mineracao": 4,
           "mina_identificada": 4,
@@ -183,7 +188,8 @@
           "rejeito_ou_produto_perigoso_ou_volume_significativo": 2,
           "risco_estrutural_ou_interrupcao_abastecimento": 2,
           "comunicacao_mais_de_6_horas": 1,
-          "vitimas_evacuacao_bloqueio_ou_risco_comunidade": 1
+          "vitimas_evacuacao_bloqueio_ou_risco_comunidade": 1,
+          "suspeita_rompimento": 2
         },
         "teto_normalizacao_gravidade_pontos": 11.0
       },

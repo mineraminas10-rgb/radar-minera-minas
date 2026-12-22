@@ -195,6 +195,36 @@ class TestRodadaM8(unittest.TestCase):
         self.assertEqual(out["resumo"]["novos"], 0)
         self.assertEqual(out["resumo"]["chamadas_ia"], 0)
 
+    def test_somente_protocolos_abre_so_os_pedidos(self):
+        """Recálculo pontual (17/12/2026): só os comunicados pedidos são abertos, mesmo com reverificar."""
+        abertos = []
+        def proc(sb, execucao_id, source_id, item, empresa_id=None, acessador=None, config_carteira=None):
+            abertos.append(item.protocolo)
+            return {"protocolo": item.protocolo, "acao": "processado", "faixa": "provavel", "criado": False}
+        m.processar_item = proc
+        out, s, sb, err = self.rodar({LISTA: Resp(body=HTML_LISTA)}, reverificar=True, somente_protocolos=["0180/2026"])
+        self.assertIsNone(err)
+        self.assertEqual(abertos, ["180"])
+
+    def test_somente_protocolos_acha_cartao_sem_protocolo_pelo_id_do_arquivo(self):
+        """Na lista o cartão pode vir como arq<id>; o banco sabe que aquele arquivo é o protocolo pedido."""
+        abertos = []
+        def proc(sb, execucao_id, source_id, item, empresa_id=None, acessador=None, config_carteira=None):
+            abertos.append(item.protocolo)
+            return {"protocolo": item.protocolo, "acao": "processado", "faixa": "provavel", "criado": False}
+        m.processar_item = proc
+        html = ("<dl>" + cartao("179", "/comunicados/179-2026", "Itabira", "01/10/2026", "11")
+                + cartao(None, "/comunicados/x", "Sabará", "02/10/2026", "12") + "</dl>")
+        sb = SB({"m8_acidentes_detalhe": [{"protocolo_semad": "257", "ano": 2026, "status_processamento": "ok",
+                                           "url_detalhe": "https://x/view_file/12", "empresa_id": "EMP"}]})
+        out, s, sb, err = self.rodar({LISTA: Resp(body=html)}, sb=sb, reverificar=True, somente_protocolos=["257/2026"])
+        self.assertIsNone(err)
+        self.assertEqual(abertos, ["arq12"])
+
+    def test_chave_protocolo_normaliza(self):
+        self.assertEqual(m._chave_protocolo(" 0257 / 2026 "), "257/2026")
+        self.assertEqual(m._chave_protocolo("262/2026"), "262/2026")
+
     def test_carregar_existentes_vale_qualquer_status_e_reconhece_id_do_arquivo(self):
         sb = SB({"m8_acidentes_detalhe": [
             {"protocolo_semad": "210", "ano": 2026, "status_processamento": "falha_extracao", "url_detalhe": "https://x/view_file/777", "empresa_id": "A"},

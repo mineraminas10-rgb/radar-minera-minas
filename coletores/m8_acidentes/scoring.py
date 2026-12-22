@@ -35,7 +35,7 @@ def _sinal(v) -> str:
     return f"+{v}" if v >= 0 else f"{v}"
 
 
-VERSAO_REGRA_SCORE = "SCORE-M8-V1.0"
+VERSAO_REGRA_SCORE = "SCORE-M8-V1.1"  # V1.1 (Carta §21, Raphaela 17/12/2026): suspeita de rompimento +2, uma vez por fato estrutural
 VERSAO_REGRA_SCORE = cartas_config.valor("acidentes-ambientais", "modulos.M8.score.versao_regra", VERSAO_REGRA_SCORE)
 
 # ----------------------------------------------------------------------------
@@ -67,6 +67,8 @@ PESOS_GRAVIDADE = {
     "risco_estrutural_ou_interrupcao_abastecimento": 2,
     "comunicacao_mais_de_6_horas": 1,
     "vitimas_evacuacao_bloqueio_ou_risco_comunidade": 1,
+    # V1.1: suspeita de rompimento ("eventual rompimento"). Soma só sem rompimento confirmado (mesmo fato estrutural).
+    "suspeita_rompimento": 2,
 }
 PESOS_GRAVIDADE = cartas_config.valor("acidentes-ambientais", "modulos.M8.score.pesos_gravidade", PESOS_GRAVIDADE)
 
@@ -80,7 +82,7 @@ PESOS_GRAVIDADE = cartas_config.valor("acidentes-ambientais", "modulos.M8.score.
 # define os limiares de nível) — esta é uma leitura minha para permitir
 # ranking transversal comparável a outros módulos; confirmar com a Rapha
 # antes de considerar definitiva.
-TETO_NORMALIZACAO_GRAVIDADE = float(sum(PESOS_GRAVIDADE.values()))  # = 11.0
+TETO_NORMALIZACAO_GRAVIDADE = float(sum(v for k, v in PESOS_GRAVIDADE.items() if k != "suspeita_rompimento"))  # = 11.0 (suspeita nunca soma junto com o confirmado)
 TETO_NORMALIZACAO_GRAVIDADE = cartas_config.valor("acidentes-ambientais", "modulos.M8.score.teto_normalizacao_gravidade_pontos", TETO_NORMALIZACAO_GRAVIDADE)
 
 
@@ -245,6 +247,13 @@ class SignaisGravidade:
     risco_estrutural_ou_interrupcao_abastecimento: bool = False    # +2
     comunicacao_mais_de_6_horas: bool = False                      # +1
     vitimas_evacuacao_bloqueio_ou_risco_comunidade: bool = False   # +1
+    # SUSPEITA de rompimento ("eventual rompimento", "suspeita", "possível", "hipótese"): +2, só quando NÃO há
+    # rompimento/risco estrutural confirmado (+2). Decisão da Raphaela em 17/12/2026 (FI-15-09). Fica fora de
+    # PESOS_GRAVIDADE de propósito: é excludente com o +2, então o teto de normalização continua 11.
+    suspeita_rompimento: bool = False                              # +2 (excludente com o +2 confirmado)
+
+
+PESO_SUSPEITA_ROMPIMENTO = PESOS_GRAVIDADE.get("suspeita_rompimento", 2)  # Raphaela 17/12/2026: +2, igual ao confirmado; os dois juntos = só +2
 
 
 def score_gravidade(sig: SignaisGravidade) -> Tuple[float, str]:
@@ -262,6 +271,8 @@ def score_gravidade(sig: SignaisGravidade) -> Tuple[float, str]:
         pontos += PESOS_GRAVIDADE["rejeito_ou_produto_perigoso_ou_volume_significativo"]
     if sig.risco_estrutural_ou_interrupcao_abastecimento:
         pontos += PESOS_GRAVIDADE["risco_estrutural_ou_interrupcao_abastecimento"]
+    elif sig.suspeita_rompimento:
+        pontos += PESO_SUSPEITA_ROMPIMENTO
     if sig.comunicacao_mais_de_6_horas:
         pontos += PESOS_GRAVIDADE["comunicacao_mais_de_6_horas"]
     if sig.vitimas_evacuacao_bloqueio_ou_risco_comunidade:
@@ -282,7 +293,10 @@ def score_gravidade(sig: SignaisGravidade) -> Tuple[float, str]:
 def montar_memoria_calculo_gravidade(sig: SignaisGravidade) -> dict:
     """Idem à de vínculo, para score_gravidade — não tem redutores nem
     piso/teto semânticos na Carta §9 (só soma direta até o limiar de nível)."""
-    gatilhos = {campo: peso for campo, peso in PESOS_GRAVIDADE.items() if getattr(sig, campo, False)}
+    gatilhos = {campo: peso for campo, peso in PESOS_GRAVIDADE.items()
+                if campo != "suspeita_rompimento" and getattr(sig, campo, False)}
+    if sig.suspeita_rompimento and not sig.risco_estrutural_ou_interrupcao_abastecimento:
+        gatilhos["suspeita_rompimento"] = PESO_SUSPEITA_ROMPIMENTO
     return {
         "gatilhos_aplicados": gatilhos,
         "redutores_aplicados": {},

@@ -19,6 +19,8 @@ from typing import Optional
 
 from supabase import create_client, Client
 
+from scoring import VERSAO_REGRA_SCORE
+
 MODULO = "M8_acidentes_ambientais"
 CAMPOS_DA_REVISAO_HUMANA = ("status_editorial", "revisao_humana")
 VERSAO_COLETOR = "m8-acidentes-v0.1"
@@ -84,7 +86,7 @@ def criar_execucao(sb: Client, id_execucao: str, ambiente: str = "piloto",
         "inicio": datetime.now(timezone.utc).isoformat(),
         "ambiente": ambiente,
         "versao_coletor": VERSAO_COLETOR,
-        "versao_score": {"m8": "SCORE-M8-V1.0"},
+        "versao_score": {"m8": VERSAO_REGRA_SCORE},
         "status_final": "parcial",  # atualizado para 'concluída' só no fim do run (contrato §21)
         "empresa_id": empresa_id,
         "carteira_id": carteira_id,
@@ -166,7 +168,7 @@ def resolver_protocolo_provisorio(sb: Client, empresa_id: str, protocolo_proviso
     sb.table("auditoria_correcoes").insert({
         "event_id": provisorio["id"], "campo_alterado": "id_evento",
         "valor_anterior": id_evento_provisorio, "valor_novo": id_evento_real,
-        "metodo_extracao": "protocolo_lido_do_texto_do_comunicado", "versao_regra": "SCORE-M8-V1.0",
+        "metodo_extracao": "protocolo_lido_do_texto_do_comunicado", "versao_regra": VERSAO_REGRA_SCORE,
     }).execute()
     return "migrado"
 
@@ -207,7 +209,7 @@ def upsert_evento(sb: Client, id_evento: str, campos: dict, execucao_id: str,
                 "valor_anterior": str(anterior) if anterior is not None else None,
                 "valor_novo": str(novo) if novo is not None else None,
                 "metodo_extracao": "coletor_automatico",
-                "versao_regra": "SCORE-M8-V1.0",
+                "versao_regra": VERSAO_REGRA_SCORE,
             }).execute()
     return existente["id"], False
 
@@ -239,7 +241,7 @@ def upsert_m8_detalhe(sb: Client, event_id: str, protocolo: str, ano: int, detal
 
 
 def gravar_score(sb: Client, event_id: str, score_bruto: float, prioridade: str,
-                  componentes: dict, versao_score: str = "SCORE-M8-V1.0",
+                  componentes: dict, versao_score: str = VERSAO_REGRA_SCORE,
                   empresa_id: Optional[str] = None, score_normalizado: Optional[float] = None,
                   regra_evento_id: Optional[str] = None, regra_evento_versao: Optional[int] = None,
                   gatilhos_aplicados: Optional[dict] = None, redutores_aplicados: Optional[dict] = None,
