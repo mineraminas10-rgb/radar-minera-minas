@@ -226,3 +226,38 @@ class TestScoreSoDesligaASuaFamilia(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestRevisaoHumanaGravaScore(unittest.TestCase):
+    """22/12/2026: caso com vínculo fraco mas sinal de impacto vai para em_apuracao e precisa de SCORE-M8 vigente
+    (antes só gravava a criticidade e a fila mostrava o score vazio). Sem sinal de impacto continua sem score."""
+
+    def _rodar(self, texto):
+        from unittest import mock
+        import extractor
+        res = extractor.ResultadoExtracao(texto=texto, metodo_extracao="nativo", qualidade_ocr=None,
+                                          paginas_processadas=1, hash_documento="h", status_processamento="processado")
+        dbw = mock.MagicMock()
+        dbw.upsert_evento.return_value = ("E1", True)
+        dbw.buscar_regra_evento.return_value = None
+        dbw.gravar_evidencias_campo.return_value = []
+        cfg = {"bandas": {"A": 80, "B": 60, "C": 40}}
+        with mock.patch.object(m, "db_writer", dbw), \
+             mock.patch.object(m.extractor, "extrair", return_value=res), \
+             mock.patch.object(m, "_gravar_criticidade_m8"), mock.patch.object(m, "_retirar_novo_da_fila"):
+            r = m.processar_item(None, "X", "S", item("Comunicado 05/10/2026"), empresa_id="EMP", config_carteira=cfg)
+        return r, dbw
+
+    def test_impacto_sem_vinculo_grava_score_nao_selecionavel(self):
+        r, dbw = self._rodar("Vazamento de óleo atingiu o córrego próximo. Produto perigoso fora da contenção.")
+        self.assertEqual(r["acao"], "revisao_humana")
+        dbw.gravar_score.assert_called_once()
+        kw = dbw.gravar_score.call_args.kwargs
+        self.assertGreater(kw["score_bruto"], 0)
+        self.assertIsNotNone(kw["score_normalizado"])
+        self.assertFalse(kw["componentes"]["elegibilidade_fila_editorial"]["selecionavel"])
+
+    def test_sem_impacto_continua_sem_score(self):
+        r, dbw = self._rodar("Comunicado administrativo sem qualquer ocorrência relevante.")
+        self.assertEqual(r["acao"], "descartado")
+        dbw.gravar_score.assert_not_called()

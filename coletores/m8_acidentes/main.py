@@ -382,6 +382,34 @@ def processar_item(sb, execucao_id: str, source_id: str, item: discovery.ItemInv
         _retirar_novo_da_fila(sb, id_evento, event_id, criado, status_saida,
                               motivo_saida, execucao_id, empresa_id)
         db_writer.upsert_m8_detalhe(sb, event_id, item.protocolo, item.ano, detalhe_m8, empresa_id=empresa_id)
+        if encaminhar_revisao:
+            # Correção de 22/12/2026: o caso vai para a revisão humana (em_apuracao), então precisa de um
+            # SCORE-M8 vigente; antes só a criticidade era gravada e a fila mostrava o score vazio.
+            # O score é só o de gravidade (o vínculo minerário não foi confirmado) e o caso NÃO fica
+            # selecionável para a fila da IA: quem decide é a revisão humana.
+            score_norm_rev = scoring.calcular_score_normalizado(score_g)
+            memoria_vinculo_rev = scoring.montar_memoria_calculo_vinculo(sig_vinculo, justificativa_v)
+            memoria_gravidade_rev = scoring.montar_memoria_calculo_gravidade(sig_gravidade)
+            db_writer.gravar_score(
+                sb, event_id, score_bruto=score_g,
+                prioridade=carteira_config.prioridade_por_score(score_norm_rev, config_carteira),
+                componentes={"score_vinculo": score_v, "faixa_vinculo": faixa_v,
+                             "score_gravidade": score_g, "nivel_gravidade": nivel_g,
+                             "dano_risco": round(score_norm_rev, 2),
+                             "score_dano_risco": round(score_norm_rev, 2),
+                             "vinculo_minerario_confirmado": False,
+                             "elegibilidade_fila_editorial": {"selecionavel": False,
+                                                              "motivo": "revisao_humana_vinculo_nao_confirmado"}},
+                empresa_id=empresa_id,
+                score_normalizado=score_norm_rev,
+                regra_evento_id=regra["id"] if regra else None,
+                regra_evento_versao=regra["versao"] if regra else None,
+                gatilhos_aplicados={**memoria_vinculo_rev["gatilhos_aplicados"],
+                                    **memoria_gravidade_rev["gatilhos_aplicados"]},
+                redutores_aplicados=memoria_vinculo_rev["redutores_aplicados"],
+                piso_aplicado=memoria_vinculo_rev["piso_aplicado"],
+                teto_aplicado=memoria_vinculo_rev["teto_aplicado"],
+            )
         _gravar_criticidade_m8(sb, event_id, item, empresa_id, "descartado", faixa_v,
                                sig_gravidade=sig_gravidade, score_g=score_g, data_ocorrencia=data_oc)
         evidencia_padrao_id = _finalizar_evidencias_e_checklist(event_id)
