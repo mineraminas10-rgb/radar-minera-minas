@@ -23,8 +23,8 @@ import regra_execucao
 MODULO = "M9A_anm_movimentacoes"
 VERSAO_COLETOR = "m9a-movimentacoes-v0.1"
 # True = reprocessar NÃO mexe em status_editorial/revisao_humana de evento que já existe (como o M8 faz).
-# False é o comportamento atual deste módulo; mudar é decisão editorial, na regra da carteira.
-PRESERVA_REVISAO_HUMANA = False
+# Decisão da Raphaela em 26/12/2026: antes, a rodada diária devolvia para "Pendente" o que já tinha sido revisado.
+PRESERVA_REVISAO_HUMANA = True
 PRESERVA_REVISAO_HUMANA = cartas_config.valor("direitos-minerarios", "modulos.M9A.encaminhamento.preserva_revisao_humana", PRESERVA_REVISAO_HUMANA)
 
 def _escopo():
@@ -178,7 +178,9 @@ def listar_ids_evento_m9a(sb: Client, empresa_id: str, pagina: int = 1000) -> se
 
 
 def upsert_caso_editorial(sb: Client, id_evento: str, campos_evento: dict, execucao_id: str,
-                           empresa_id: Optional[str] = None, fonte_id: Optional[str] = None) -> tuple:
+                           empresa_id: Optional[str] = None, fonte_id: Optional[str] = None,
+                           recem_criado: bool = False) -> tuple:
+    """recem_criado=True: o evento nasceu nesta mesma coleta, então ainda não há revisão a preservar."""
     carteira_id = _escopo().carteira_da_execucao(sb, execucao_id)
     existente = buscar_evento_por_id_evento(sb, id_evento, empresa_id)
     if existente is None:
@@ -189,7 +191,7 @@ def upsert_caso_editorial(sb: Client, id_evento: str, campos_evento: dict, execu
         regra_execucao.vincular_carteiras(sb, r.data[0]["id"])
         return r.data[0]["id"], True
 
-    if PRESERVA_REVISAO_HUMANA:
+    if PRESERVA_REVISAO_HUMANA and not recem_criado:
         campos_evento = {k: v for k, v in campos_evento.items() if k not in ("status_editorial", "revisao_humana")}
     if carteira_id and not existente.get("carteira_id"):
         campos_evento = {**campos_evento, "carteira_id": carteira_id}

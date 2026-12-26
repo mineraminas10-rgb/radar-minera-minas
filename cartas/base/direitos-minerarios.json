@@ -263,7 +263,7 @@
         ]
       },
       "encaminhamento": {
-        "preserva_revisao_humana": false,
+        "preserva_revisao_humana": true,
         "prioridades_fila": [
           "A",
           "B"
