@@ -68,7 +68,7 @@ def gravar_evento(sb, evento: dict, hashes: dict, execucao_id: str, fonte: dict)
     event_id, acrescentou = evento["event_id"], False
     if event_id is None:
         event_id = db_writer.criar_evento(sb, evento["id_evento"], evento["campos"], execucao_id, emp,
-                                          fonte["carteira_id"])
+                                          fonte["carteira_id"], fonte["id"])
     for a in evento["aparicoes"]:
         evidencia_do_item = None
         for ev in a["evidencias"]:
