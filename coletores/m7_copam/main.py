@@ -17,6 +17,7 @@ from typing import Callable, List, Optional
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "comum"))
 
+import acesso
 import discovery
 import extractor
 
@@ -54,6 +55,8 @@ def _ler_pauta(pauta: extractor.Anexo, obter_bytes: ObterBytes):
     """Lê um PDF de pauta. Devolve (itens, leitura, erro); falha nunca vira lista vazia sem motivo."""
     try:
         pdf = obter_bytes(pauta.url)
+    except acesso.BarreiraDeAcesso:
+        raise  # 401/403/429/CAPTCHA: para a rodada inteira, não insiste nas demais pautas
     except Exception as e:
         return [], "falha_download", _descricao_erro(e)
     if not pdf or not pdf.startswith(b"%PDF"):
@@ -126,6 +129,8 @@ def _detalhe_para_dict(item: discovery.ItemReuniao, det: extractor.DetalheReunia
                 "numero": i.numero,
                 "processo": i.processo,
                 "municipio": i.municipio,
+                "empresa": i.empresa,
+                "projeto": i.projeto,
                 "texto": i.texto,
                 "pauta_nome": p.nome,
                 "pauta_url": p.url,
@@ -175,8 +180,6 @@ def coletar(
 
 
 def _acessador_padrao():
-    import acesso
-
     return acesso.Acessador(modulo="M7", source_id="copam-cmi", max_requisicoes=80, timeout=45)
 
 
@@ -260,11 +263,15 @@ def main(argv: Optional[List[str]] = None) -> int:
     p.add_argument("--sem-pauta", action="store_true", help="Não baixa PDF da pauta")
     p.add_argument("--json", action="store_true")
     args = p.parse_args(argv)
-    saida = coletar(
-        hoje=_parse_hoje(args.hoje),
-        dias_atras=args.dias_atras,
-        baixar_pauta=not args.sem_pauta,
-    )
+    try:
+        saida = coletar(
+            hoje=_parse_hoje(args.hoje),
+            dias_atras=args.dias_atras,
+            baixar_pauta=not args.sem_pauta,
+        )
+    except acesso.BarreiraDeAcesso as e:
+        print(f"PARADA: a fonte bloqueou o acesso ({e.motivo}); nada foi contornado.", file=sys.stderr)
+        return 2
     aceite = _resumo_aceite(saida)
     for f in aceite["pautas_com_falha"]:
         print(f"AVISO: pauta não lida — reunião {f['id_reuniao']}, {f['nome']}: {f['leitura']} ({f['erro']})",
