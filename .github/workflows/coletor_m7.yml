@@ -1,0 +1,71 @@
+name: Coletor M7 - Reunioes Copam CMI
+
+# SEM AGENDAMENTO e fora da rodada diária: só roda quando alguém clica em "Run workflow".
+# Lê a pauta das reuniões da CMI/Copam. Por padrão só SIMULA; grava apenas com gravar = sim.
+# NÃO usa IA e NÃO publica nada: todo evento nasce em apuração, com revisão humana pendente.
+on:
+  workflow_dispatch:
+    inputs:
+      gravar:
+        description: 'Gravar no Radar? (nao = só simula | sim = grava em apuração)'
+        type: choice
+        options: ['nao', 'sim']
+        default: 'nao'
+      reuniao:
+        description: 'Id de uma reunião (ex.: 2096); vazio = todas as da janela'
+        required: false
+        default: ''
+      dias_atras:
+        description: 'Quantos dias para trás procurar reuniões'
+        required: false
+        default: '30'
+      ambiente:
+        description: 'Ambiente registrado na execução'
+        type: choice
+        options: ['piloto', 'homologacao', 'producao']
+        default: 'piloto'
+
+permissions:
+  contents: read
+
+# Uma rodada por vez, para duas execuções não criarem o mesmo evento.
+concurrency:
+  group: coletor-m7
+  cancel-in-progress: false
+
+jobs:
+  coletar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Instalar dependências
+        run: pip install -r coletores/m7_copam/requirements.txt
+
+      - name: Rodar testes do M7
+        working-directory: coletores/m7_copam
+        run: python -m unittest discover -p "test_*.py" -v
+
+      - name: Rodar coletor
+        env:
+          TZ: America/Sao_Paulo
+          PYTHONUNBUFFERED: '1'
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          RADAR_EMPRESA_ID: ${{ vars.RADAR_EMPRESA_ID }}
+          # Sem RADAR_CARTEIRA_ID: vale a carteira a que a fonte do Copam está vinculada no cadastro.
+          # Valores digitados passam por variável de ambiente, nunca colados direto no comando.
+          GRAVAR: ${{ inputs.gravar }}
+          REUNIAO: ${{ inputs.reuniao }}
+          DIAS_ATRAS: ${{ inputs.dias_atras }}
+          AMBIENTE: ${{ inputs.ambiente }}
+        run: |
+          ARGS=(--ambiente "$AMBIENTE" --dias-atras "${DIAS_ATRAS:-30}")
+          if [ -n "$REUNIAO" ]; then ARGS+=(--reuniao "$REUNIAO"); fi
+          if [ "$GRAVAR" = "sim" ]; then ARGS+=(--gravar); fi
+          python coletores/m7_copam/gravar.py "${ARGS[@]}"
