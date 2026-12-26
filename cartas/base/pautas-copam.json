@@ -1,0 +1,62 @@
+{
+  "schema": "radar-carta/1",
+  "tipo": "carta-base",
+  "tema": "pautas-copam",
+  "alimenta_modulos": [
+    "M7"
+  ],
+  "versao": "base-2026-12-26.1",
+  "status": "rascunho",
+  "fonte_dos_valores": "Constantes do código do M7 em main 847f811 (26/12/2026), copiadas sem alteração. Regras de gravação aprovadas pela Raphaela em 26/12/2026.",
+  "cartas_em_texto": [],
+  "nota": "Carta do M7 (pauta da CMI/Copam). `ativa` = false: a rodada diária não aciona o M7 enquanto a regra não for homologada.",
+  "execucao": {
+    "modulo": "M7",
+    "ativa": false,
+    "dias_semana": [
+      "seg",
+      "ter",
+      "qua",
+      "qui",
+      "sex"
+    ],
+    "timeout_minutos": 30,
+    "parametros": {}
+  },
+  "modulos": {
+    "M7": {
+      "rotas": {
+        "versao": "ROTAS-V1",
+        "usar": [
+          "descoberta",
+          "complementares"
+        ]
+      },
+      "descoberta": {
+        "tipo_id_colegiado": 15,
+        "termos_unidade": [
+          "atividades miner"
+        ],
+        "siglas_unidade": [
+          "cmi"
+        ],
+        "termos_unidade_com_sigla_no_titulo": [
+          "miner"
+        ],
+        "janela_dias_atras": 30,
+        "incluir_futuro": true
+      },
+      "execucao": {
+        "max_requisicoes": 150
+      },
+      "evento": {
+        "prefixo_id": "copam-cmi-proc-",
+        "tipo_evento": "pauta_copam_cmi"
+      },
+      "encaminhamento": {
+        "status_inicial": "em_apuracao",
+        "revisao_inicial": "Pendente"
+      }
+    }
+  }
+}

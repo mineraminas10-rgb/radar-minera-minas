@@ -15,8 +15,17 @@ from __future__ import annotations
 import re
 from typing import Dict, List, Optional
 
+import discovery  # noqa: F401  (coloca coletores/comum no caminho)
+import cartas_config
+
 PREFIXO_ID = "copam-cmi-proc-"
+PREFIXO_ID = cartas_config.valor("pautas-copam", "modulos.M7.evento.prefixo_id", PREFIXO_ID)
 TIPO_EVENTO = "pauta_copam_cmi"
+TIPO_EVENTO = cartas_config.valor("pautas-copam", "modulos.M7.evento.tipo_evento", TIPO_EVENTO)
+STATUS_INICIAL = "em_apuracao"
+STATUS_INICIAL = cartas_config.valor("pautas-copam", "modulos.M7.encaminhamento.status_inicial", STATUS_INICIAL)
+REVISAO_INICIAL = "Pendente"
+REVISAO_INICIAL = cartas_config.valor("pautas-copam", "modulos.M7.encaminhamento.revisao_inicial", REVISAO_INICIAL)
 # Sem dígito, ponto ou hífen colado: "2100.01.0006383/2025-28" (SEI) não é o processo 6383/2025.
 _RE_PROCESSO = re.compile(r"(?<![\d./])\d{1,6}/\d{4}(?:/\d{1,4}/\d{4})?(?![\d/-])")
 _RE_ITEM_DOCUMENTO = re.compile(r"^\s*item\s+0*(\d{1,2}\.\d{1,2})\b", re.IGNORECASE)
@@ -75,7 +84,7 @@ def _campos_novos(aparicoes: List[dict]) -> dict:
         "titulo_fato": f"{nome}: em pauta na {ultima['titulo_reuniao']}",
         "empresa": item.get("empresa"), "municipio": item.get("municipio"), "processo": item["processo"],
         "tipo_evento": TIPO_EVENTO, "data_evento": ultima["data"], "url_oficial": ultima["url_view"],
-        "status_editorial": "em_apuracao", "revisao_humana": "Pendente",
+        "status_editorial": STATUS_INICIAL, "revisao_humana": REVISAO_INICIAL,
     }
 
 

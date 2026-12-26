@@ -42,6 +42,8 @@ import db_writer
 import criticidade as crit_mod
 import criticidade_db
 import carteira_config
+import cartas_config
+import regra_execucao
 
 from dateutil import parser as dateutil_parser
 
@@ -188,6 +190,9 @@ def processar_item(sb, execucao_id: str, source_id: str, item: discovery.ItemInv
     """Processa um item novo/alterado do inventário. Retorna um resumo da
     ação tomada para o relatório de execução."""
     t0 = time.monotonic()
+    preservado = {"protocolo": item.protocolo, "acao": "preservado", "criado": False, "paginas_ocr": 0}
+    if regra_execucao.deve_preservar(sb, empresa_id, construir_id_evento(item.protocolo)):
+        return preservado
     resultado_extracao = extractor.extrair(item.url_detalhe, acessador=acessador)
 
     if acessador is None:
@@ -249,6 +254,8 @@ def processar_item(sb, execucao_id: str, source_id: str, item: discovery.ItemInv
 
     item = resolver_protocolo(sb, item, resultado_extracao.texto, empresa_id, execucao_id)
     id_evento = construir_id_evento(item.protocolo)
+    if regra_execucao.deve_preservar(sb, empresa_id, id_evento):  # só agora o protocolo real ficou conhecido
+        return {**preservado, "protocolo": item.protocolo, "paginas_ocr": resultado_extracao.paginas_processadas or 0}
 
     sig_vinculo = signals.extrair_signais_vinculo(resultado_extracao.texto, item.municipio or "")
     score_v, faixa_v, justificativa_v = scoring.score_vinculo(sig_vinculo)
@@ -311,7 +318,7 @@ def processar_item(sb, execucao_id: str, source_id: str, item: discovery.ItemInv
             empresa_id=empresa_id,
         )
         evidencias = signals.extrair_evidencias_vinculo(resultado_extracao.texto, item.municipio or "")
-        if faixa_v in ("provavel", "confirmado"):
+        if faixa_v in scoring.FAIXAS_COM_GRAVIDADE:
             evidencias += signals.extrair_evidencias_gravidade(resultado_extracao.texto)
         if resultado_extracao.texto:
             evidencias.append({
@@ -434,7 +441,7 @@ def processar_item(sb, execucao_id: str, source_id: str, item: discovery.ItemInv
 
     # faixa 'contextual' fica no histórico sem alerta automático (carta §8);
     # 'provavel'/'confirmado' seguem para score de gravidade (carta §5 passo 9).
-    if faixa_v in ("provavel", "confirmado"):
+    if faixa_v in scoring.FAIXAS_COM_GRAVIDADE:
         sig_gravidade = signals.extrair_signais_gravidade(resultado_extracao.texto)
         score_g, nivel_g = scoring.score_gravidade(sig_gravidade)
         detalhe_m8["score_gravidade"] = score_g
@@ -455,13 +462,13 @@ def processar_item(sb, execucao_id: str, source_id: str, item: discovery.ItemInv
             "municipio": item.municipio,
             "tipo_evento": "comunicado_acidente_ambiental",
         }, config_carteira)
-        elegivel_fila = (faixa_v in ("provavel", "confirmado") and prioridade in {"A", "B"}
+        elegivel_fila = (faixa_v in scoring.FAIXAS_COM_GRAVIDADE and prioridade in scoring.PRIORIDADES_FILA
                          and criterio_ok and not pesos_nao_aplicados)
-        if faixa_v not in ("provavel", "confirmado"):
+        if faixa_v not in scoring.FAIXAS_COM_GRAVIDADE:
             motivo_fila = "vinculo_nao_suficiente"
         elif not criterio_ok:
             motivo_fila = "criterio_da_carteira_nao_atendido:" + ",".join(criterios_pendentes)
-        elif prioridade not in {"A", "B"}:
+        elif prioridade not in scoring.PRIORIDADES_FILA:
             motivo_fila = "abaixo_das_bandas_A_B_da_carteira"
         elif pesos_nao_aplicados:
             motivo_fila = "componentes_ponderados_indisponiveis:" + ",".join(pesos_nao_aplicados)
@@ -805,6 +812,10 @@ def run(ambiente: str = "piloto", limite: int = None, reverificar: bool = False,
                         print(f"[M8] teto de {acessador.max_requisicoes} requisições da rodada atingido; "
                               f"{resumo['adiados_por_limite']} comunicados ficam para a próxima rodada (nenhum marcado como falha)")
                         break
+                    if r["acao"] == "preservado":
+                        resumo["identicos"] += 1
+                        resumo["preservados"] = resumo.get("preservados", 0) + 1
+                        continue
                     resultados.append(r)
                     contador.registrar(_flags_do_resultado(r))
                     if r["acao"] == "falha_extracao":
@@ -843,6 +854,7 @@ def run(ambiente: str = "piloto", limite: int = None, reverificar: bool = False,
 # Quantos comunicados com falha de leitura a rodada tolera sem ficar vermelha. Acima disso (ou se nenhum
 # comunicado foi lido, ou se houve erro inesperado), a rodada falha: pode ser mudança no site da SEMAD.
 MAX_FALHAS_EXTRACAO_TOLERADAS = 2
+MAX_FALHAS_EXTRACAO_TOLERADAS = cartas_config.valor("acidentes-ambientais", "modulos.M8.execucao.max_falhas_extracao_toleradas", MAX_FALHAS_EXTRACAO_TOLERADAS)
 
 
 def codigo_saida(resumo: dict, resultados: list) -> tuple:

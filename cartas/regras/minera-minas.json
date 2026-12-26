@@ -1,0 +1,60 @@
+{
+  "schema": "radar-sementes-regras/1",
+  "empresa": "minera-minas",
+  "nota": "Uma linha por regra. A configuração editorial não é copiada aqui: vem inteira da carta-base indicada, para não existirem duas versões do mesmo valor.",
+  "regras": [
+    {
+      "carteira": "1 · Descoberta (a triar)",
+      "fonte": "5e28ce89-980a-409f-8f4d-5229ddd3ea93",
+      "nome": "Descoberta: portas P1 a P12",
+      "tipo_evento": "triagem_descoberta",
+      "chave": "descoberta-p1-p12",
+      "adaptador": "filtro-editorial",
+      "carta_base": "descoberta",
+      "descricao": "Filtro compartilhado que o M6, o M8 e o M9A aplicam em modo sombra. Não coleta."
+    },
+    {
+      "carteira": "2 · Emergências e geotecnia",
+      "fonte": "0beecf35-fb53-49b7-a2ca-1a503c51911e",
+      "nome": "Comunicados de acidentes da Semad",
+      "tipo_evento": "comunicado_acidente_ambiental",
+      "chave": "acidentes-semad",
+      "adaptador": "M8",
+      "carta_base": "acidentes-ambientais",
+      "usa_filtro": "descoberta-p1-p12",
+      "descricao": "Acidentes e emergências ambientais com possível vínculo minerário."
+    },
+    {
+      "carteira": "3 · Direitos e regulação",
+      "fonte": "cda24b27-5a09-4b44-87f1-daa1100608d7",
+      "nome": "Movimentações de direitos minerários da ANM",
+      "tipo_evento": "movimentacao_scm_anm",
+      "chave": "movimentacoes-anm",
+      "adaptador": "M9A",
+      "carta_base": "direitos-minerarios",
+      "usa_filtro": "descoberta-p1-p12",
+      "descricao": "Atos da ANM que mudam direito minerário em Minas Gerais."
+    },
+    {
+      "carteira": "4 · Licenciamento e água",
+      "fonte": "450b101e-02f5-4e62-8f00-568bdbbc6152",
+      "nome": "Portarias de outorga do IGAM",
+      "tipo_evento": "portaria_outorga",
+      "chave": "outorgas-igam",
+      "adaptador": "M6",
+      "carta_base": "outorgas-agua",
+      "usa_filtro": "descoberta-p1-p12",
+      "descricao": "Outorgas de uso de água com vínculo mineral."
+    },
+    {
+      "carteira": "4 · Licenciamento e água",
+      "fonte": "8ace8b87-37d3-4ca2-b7dd-0ce50bbba71d",
+      "nome": "Pautas da CMI do Copam",
+      "tipo_evento": "pauta_copam_cmi",
+      "chave": "pautas-copam-cmi",
+      "adaptador": "M7",
+      "carta_base": "pautas-copam",
+      "descricao": "Processos minerários em pauta na Câmara de Atividades Minerárias."
+    }
+  ]
+}

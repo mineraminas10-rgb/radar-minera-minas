@@ -17,9 +17,15 @@ from typing import Optional
 
 from supabase import create_client, Client
 import classificacao_scm as clsf
+import cartas_config  # classificacao_scm já colocou coletores/comum no caminho
+import regra_execucao
 
 MODULO = "M9A_anm_movimentacoes"
 VERSAO_COLETOR = "m9a-movimentacoes-v0.1"
+# True = reprocessar NÃO mexe em status_editorial/revisao_humana de evento que já existe (como o M8 faz).
+# False é o comportamento atual deste módulo; mudar é decisão editorial, na regra da carteira.
+PRESERVA_REVISAO_HUMANA = False
+PRESERVA_REVISAO_HUMANA = cartas_config.valor("direitos-minerarios", "modulos.M9A.encaminhamento.preserva_revisao_humana", PRESERVA_REVISAO_HUMANA)
 
 def _escopo():
     """Importa comum/escopo.py (o db_writer também roda fora do main, nos testes locais)."""
@@ -66,6 +72,9 @@ def buscar_regra_evento(sb: Client, fonte_id: str, tipo_evento: str,
     4). Uso "movimentacao_scm_anm" como tipo_evento genérico do módulo até
     existir uma regras_evento real cadastrada que exija granularidade por
     tipo de ato — interpretação minha, a confirmar com a Rapha."""
+    atual = regra_execucao.regra_atual()
+    if atual:  # rodada do orquestrador: vale a regra que ele escolheu e validou
+        return atual
     q = sb.table("regras_evento").select("id, versao").eq("fonte_id", fonte_id).eq(
         "tipo_evento", tipo_evento
     ).eq("ativo", True)
@@ -88,6 +97,7 @@ def criar_execucao(sb: Client, id_execucao: str, ambiente: str = "piloto",
         "status_final": "parcial",
         "empresa_id": empresa_id,
         "carteira_id": carteira_id,
+        **regra_execucao.campos_da_execucao(),
     }).execute()
     return r.data[0]["id"]
 
@@ -100,7 +110,7 @@ def finalizar_execucao(sb: Client, execucao_id: str, totais: dict, status_final:
     nenhuma chamada de IA."""
     sb.table("execucoes").update({
         "fim": datetime.now(timezone.utc).isoformat(),
-        "totais": totais,
+        "totais": regra_execucao.totais(totais),
         "status_final": status_final,
     }).eq("id", execucao_id).execute()
 
@@ -174,10 +184,13 @@ def upsert_caso_editorial(sb: Client, id_evento: str, campos_evento: dict, execu
     if existente is None:
         payload = {"id_evento": id_evento, "modulo": MODULO,
                    "execucao_criacao_id": execucao_id, "empresa_id": empresa_id, "carteira_id": carteira_id,
-                   "fonte_id": fonte_id, **campos_evento}
+                   "fonte_id": fonte_id, **campos_evento, **regra_execucao.campos_da_regra()}
         r = sb.table("events").insert(payload).execute()
+        regra_execucao.vincular_carteiras(sb, r.data[0]["id"])
         return r.data[0]["id"], True
 
+    if PRESERVA_REVISAO_HUMANA:
+        campos_evento = {k: v for k, v in campos_evento.items() if k not in ("status_editorial", "revisao_humana")}
     if carteira_id and not existente.get("carteira_id"):
         campos_evento = {**campos_evento, "carteira_id": carteira_id}
     diffs = {}
@@ -267,6 +280,7 @@ _MAPEAMENTO_TIPO_MARCO = {
     "retificacao": "requerimento",
     "ral": "requerimento",
 }
+_MAPEAMENTO_TIPO_MARCO = cartas_config.valor("direitos-minerarios", "modulos.M9A.linha_do_tempo.tipo_marco_por_ato", _MAPEAMENTO_TIPO_MARCO)
 
 
 def mapear_tipo_marco(descricao: Optional[str], id_tipo_evento: Optional[int] = None) -> str:

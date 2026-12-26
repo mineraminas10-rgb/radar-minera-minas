@@ -1,0 +1,47 @@
+{
+  "schema": "radar-adaptadores/1",
+  "nota": "Catálogo único dos componentes técnicos de coleta. Lido por coletores/comum/adaptadores.py e pela tela de regras (index.html). Um adaptador só sabe LER um tipo de fonte; o que coletar, filtrar, pontuar e encaminhar vem da regra (regras_evento.config_json).",
+  "adaptadores": {
+    "M6": {"tipo": "modulo", "rotulo": "Portarias de outorga do IGAM (índice, DOC/DOCX/PDF)", "tema": "outorgas-agua", "filtro": true,
+      "url_fonte": "https://outorga.meioambiente.mg.gov.br/index.php?r=portaria/listar", "evento_modulo": "M6_outorgas", "parametros": ["limite"]},
+    "M7": {"tipo": "modulo", "rotulo": "Reuniões e pautas do Copam (HTML e PDF)", "tema": "pautas-copam", "filtro": false,
+      "url_fonte": "https://sistemas.meioambiente.mg.gov.br/reunioes/", "evento_modulo": "M7_copam_cmi", "parametros": ["reuniao"]},
+    "M8": {"tipo": "modulo", "rotulo": "Comunicados de acidentes da Semad (HTML, PDF, OCR)", "tema": "acidentes-ambientais", "filtro": true,
+      "url_fonte": "https://meioambiente.mg.gov.br/comunicados-de-acidentes-ambientais-2026", "evento_modulo": "M8_acidentes_ambientais", "parametros": ["limite", "janela_dias", "max_requisicoes", "somente_protocolos"]},
+    "M9A": {"tipo": "modulo", "rotulo": "Microdados do SCM da ANM (ZIP com tabelas)", "tema": "direitos-minerarios", "filtro": true,
+      "url_fonte": "https://dadosabertos.anm.gov.br/SCM/microdados/", "evento_modulo": "M9A_anm_movimentacoes", "parametros": ["limite_casos", "offset_casos", "max_linhas_evento", "piso_criticidade"]},
+    "json-listagem": {"tipo": "generico", "rotulo": "API que devolve uma lista em JSON (GET ou POST, com ou sem páginas)",
+      "captura": {
+        "url": {"tipo": "texto", "rotulo": "Endereço da consulta (vazio = endereço da fonte)"},
+        "metodo": {"tipo": "opcao", "opcoes": ["GET", "POST"], "rotulo": "Método"},
+        "parametros": {"tipo": "objeto", "rotulo": "Parâmetros do endereço (aceita {hoje} e {hoje-30})"},
+        "corpo": {"tipo": "objeto", "rotulo": "Corpo da consulta (POST)"},
+        "lista": {"tipo": "texto", "obrigatorio": true, "rotulo": "Onde está a lista na resposta (ex.: data.items; ponto = a resposta inteira)"},
+        "pagina": {"tipo": "objeto", "rotulo": "Paginação: onde (parametros|corpo), campo, inicio, passo, max_paginas, total_paginas, total_registros"},
+        "campos": {"tipo": "objeto", "obrigatorio": true, "rotulo": "Campos lidos: nome no Radar e caminho na resposta"}
+      }},
+    "ckan-datastore": {"tipo": "generico", "rotulo": "Portal de dados abertos CKAN (datastore_search)",
+      "captura": {
+        "url": {"tipo": "texto", "rotulo": "Endereço da consulta (vazio = endereço da fonte)"},
+        "resource_id": {"tipo": "texto", "rotulo": "Identificador do recurso (vazio = o do endereço)"},
+        "parametros": {"tipo": "objeto", "rotulo": "Parâmetros (q, filters, sort)"},
+        "limite": {"tipo": "inteiro", "rotulo": "Registros por página"},
+        "max_paginas": {"tipo": "inteiro", "rotulo": "Máximo de páginas"},
+        "campos": {"tipo": "objeto", "obrigatorio": true, "rotulo": "Campos lidos: nome no Radar e coluna do recurso"}
+      }},
+    "csv-tabela": {"tipo": "generico", "rotulo": "Arquivo CSV publicado (planilha aberta)",
+      "captura": {
+        "url": {"tipo": "texto", "rotulo": "Endereço do arquivo (vazio = endereço da fonte)"},
+        "separador": {"tipo": "texto", "rotulo": "Separador (padrão ;)"},
+        "codificacao": {"tipo": "texto", "rotulo": "Codificação (padrão utf-8)"},
+        "campos": {"tipo": "objeto", "obrigatorio": true, "rotulo": "Campos lidos: nome no Radar e coluna do arquivo"}
+      }},
+    "almg-diario": {"tipo": "generico", "rotulo": "Diário do Legislativo da ALMG (PDF), componente M11", "tema": "legislativo-almg", "componente": "M11",
+      "captura": {
+        "pasta_pdfs": {"tipo": "texto", "obrigatorio": true, "rotulo": "Pasta com os PDFs L<AAAAMMDD>.pdf já baixados"},
+        "diarios": {"tipo": "lista", "rotulo": "Datas a ler (vazio = todos da pasta)"},
+        "atos": {"tipo": "objeto", "obrigatorio": true, "rotulo": "Termos que identificam cada tipo de ato"}
+      }},
+    "filtro-editorial": {"tipo": "filtro", "rotulo": "Filtro compartilhado de descoberta (portas P1 a P12), não coleta", "tema": "descoberta"}
+  }
+}

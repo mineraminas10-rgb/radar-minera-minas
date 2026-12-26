@@ -77,6 +77,15 @@ FAIXA_POR_PONTOS = (
 FAIXA_POR_PONTOS = cartas_config.valor("outorgas-agua", "modulos.M6.score.faixas_pontos", FAIXA_POR_PONTOS)
 
 
+# Tetos das travas (carta §43.5). Só reduzem, nunca aumentam.
+TETO_SEM_DECISAO = 79          # trava de A: parecer sem decisão ou recurso pendente
+TETO_SEM_DECISAO = cartas_config.valor("outorgas-agua", "modulos.M6.score.teto_sem_decisao_pontos", TETO_SEM_DECISAO)
+TETO_VINCULO_PRESUMIDO = 59    # trava de B: vínculo mineral apenas presumido
+TETO_VINCULO_PRESUMIDO = cartas_config.valor("outorgas-agua", "modulos.M6.score.teto_vinculo_presumido_pontos", TETO_VINCULO_PRESUMIDO)
+VERSAO_REGRA_SCORE = "SCORE-M6-V1"
+VERSAO_REGRA_SCORE = cartas_config.valor("outorgas-agua", "modulos.M6.score.versao_regra", VERSAO_REGRA_SCORE)
+
+
 def classificar_faixa(pontos_finais: float, fora_de_escopo: bool = False) -> str:
     """'A' | 'B' | 'C' | 'D' | 'Fora'. `fora_de_escopo` é decidido fora
     desta função (signals.tem_vinculo_mineral) — score M6 nunca promove
@@ -124,20 +133,20 @@ def calcular_score_m6(
         pontos_finais -= travas.redutor_pontos
         travas_aplicadas.append(f"redutor de {travas.redutor_pontos} pontos: {travas.motivo_redutor}")
 
-    if travas.parecer_sem_decisao_ou_recurso_pendente and pontos_finais > 79:
-        pontos_finais = 79
-        travas_aplicadas.append("trava de A: parecer sem decisão/recurso pendente — teto 79")
+    if travas.parecer_sem_decisao_ou_recurso_pendente and pontos_finais > TETO_SEM_DECISAO:
+        pontos_finais = TETO_SEM_DECISAO
+        travas_aplicadas.append(f"trava de A: parecer sem decisão/recurso pendente — teto {TETO_SEM_DECISAO}")
 
-    if travas.vinculo_apenas_presumido and pontos_finais > 59:
-        pontos_finais = 59
-        travas_aplicadas.append("trava de B: vínculo mineral apenas presumido — teto 59")
+    if travas.vinculo_apenas_presumido and pontos_finais > TETO_VINCULO_PRESUMIDO:
+        pontos_finais = TETO_VINCULO_PRESUMIDO
+        travas_aplicadas.append(f"trava de B: vínculo mineral apenas presumido — teto {TETO_VINCULO_PRESUMIDO}")
 
     pontos_finais = max(0.0, min(100.0, pontos_finais))
 
     faixa = classificar_faixa(pontos_finais, fora_de_escopo=fora_de_escopo)
 
     memoria = {
-        "versao_regra": "SCORE-M6-V1",
+        "versao_regra": VERSAO_REGRA_SCORE,
         "componentes": detalhe,
         "soma_bruta_componentes": soma,
         "travas_aplicadas": travas_aplicadas,

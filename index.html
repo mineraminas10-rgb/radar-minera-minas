@@ -182,6 +182,16 @@
   legend{padding:0 6px;color:var(--muted);font-size:12px;}
   .smallBtn{background:var(--surface2);border:1px solid var(--border);color:var(--text);padding:5px 10px;border-radius:6px;cursor:pointer;font-size:12px;}
   .smallBtn:hover{border-color:var(--accent);}
+  .regraItem{border:1px solid var(--border);border-radius:8px;padding:10px 12px;margin-bottom:10px;}
+  .regraItem .actions{margin-top:8px;}
+  .regraLigada{border-color:var(--ok);color:var(--ok);}
+  .regraErro{background:#fbdcdb;color:#8c1c13;border-radius:6px;padding:6px 10px;margin-top:8px;font-size:12.5px;overflow-wrap:anywhere;}
+  .regraOk{background:#dcf5e3;color:#157a3d;border-radius:6px;padding:6px 10px;margin:8px 0;font-size:12.5px;}
+  .regraForm{border-top:1px solid var(--border);margin-top:10px;padding-top:10px;}
+  .regraForm{overflow-x:auto;}
+  .regraForm h4{margin:8px 0;font-size:13.5px;} .regraForm code{overflow-wrap:anywhere;}
+  .condLinha input,.condLinha select{min-width:0;background:var(--surface2);border:1px solid var(--border);color:var(--text);padding:6px 8px;border-radius:6px;font-size:12.5px;}
+  .condLinha input[type=checkbox]{flex:0;}
   .saveBar{display:flex;gap:10px;margin-top:16px;justify-content:flex-end;}
   .saveBar button{padding:8px 18px;border-radius:6px;border:1px solid var(--accent);background:var(--accent-weak);color:var(--text);cursor:pointer;}
   .saveBar button.danger{border-color:var(--danger);background:#fff5f4;color:var(--danger);}
@@ -446,6 +456,8 @@
 </main>
 </div>
 
+<script src="assets/regras-motor.js"></script>
+<script src="assets/regras-tela.js"></script>
 <script>
 // ============================================================================
 // CONFIGURAÇÃO — cole aqui os valores do SEU projeto Supabase
@@ -2272,6 +2284,12 @@ async function abrirDetalheCarteira(id){
       </div>
     </fieldset>
 
+    <fieldset id="regrasFieldset">
+      <legend>Regras de coleta desta carteira</legend>
+      <p class="muted" style="font-size:12px;margin-top:0;">O que o Radar procura para esta carteira, em qual fonte, com quais filtros e pontos. Regra nova entra desligada.</p>
+      <div id="regrasCorpo"><p class="sub">Carregando…</p></div>
+    </fieldset>
+
     <fieldset>
       <legend>Scores editoriais atuais — fonte de verdade: aba Editorial</legend>
       <p class="muted" style="font-size:12px;margin-top:0;">Exibe o score vigente de <code>event_scores</code>, priorizando <code>score_relevancia</code>, que corresponde ao score editorial consolidado do Minera Minas. Não depende de <code>carteira_scores</code>.</p>
@@ -2309,6 +2327,8 @@ async function abrirDetalheCarteira(id){
   document.getElementById('btnSalvarCarteira').addEventListener('click', ()=>salvarCarteira(id));
   document.getElementById('btnExcluirCarteira').addEventListener('click', ()=>excluirCarteira(id));
   aplicarModoLeituraCarteira(panel);
+  if(window.RegrasTela) RegrasTela.abrir(carteira, esc0);
+  else document.getElementById('regrasCorpo').innerHTML = '<p class="sub">Não consegui carregar a tela de regras.</p>';
 }
 
 // editor e viewer enxergam a carteira, mas sem nenhum controle de edição

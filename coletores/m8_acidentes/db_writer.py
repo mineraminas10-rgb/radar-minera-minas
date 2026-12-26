@@ -21,6 +21,13 @@ from supabase import create_client, Client
 
 from scoring import VERSAO_REGRA_SCORE
 
+import sys
+
+_COMUM = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "comum")
+if _COMUM not in sys.path:
+    sys.path.insert(0, _COMUM)
+import regra_execucao  # noqa: E402
+
 MODULO = "M8_acidentes_ambientais"
 CAMPOS_DA_REVISAO_HUMANA = ("status_editorial", "revisao_humana")
 VERSAO_COLETOR = "m8-acidentes-v0.1"
@@ -68,6 +75,9 @@ def buscar_regra_evento(sb: Client, fonte_id: str, tipo_evento: str,
     rastreabilidade. Se não existir nenhuma regra cadastrada ainda para
     este (fonte, tipo_evento), retorna None e o pipeline segue normalmente
     sem vínculo de regra — não é bloqueante."""
+    atual = regra_execucao.regra_atual()
+    if atual:  # rodada do orquestrador: vale a regra que ele escolheu e validou
+        return atual
     q = sb.table("regras_evento").select("id, versao").eq("fonte_id", fonte_id).eq(
         "tipo_evento", tipo_evento
     ).eq("ativo", True)
@@ -90,6 +100,7 @@ def criar_execucao(sb: Client, id_execucao: str, ambiente: str = "piloto",
         "status_final": "parcial",  # atualizado para 'concluída' só no fim do run (contrato §21)
         "empresa_id": empresa_id,
         "carteira_id": carteira_id,
+        **regra_execucao.campos_da_execucao(),
     }).execute()
     return r.data[0]["id"]
 
@@ -105,7 +116,7 @@ def finalizar_execucao(sb: Client, execucao_id: str, totais: dict, status_final:
     signals.py) — não é omissão, é o estado real do pipeline."""
     sb.table("execucoes").update({
         "fim": datetime.now(timezone.utc).isoformat(),
-        "totais": totais,
+        "totais": regra_execucao.totais(totais),
         "status_final": status_final,
     }).eq("id", execucao_id).execute()
 
@@ -185,9 +196,10 @@ def upsert_evento(sb: Client, id_evento: str, campos: dict, execucao_id: str,
         payload = {
             "id_evento": id_evento, "modulo": MODULO,
             "execucao_criacao_id": execucao_id, "empresa_id": empresa_id, "carteira_id": carteira_id,
-            "fonte_id": fonte_id, **campos,
+            "fonte_id": fonte_id, **campos, **regra_execucao.campos_da_regra(),
         }
         r = sb.table("events").insert(payload).execute()
+        regra_execucao.vincular_carteiras(sb, r.data[0]["id"])
         return r.data[0]["id"], True
 
     # status_editorial e revisao_humana pertencem à pessoa que revisa: valem só na criação. Reprocessar um comunicado

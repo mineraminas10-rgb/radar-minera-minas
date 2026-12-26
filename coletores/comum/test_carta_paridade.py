@@ -24,8 +24,7 @@ DIR_CARTAS = os.path.join(RAIZ, "cartas", "base")
 # Nomes de módulo que se repetem entre os coletores (signals.py, scoring.py...):
 # precisam sair de sys.modules antes de importar o mesmo nome de outro diretório.
 _NOMES_LOCAIS = ("signals", "scoring", "checklist_editorial", "extractor", "classificacao_scm",
-                 "ingestao_scm", "consolidacao", "db_writer", "discovery", "campos_comunicado",
-                 "portas_editoriais")
+                 "ingestao_scm", "consolidacao", "db_writer", "discovery", "portas_editoriais", "main", "gravar", "planejamento", "campos_comunicado", "baixar_scm")
 
 # caminho dentro da carta  ->  (diretório do coletor, módulo, constante)
 MAPA = {
@@ -54,6 +53,21 @@ MAPA = {
         ("modulos", "M9A", "score", "tetos_semanticos"): ("m9a_movimentacoes", "scoring", "_TETO_FRAGMENTOS_M9A"),
         ("modulos", "M9A", "checklist", "limiar_grau_alta"): ("m9a_movimentacoes", "checklist_editorial", "LIMIAR_GRAU_ALTA"),
         ("modulos", "M9A", "checklist", "limiar_grau_media"): ("m9a_movimentacoes", "checklist_editorial", "LIMIAR_GRAU_MEDIA"),
+        ("modulos", "M9A", "novidade", "campos_materiais"): ("m9a_movimentacoes", "consolidacao", "CAMPOS_MATERIAIS"),
+        ("modulos", "M9A", "encaminhamento", "preserva_revisao_humana"): ("m9a_movimentacoes", "db_writer", "PRESERVA_REVISAO_HUMANA"),
+        ("modulos", "M9A", "linha_do_tempo", "tipo_marco_por_ato"): ("m9a_movimentacoes", "db_writer", "_MAPEAMENTO_TIPO_MARCO"),
+        ("modulos", "M9A", "score", "teto_acumulado_pontos"): ("m9a_movimentacoes", "scoring", "TETO_ACUMULADO"),
+        ("modulos", "M9A", "score", "teto_rotina_pontos"): ("m9a_movimentacoes", "scoring", "TETO_ROTINA"),
+        ("modulos", "M9A", "score", "teto_exigencia_generica_pontos"): ("m9a_movimentacoes", "scoring", "TETO_EXIGENCIA_GENERICA"),
+        ("modulos", "M9A", "score", "teto_avanco_sem_reforco_pontos"): ("m9a_movimentacoes", "scoring", "TETO_AVANCO_SEM_REFORCO"),
+        ("modulos", "M9A", "score", "teto_alvara_isolado_pontos"): ("m9a_movimentacoes", "scoring", "TETO_ALVARA_ISOLADO"),
+        ("modulos", "M9A", "score", "teto_reserva_sem_dimensao_pontos"): ("m9a_movimentacoes", "scoring", "TETO_RESERVA_SEM_DIMENSAO"),
+        ("modulos", "M9A", "score", "piso_decaimento_lavra_pontos"): ("m9a_movimentacoes", "scoring", "PISO_DECAIMENTO_LAVRA"),
+        ("modulos", "M9A", "score", "limites_faixa"): ("m9a_movimentacoes", "scoring", "LIMITES_FAIXA"),
+        ("modulos", "M9A", "encaminhamento", "prioridades_fila"): ("m9a_movimentacoes", "scoring", "PRIORIDADES_FILA"),
+        ("modulos", "M9A", "sinais", "min_municipios"): ("m9a_movimentacoes", "signals", "MIN_MUNICIPIOS"),
+        ("modulos", "M9A", "encaminhamento", "termos_titularidade"): ("m9a_movimentacoes", "signals", "TERMOS_TITULARIDADE"),
+        ("modulos", "M9A", "encaminhamento", "termos_impacto_publico"): ("m9a_movimentacoes", "signals", "TERMOS_IMPACTO_PUBLICO"),
     },
     "acidentes-ambientais": {
         ("modulos", "M8", "vinculo", "termos_modalidade_mineracao"): ("m8_acidentes", "signals", "_KW_MODALIDADE_MINERACAO"),
@@ -76,6 +90,20 @@ MAPA = {
         ("modulos", "M8", "execucao", "max_documentos_por_comunicado"): ("m8_acidentes", "extractor", "MAX_DOCUMENTOS_POR_COMUNICADO"),
         ("modulos", "M8", "checklist", "limiar_grau_alta"): ("m8_acidentes", "checklist_editorial", "LIMIAR_GRAU_ALTA"),
         ("modulos", "M8", "checklist", "limiar_grau_media"): ("m8_acidentes", "checklist_editorial", "LIMIAR_GRAU_MEDIA"),
+        ("modulos", "M8", "execucao", "max_falhas_extracao_toleradas"): ("m8_acidentes", "main", "MAX_FALHAS_EXTRACAO_TOLERADAS"),
+        ("modulos", "M8", "score", "teto_vinculo_pontos"): ("m8_acidentes", "scoring", "TETO_VINCULO"),
+        ("modulos", "M8", "score", "piso_cadeia_mineral_pontos"): ("m8_acidentes", "scoring", "PISO_CADEIA_MINERAL"),
+        ("modulos", "M8", "score", "limites_vinculo"): ("m8_acidentes", "scoring", "LIMITES_VINCULO"),
+        ("modulos", "M8", "score", "limites_gravidade"): ("m8_acidentes", "scoring", "LIMITES_GRAVIDADE"),
+        ("modulos", "M8", "encaminhamento", "faixas_com_gravidade"): ("m8_acidentes", "scoring", "FAIXAS_COM_GRAVIDADE"),
+        ("modulos", "M8", "encaminhamento", "prioridades_fila"): ("m8_acidentes", "scoring", "PRIORIDADES_FILA"),
+        ("modulos", "M8", "gravidade", "termos_contexto_risco_barragem"): ("m8_acidentes", "signals", "_KW_CONTEXTO_RISCO_BARRAGEM"),
+        ("modulos", "M8", "gravidade", "janela_contexto_barragem_caracteres"): ("m8_acidentes", "signals", "_JANELA_CONTEXTO_BARRAGEM_CHARS"),
+        ("modulos", "M8", "gravidade", "termos_suspeita"): ("m8_acidentes", "signals", "_KW_SUSPEITA"),
+        ("modulos", "M8", "gravidade", "janela_suspeita_caracteres"): ("m8_acidentes", "signals", "_JANELA_SUSPEITA_CHARS"),
+        ("modulos", "M8", "gravidade", "termos_fora_da_operacao"): ("m8_acidentes", "signals", "_KW_FORA_DA_OPERACAO"),
+        ("modulos", "M8", "gravidade", "termos_rejeito_produto_volume"): ("m8_acidentes", "signals", "_KW_REJEITO_PRODUTO_VOLUME"),
+        ("modulos", "M8", "gravidade", "limite_comunicacao_minutos"): ("m8_acidentes", "signals", "LIMITE_COMUNICACAO_MINUTOS"),
     },
     "outorgas-agua": {
         ("modulos", "M6", "vinculo", "termos_mineral"): ("m6_outorgas", "signals", "_TERMOS_MINERAL"),
@@ -84,6 +112,27 @@ MAPA = {
         ("modulos", "M6", "score", "faixas_pontos"): ("m6_outorgas", "scoring", "FAIXA_POR_PONTOS"),
         ("modulos", "M6", "checklist", "limiar_grau_alta"): ("m6_outorgas", "checklist_editorial", "LIMIAR_GRAU_ALTA"),
         ("modulos", "M6", "checklist", "limiar_grau_media"): ("m6_outorgas", "checklist_editorial", "LIMIAR_GRAU_MEDIA"),
+        ("modulos", "M6", "score", "versao_regra"): ("m6_outorgas", "scoring", "VERSAO_REGRA_SCORE"),
+        ("modulos", "M6", "encaminhamento", "preserva_revisao_humana"): ("m6_outorgas", "db_writer", "PRESERVA_REVISAO_HUMANA"),
+        ("modulos", "M6", "execucao", "max_documentos_sem_atos_tolerados"): ("m6_outorgas", "main", "MAX_DOCUMENTOS_SEM_ATOS_TOLERADOS"),
+        ("modulos", "M6", "score", "teto_sem_decisao_pontos"): ("m6_outorgas", "scoring", "TETO_SEM_DECISAO"),
+        ("modulos", "M6", "score", "teto_vinculo_presumido_pontos"): ("m6_outorgas", "scoring", "TETO_VINCULO_PRESUMIDO"),
+        ("modulos", "M6", "classificacao", "regras_verbo"): ("m6_outorgas", "signals", "_REGRAS_VERBO"),
+        ("modulos", "M6", "vinculo", "termos_palavra_inteira"): ("m6_outorgas", "signals", "_TERMOS_PALAVRA_INTEIRA"),
+        ("modulos", "M6", "encaminhamento", "status_por_vinculo"): ("m6_outorgas", "signals", "STATUS_POR_VINCULO"),
+    },
+    "pautas-copam": {
+        ("modulos", "M7", "descoberta", "tipo_id_colegiado"): ("m7_copam", "discovery", "TIPO_ID_CMI"),
+        ("modulos", "M7", "descoberta", "termos_unidade"): ("m7_copam", "discovery", "TERMOS_UNIDADE"),
+        ("modulos", "M7", "descoberta", "siglas_unidade"): ("m7_copam", "discovery", "SIGLAS_UNIDADE"),
+        ("modulos", "M7", "descoberta", "termos_unidade_com_sigla_no_titulo"): ("m7_copam", "discovery", "TERMOS_UNIDADE_COM_SIGLA_NO_TITULO"),
+        ("modulos", "M7", "descoberta", "janela_dias_atras"): ("m7_copam", "discovery", "DIAS_ATRAS"),
+        ("modulos", "M7", "descoberta", "incluir_futuro"): ("m7_copam", "discovery", "INCLUIR_FUTURO"),
+        ("modulos", "M7", "execucao", "max_requisicoes"): ("m7_copam", "gravar", "MAX_REQUISICOES"),
+        ("modulos", "M7", "evento", "prefixo_id"): ("m7_copam", "planejamento", "PREFIXO_ID"),
+        ("modulos", "M7", "evento", "tipo_evento"): ("m7_copam", "planejamento", "TIPO_EVENTO"),
+        ("modulos", "M7", "encaminhamento", "status_inicial"): ("m7_copam", "planejamento", "STATUS_INICIAL"),
+        ("modulos", "M7", "encaminhamento", "revisao_inicial"): ("m7_copam", "planejamento", "REVISAO_INICIAL"),
     },
     "descoberta": {
         ("filtro", "versao_regra"): ("comum", "portas_editoriais", "VERSAO_REGRA"),
@@ -156,7 +205,8 @@ def folhas(d: dict, prefixo=()):
 
 # Blocos que são um único valor (dicionário de pesos/portas), não uma seção.
 _DICTS_FOLHA = {"pesos", "redutores", "pesos_vinculo", "redutores_vinculo", "pesos_gravidade",
-                "maximos_pontos", "portas_texto", "portas_estruturadas", "criticidade"}
+                "maximos_pontos", "portas_texto", "portas_estruturadas", "criticidade", "limites_vinculo",
+                "limites_gravidade", "limites_faixa", "status_por_vinculo", "tipo_marco_por_ato"}
 _SECOES_COM_VALORES = ("modulos", "filtro")
 
 

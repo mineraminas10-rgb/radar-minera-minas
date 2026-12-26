@@ -5,7 +5,7 @@
   "alimenta_modulos": [
     "M9A"
   ],
-  "versao": "base-2026-12-12.1",
+  "versao": "base-2026-12-26.1",
   "status": "rascunho",
   "fonte_dos_valores": "Constantes do código em main f91aef8 (29/11/2026), copiadas sem alteração. Conferidas por coletores/comum/test_carta_paridade.py.",
   "cartas_em_texto": [
@@ -15,7 +15,7 @@
       "versao_vigente_no_drive": "v1.2 (04/12/2026)"
     }
   ],
-  "nota": "Etapa 1: nenhum coletor lê este arquivo ainda. Mudar um valor aqui não muda a coleta; o teste de paridade falha até o código ser mudado junto.",
+  "nota": "Lida pelo coletor ao carregar (coletores/comum/cartas_config.py): mudar um valor aqui muda a coleta. Os valores são cópia exata do código; test_carta_paridade.py acusa diferença. É também a semente das regras em regras_evento (comum/gerar_sementes_regras.py).",
   "execucao": {
     "modulo": "M9A",
     "ativa": true,
@@ -233,11 +233,126 @@
             "teto C: alvará comum de pesquisa",
             4.0
           ]
-        ]
+        ],
+        "teto_acumulado_pontos": 10,
+        "teto_rotina_pontos": 1,
+        "teto_exigencia_generica_pontos": 4,
+        "teto_avanco_sem_reforco_pontos": 7,
+        "teto_alvara_isolado_pontos": 4,
+        "teto_reserva_sem_dimensao_pontos": 7,
+        "piso_decaimento_lavra_pontos": 8,
+        "limites_faixa": {
+          "A": 8,
+          "B": 5,
+          "C": 2
+        }
       },
       "checklist": {
         "limiar_grau_alta": 0.75,
         "limiar_grau_media": 0.4
+      },
+      "novidade": {
+        "campos_materiais": [
+          "area",
+          "decisao",
+          "efeito",
+          "prazo",
+          "situacao",
+          "substancia",
+          "titular"
+        ]
+      },
+      "encaminhamento": {
+        "preserva_revisao_humana": false,
+        "prioridades_fila": [
+          "A",
+          "B"
+        ],
+        "termos_titularidade": [
+          "decaimento",
+          "caducidade",
+          "cessao",
+          "cessão",
+          "transferencia",
+          "transferência",
+          "renuncia",
+          "renúncia",
+          "penhora",
+          "indisponibilidade"
+        ],
+        "termos_impacto_publico": [
+          "contamin",
+          "polui",
+          "vazament",
+          "rompiment",
+          "extravasament",
+          "rejeit",
+          "dano ambiental",
+          "degradacao ambiental",
+          "degradação ambiental",
+          "mortandade",
+          "morte de peixes",
+          "desmat",
+          "supressao de vegetacao",
+          "supressão de vegetação",
+          "evacuac",
+          "evacuação",
+          "desabrig",
+          "desaloj",
+          "desapropri",
+          "reassent",
+          "deslocamento",
+          "abastecimento de agua",
+          "abastecimento de água",
+          "agua potavel",
+          "água potável",
+          "vitima",
+          "vítima",
+          "morte",
+          "ferid",
+          "quilomb",
+          "povos tradicionais",
+          "comunidade indigena",
+          "comunidade indígena",
+          "patrimonio cultural",
+          "patrimônio cultural",
+          "sitio arqueologico",
+          "sítio arqueológico",
+          "unidade de conservacao",
+          "unidade de conservação",
+          "area de preservacao",
+          "área de preservação",
+          "terra indigena",
+          "terra indígena",
+          "area protegida"
+        ]
+      },
+      "linha_do_tempo": {
+        "tipo_marco_por_ato": {
+          "decaimento": "decisao",
+          "caducidade": "decisao",
+          "indisponibilidade": "decisao",
+          "interdicao": "decisao",
+          "renuncia": "decisao",
+          "cessao": "decisao",
+          "transferencia": "decisao",
+          "concessao": "decisao",
+          "portaria lavra": "publicacao",
+          "guia utilizacao": "publicacao",
+          "alvara pesquisa": "publicacao",
+          "relatorio aprovado": "publicacao",
+          "reavaliacao aprovada": "publicacao",
+          "intimacao": "ciencia",
+          "exigencia": "ciencia",
+          "protocolo": "requerimento",
+          "juntada": "requerimento",
+          "pagamento tah": "requerimento",
+          "retificacao": "requerimento",
+          "ral": "requerimento"
+        }
+      },
+      "sinais": {
+        "min_municipios": 2
       }
     }
   }

@@ -5,7 +5,7 @@
   "alimenta_modulos": [
     "M8"
   ],
-  "versao": "base-2026-12-17.1",
+  "versao": "base-2026-12-26.1",
   "status": "rascunho",
   "fonte_dos_valores": "Constantes do código em main f91aef8 (29/11/2026), copiadas sem alteração. Conferidas por coletores/comum/test_carta_paridade.py.",
   "cartas_em_texto": [
@@ -15,7 +15,7 @@
       "versao_vigente_no_drive": "v1.2 (04/12/2026)"
     }
   ],
-  "nota": "Etapa 1: nenhum coletor lê este arquivo ainda. Mudar um valor aqui não muda a coleta; o teste de paridade falha até o código ser mudado junto.",
+  "nota": "Lida pelo coletor ao carregar (coletores/comum/cartas_config.py): mudar um valor aqui muda a coleta. Os valores são cópia exata do código; test_carta_paridade.py acusa diferença. É também a semente das regras em regras_evento (comum/gerar_sementes_regras.py).",
   "execucao": {
     "modulo": "M8",
     "ativa": true,
@@ -154,7 +154,42 @@
           "bloqueio",
           "risco à comunidade",
           "risco a comunidade"
-        ]
+        ],
+        "termos_contexto_risco_barragem": [
+          "risco",
+          "rompimento",
+          "interrupção",
+          "interrupcao"
+        ],
+        "janela_contexto_barragem_caracteres": 60,
+        "termos_suspeita": [
+          "eventual ",
+          "eventuais ",
+          "suspeita",
+          "possível ",
+          "possivel ",
+          "possíveis ",
+          "possiveis ",
+          "hipótese",
+          "hipotese",
+          "poderia",
+          "pode ter",
+          "podem ter",
+          "provável ",
+          "provavel "
+        ],
+        "janela_suspeita_caracteres": 30,
+        "termos_fora_da_operacao": [
+          "fora da contenção",
+          "área externa",
+          "area externa"
+        ],
+        "termos_rejeito_produto_volume": [
+          "rejeito",
+          "produto perigoso",
+          "volume significativo"
+        ],
+        "limite_comunicacao_minutos": 360
       },
       "leitura_texto": {
         "negacoes": [
@@ -191,14 +226,37 @@
           "vitimas_evacuacao_bloqueio_ou_risco_comunidade": 1,
           "suspeita_rompimento": 2
         },
-        "teto_normalizacao_gravidade_pontos": 11.0
+        "teto_normalizacao_gravidade_pontos": 11.0,
+        "teto_vinculo_pontos": 10,
+        "piso_cadeia_mineral_pontos": 5,
+        "limites_vinculo": {
+          "confirmado": 8,
+          "provavel": 5,
+          "contextual": 2
+        },
+        "limites_gravidade": {
+          "alerta_imediato": 7,
+          "pauta_apuracao": 4,
+          "registro_acompanhamento": 1
+        }
       },
       "execucao": {
-        "max_documentos_por_comunicado": 5
+        "max_documentos_por_comunicado": 5,
+        "max_falhas_extracao_toleradas": 2
       },
       "checklist": {
         "limiar_grau_alta": 0.75,
         "limiar_grau_media": 0.4
+      },
+      "encaminhamento": {
+        "faixas_com_gravidade": [
+          "provavel",
+          "confirmado"
+        ],
+        "prioridades_fila": [
+          "A",
+          "B"
+        ]
       }
     }
   }

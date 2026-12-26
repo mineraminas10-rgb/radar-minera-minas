@@ -82,3 +82,13 @@ Etapa 3: reverter o commit do coletor único; a rodada diária volta a chamar os
 
 Etapa 2: definir `RADAR_CARTAS_ORIGEM=codigo` no workflow, ou reverter o commit da etapa 2.
 Etapa 1: apagar a pasta `cartas/` e o arquivo `coletores/comum/test_carta_paridade.py`.
+
+## Regras por carteira (`cartas/regras/`)
+
+`cartas/regras/<empresa>.json` descreve as regras de cada carteira. `coletores/comum/gerar_sementes_regras.py` transforma esses arquivos nas migrações `supabase/migrations_pendentes/20261226_sementes_regras_*.sql`; depois de aplicadas, a regra que vale é a do banco (`regras_evento`), editada na tela da carteira.
+
+- Precedência: a regra vence a carta-base (só com `herda: "carta-base"`); a carteira manda nas bandas, pesos e critério; a fonte manda no endereço e em estar ativa.
+- Regra nova nasce desligada. Só liga depois de homologada; regra ligada não é editada, ganha versão nova.
+- O contrato de cada adaptador está em `coletores/comum/adaptadores.json`.
+- Ver sem gravar: `python coletores/coletor.py planejar-regras --incluir-em-homologacao` e `python coletores/coletor.py rodar-regras --simular`.
+- Gravar exige `RADAR_REGRAS_ORIGEM=supabase`. Sem ela, vale a rodada diária pelas cartas, como antes.

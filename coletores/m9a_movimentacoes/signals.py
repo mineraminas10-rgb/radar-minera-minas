@@ -85,6 +85,35 @@ EVENTOS_RETIFICACAO = {"retificacao", "retificação"}
 EVENTOS_RETIFICACAO = cartas_config.valor("direitos-minerarios", "modulos.M9A.familias_eventos.retificacao", EVENTOS_RETIFICACAO)
 
 
+MIN_MUNICIPIOS = 2  # a partir de quantos municípios no mesmo processo o sinal varios_municipios acende
+MIN_MUNICIPIOS = cartas_config.valor("direitos-minerarios", "modulos.M9A.sinais.min_municipios", MIN_MUNICIPIOS)
+
+# Ato de titularidade (cessão, renúncia, caducidade...) sem nenhum termo de impacto público fica fora da fila ativa.
+TERMOS_TITULARIDADE = [
+    "decaimento", "caducidade", "cessao", "cessão", "transferencia", "transferência", "renuncia", "renúncia",
+    "penhora", "indisponibilidade",
+]
+TERMOS_TITULARIDADE = cartas_config.valor("direitos-minerarios", "modulos.M9A.encaminhamento.termos_titularidade", TERMOS_TITULARIDADE)
+TERMOS_IMPACTO_PUBLICO = [
+    "contamin", "polui", "vazament", "rompiment", "extravasament", "rejeit", "dano ambiental",
+    "degradacao ambiental", "degradação ambiental", "mortandade", "morte de peixes", "desmat",
+    "supressao de vegetacao", "supressão de vegetação", "evacuac", "evacuação", "desabrig", "desaloj",
+    "desapropri", "reassent", "deslocamento", "abastecimento de agua", "abastecimento de água", "agua potavel",
+    "água potável", "vitima", "vítima", "morte", "ferid", "quilomb", "povos tradicionais",
+    "comunidade indigena", "comunidade indígena", "patrimonio cultural", "patrimônio cultural",
+    "sitio arqueologico", "sítio arqueológico", "unidade de conservacao", "unidade de conservação",
+    "area de preservacao", "área de preservação", "terra indigena", "terra indígena", "area protegida",
+]
+TERMOS_IMPACTO_PUBLICO = cartas_config.valor("direitos-minerarios", "modulos.M9A.encaminhamento.termos_impacto_publico", TERMOS_IMPACTO_PUBLICO)
+
+
+def titularidade_sem_impacto_publico(atos: list) -> bool:
+    """True se algum ato do caso é de titularidade e nenhum traz termo de impacto público explícito."""
+    textos = [(str(a.descricao or "") + " " + str(a.texto_narrativo or "")).lower() for a in atos]
+    return (any(p in t for t in textos for p in TERMOS_TITULARIDADE)
+            and not any(p in t for t in textos for p in TERMOS_IMPACTO_PUBLICO))
+
+
 def _norm(v: Optional[str]) -> str:
     return (v or "").strip().lower()
 
@@ -124,7 +153,7 @@ def extrair_signais_m9a(linha: dict, contagem_municipios_processo: int = 1) -> S
         empresa_relevante=any(e in titular for e in EMPRESAS_RELEVANTES),
         mineral_estrategico=any(m in substancia for m in MINERAIS_ESTRATEGICOS),
         reserva_ou_substancia=tipo.contem(*EVENTOS_RESERVA_SUBSTANCIA),
-        varios_municipios=contagem_municipios_processo >= 2,
+        varios_municipios=contagem_municipios_processo >= MIN_MUNICIPIOS,
         rotina=tipo.contem(*EVENTOS_ROTINA),
         exigencia_generica=tipo.contem(*EVENTOS_EXIGENCIA_GENERICA),
         retificacao_formal=tipo.contem(*EVENTOS_RETIFICACAO),

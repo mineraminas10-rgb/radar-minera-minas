@@ -131,7 +131,7 @@ def buscar_pagina(url: str, session: Optional[requests.Session] = None, timeout:
     return resp
 
 
-def _protocolo_do_cartao(card, titulo: str, id_arquivo: Optional[str]) -> tuple:
+def _protocolo_do_cartao(card, titulo: str, id_arquivo: Optional[str], ano_pagina: Optional[int] = None) -> tuple:
     """(protocolo, ano, origem). Ordem: nome da imagem -> título -> id do arquivo (último recurso)."""
     for img in card.select(SELETOR_IMAGEM):
         for atributo in ("src", "alt", "title"):
@@ -142,17 +142,19 @@ def _protocolo_do_cartao(card, titulo: str, id_arquivo: Optional[str]) -> tuple:
                 return pa.group(1), int(pa.group(2)), "nome_da_imagem"
     # O título NÃO é fonte de protocolo: "…- 04/10/2026" é uma DATA e casaria com o padrão "n/2026".
     if id_arquivo:
-        return f"arq{id_arquivo}", ANO_PAGINA, "id_do_arquivo"
+        return f"arq{id_arquivo}", ano_pagina or ANO_PAGINA, "id_do_arquivo"
     return None, None, None
 
 
-ANO_PAGINA = 2026   # a página é anual (…-acidentes-ambientais-2026)
+ANO_PAGINA = 2026   # usado só quando o endereço lido não traz o ano; senão vale o ano da própria página
 
 
 def parse_inventario(html: str, base_url: str = URL_PAGINA_ANUAL) -> List[ItemInventario]:
     """Extrai os comunicados (um por cartão) de UMA página da lista. Ordem = ordem na página (mais recente
     primeiro). Cartões repetidos (mesmo id de arquivo) são ignorados."""
     soup = BeautifulSoup(html, "lxml")
+    m_ano = _RE_ANO_NA_URL.search(base_url or "")
+    ano_pagina = int(m_ano.group(2)) if m_ano else ANO_PAGINA
     itens: List[ItemInventario] = []
     vistos = set()
 
@@ -168,7 +170,7 @@ def parse_inventario(html: str, base_url: str = URL_PAGINA_ANUAL) -> List[ItemIn
         id_arquivo = (m_id.group(1) if m_id else (box.get("value") if box else None))
         if id_arquivo and id_arquivo in vistos:
             continue
-        protocolo, ano, origem = _protocolo_do_cartao(card, titulo, id_arquivo)
+        protocolo, ano, origem = _protocolo_do_cartao(card, titulo, id_arquivo, ano_pagina)
         if not protocolo:
             continue    # sem protocolo e sem id de arquivo: não há como identificar com segurança
         if id_arquivo:

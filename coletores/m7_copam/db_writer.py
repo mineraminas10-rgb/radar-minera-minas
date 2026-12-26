@@ -16,6 +16,7 @@ from typing import List, Optional
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "comum"))
 
 import escopo
+import regra_execucao
 
 import discovery
 
@@ -57,14 +58,14 @@ def criar_execucao(sb, id_execucao: str, ambiente: str, empresa_id: str, carteir
     r = sb.table("execucoes").insert({
         "id_execucao": id_execucao, "inicio": datetime.now(timezone.utc).isoformat(), "ambiente": ambiente,
         "versao_coletor": VERSAO_COLETOR, "versao_score": {}, "status_final": "parcial",
-        "empresa_id": empresa_id, "carteira_id": carteira_id,
+        "empresa_id": empresa_id, "carteira_id": carteira_id, **regra_execucao.campos_da_execucao(),
     }).execute()
     return r.data[0]["id"]
 
 
 def finalizar_execucao(sb, execucao_id: str, totais: dict, status_final: str) -> None:
     sb.table("execucoes").update({
-        "fim": datetime.now(timezone.utc).isoformat(), "totais": totais, "status_final": status_final,
+        "fim": datetime.now(timezone.utc).isoformat(), "totais": regra_execucao.totais(totais), "status_final": status_final,
     }).eq("id", execucao_id).execute()
 
 
@@ -78,7 +79,9 @@ def criar_evento(sb, id_evento: str, campos: dict, execucao_id: str, empresa_id:
     """fonte_id é a fonte cadastrada em sources; sem ela o card do Radar não mostra "Fonte oficial"."""
     r = sb.table("events").insert({
         "id_evento": id_evento, "modulo": MODULO, "execucao_criacao_id": execucao_id,
-        "empresa_id": empresa_id, "carteira_id": carteira_id, "fonte_id": fonte_id, **campos}).execute()
+        "empresa_id": empresa_id, "carteira_id": carteira_id, "fonte_id": fonte_id, **campos,
+        **regra_execucao.campos_da_regra()}).execute()
+    regra_execucao.vincular_carteiras(sb, r.data[0]["id"])
     return r.data[0]["id"]
 
 

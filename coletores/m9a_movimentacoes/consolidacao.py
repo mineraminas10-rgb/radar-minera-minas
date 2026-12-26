@@ -222,6 +222,7 @@ def consolidar_atos(atos: List[Ato]) -> dict:
 
 
 CAMPOS_MATERIAIS = {"titular", "situacao", "decisao", "area", "substancia", "prazo", "efeito"}
+CAMPOS_MATERIAIS = cartas_config.valor("direitos-minerarios", "modulos.M9A.novidade.campos_materiais", CAMPOS_MATERIAIS)
 
 
 def houve_alteracao_material(valores_anteriores: dict, valores_novos: dict) -> bool:
