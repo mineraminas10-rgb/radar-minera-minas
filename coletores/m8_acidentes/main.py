@@ -218,7 +218,7 @@ def processar_item(sb, execucao_id: str, source_id: str, item: discovery.ItemInv
             "status_editorial": "em_apuracao",
             "revisao_humana": "Pendente",
             "status_enriquecimento": f"[falha de extração] {resultado_extracao.motivo_falha}",
-        }, execucao_id, empresa_id=empresa_id)
+        }, execucao_id, empresa_id=empresa_id, fonte_id=source_id)
         db_writer.upsert_m8_detalhe(sb, event_id, item.protocolo, item.ano, {
             "url_lista": (config_carteira.get("url_base") or config_carteira.get("url_secundaria")),
             "url_detalhe": item.url_detalhe,
@@ -372,7 +372,7 @@ def processar_item(sb, execucao_id: str, source_id: str, item: discovery.ItemInv
                 "Revisão humana: sinal de impacto ambiental/social; vínculo minerário não confirmado."
             )
         event_id, criado = db_writer.upsert_evento(
-            sb, id_evento, campos_evento_saida, execucao_id, empresa_id=empresa_id
+            sb, id_evento, campos_evento_saida, execucao_id, empresa_id=empresa_id, fonte_id=source_id
         )
         motivo_saida = (
             "Sinal de impacto ambiental/social identificado; confirmar natureza do impacto e vínculo minerário."
@@ -474,7 +474,8 @@ def processar_item(sb, execucao_id: str, source_id: str, item: discovery.ItemInv
                            "pesos_carteira_nao_aplicados": pesos_nao_aplicados})
         detalhe_m8["elegibilidade_fila_editorial"] = {"selecionavel": elegivel_fila, "motivo": motivo_fila}
 
-        event_id, criado = db_writer.upsert_evento(sb, id_evento, campos_evento, execucao_id, empresa_id=empresa_id)
+        event_id, criado = db_writer.upsert_evento(sb, id_evento, campos_evento, execucao_id, empresa_id=empresa_id,
+                                                   fonte_id=source_id)
         if not elegivel_fila:
             _retirar_novo_da_fila(sb, id_evento, event_id, criado, "arquivado",
                                   f"Fora da fila ativa: {motivo_fila}. Score de gravidade={score_g}; prioridade={prioridade}.",
@@ -536,7 +537,8 @@ def processar_item(sb, execucao_id: str, source_id: str, item: discovery.ItemInv
                 "paginas_ocr": resultado_extracao.paginas_processadas or 0}
 
     # contextual
-    event_id, criado = db_writer.upsert_evento(sb, id_evento, campos_evento, execucao_id, empresa_id=empresa_id)
+    event_id, criado = db_writer.upsert_evento(sb, id_evento, campos_evento, execucao_id, empresa_id=empresa_id,
+                                               fonte_id=source_id)
     _retirar_novo_da_fila(sb, id_evento, event_id, criado, "arquivado",
                           "Vínculo contextual (score abaixo do piso provável do M8); mantido no histórico.",
                           execucao_id, empresa_id)

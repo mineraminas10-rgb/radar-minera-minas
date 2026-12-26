@@ -80,6 +80,20 @@ class TestCarteiraNoEvento(unittest.TestCase):
                 getattr(db_writer(modulo), fn)(sb, "EV-1", {"titulo_fato": "x"}, EXEC, empresa_id=EMP)
                 self.assertEqual(sb.tabelas["events"][0]["carteira_id"], "outra")
 
+    def test_evento_novo_nasce_com_a_fonte_da_coleta(self):
+        for modulo, fn in self.casos():
+            with self.subTest(modulo=modulo):
+                sb = SB()
+                getattr(db_writer(modulo), fn)(sb, "EV-1", {"titulo_fato": "x"}, EXEC, empresa_id=EMP, fonte_id="F1")
+                self.assertEqual(sb.tabelas["events"][0]["fonte_id"], "F1")
+
+    def test_evento_existente_nao_tem_a_fonte_trocada(self):
+        for modulo, fn in self.casos():
+            with self.subTest(modulo=modulo):
+                sb = SB([{"id": "e1", "id_evento": "EV-1", "empresa_id": EMP, "fonte_id": "outra", "titulo_fato": "x"}])
+                getattr(db_writer(modulo), fn)(sb, "EV-1", {"titulo_fato": "y"}, EXEC, empresa_id=EMP, fonte_id="F1")
+                self.assertEqual(sb.tabelas["events"][0]["fonte_id"], "outra")
+
 
 if __name__ == "__main__":
     unittest.main()

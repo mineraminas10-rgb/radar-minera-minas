@@ -198,7 +198,7 @@ def processar_caso(sb, execucao_id: str, atos: list, empresa_id=None, fonte_id=N
         campos_evento["data_evento"] = primeiro.data_evento
 
     event_id, criado = db_writer.upsert_caso_editorial(sb, id_evento, campos_evento, execucao_id,
-                                                         empresa_id=empresa_id)
+                                                         empresa_id=empresa_id, fonte_id=fonte_id)
 
     # Checklist Completo de Enriquecimento — evidências por campo (achado
     # de 28/09/2026: passam a usar campo_sustentado e retornar os ids
