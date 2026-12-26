@@ -53,7 +53,7 @@ from datetime import date
 # 22/12/2026 (cards "ocos", FI-20261222-05): na ANM, o OBEvento às vezes traz só a nota de carga em lote do sistema
 # ("Arquivo: rel_226-2024_COCAU.txt - Data 07/08/2024 ..."), sem nenhum fato. Usado como título, o card fica oco.
 # Nesses casos o título vem do nome do evento no dicionário (DSEvento), que sempre diz o que aconteceu.
-_RE_NOTA_DE_ARQUIVO = re.compile(r"^\s*Arquivo:\s*\S+\.(txt|csv|pdf|xml|zip)\b", re.IGNORECASE)
+_RE_NOTA_DE_ARQUIVO = re.compile(r"^\s*Arquivo:\s*\S[^\r\n]{0,150}?\.(txt|csv|pdf|xml|zip)(?=\s*(?:$|-\s*Data\b))", re.IGNORECASE)
 
 
 def narrativa_util(texto) -> bool:

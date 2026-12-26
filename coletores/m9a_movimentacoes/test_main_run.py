@@ -309,6 +309,7 @@ class TestTituloSemNotaDeArquivo(unittest.TestCase):
     def test_nota_de_arquivo_usa_o_nome_do_evento(self):
         import main as mm
         for nota in ("Arquivo: rel_226-2024_COCAU.txt - Data 07/08/2024",
+                     "Arquivo: rel_91-2024_COCAU (1).txt - Data 22/05/2024 13:00:10 - DNPMNET\\\\fulano",
                      "  arquivo: rel_316-2024_COCAU.TXT - Data 28/08/2024 15:00:12 - DNPMNET\\\\fulano"):
             self.assertEqual(mm.titulo_do_ato(self._ato(nota)), "AUT PESQ/CESSÃO PARCIAL DE DIREITOS AVERBADA")
 
@@ -316,6 +317,11 @@ class TestTituloSemNotaDeArquivo(unittest.TestCase):
         import main as mm
         self.assertEqual(mm.titulo_do_ato(self._ato("GUIA DE UTILIZAÇÃO Nº 12/2024 emitida")),
                          "GUIA DE UTILIZAÇÃO Nº 12/2024 emitida")
+
+    def test_texto_que_so_cita_um_arquivo_continua_sendo_o_titulo(self):
+        import main as mm
+        texto = "Arquivo: decisão publicada conforme anexo.pdf, indeferindo o recurso"
+        self.assertEqual(mm.titulo_do_ato(self._ato(texto)), texto)
 
     def test_sem_narrativa_usa_o_nome_do_evento(self):
         import main as mm
