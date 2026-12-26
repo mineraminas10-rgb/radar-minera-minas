@@ -1412,6 +1412,13 @@ async function criarCliente(){
 // ---------------------------------------------------------------------------
 // FILA DO EDITOR
 // ---------------------------------------------------------------------------
+// Um evento pode ter mais de uma nota vigente (uma por família: CRIT-*, SCORE-M8-*, SCORE-M9A-*...). Só a família CRIT guarda a
+// criticidade; ler da "primeira vigente" deixava o card com "—" quando a outra família vinha antes na resposta.
+function criticidadeVigente(scores){
+  const crit = (scores || []).find(s => s.vigente && String(s.versao_score || '').startsWith('CRIT-') && s.componentes && s.componentes.criticidade);
+  return crit ? crit.componentes.criticidade : null;
+}
+
 // As REGRAS DA FILA (score decisório, situação, prioridade A/B/C/D, ineditismo, atualidade, ordem, bloqueios, elegibilidade para IA)
 // vivem no BANCO (public.fila_editorial / fila_item, migração 20261019). Aqui só montamos o que o banco devolveu.
 // Sem o banco novo (migração ainda não aplicada) cai no MODO DE TRANSIÇÃO: as funções locais acima, que são cópia da regra e
@@ -1432,7 +1439,7 @@ function montarItemFila(e, vig, fontesPorId, reg){
     };
   }
   const decisao = decisaoScore(vig);
-  const criticidade = (componentes && componentes.criticidade) || null;
+  const criticidade = criticidadeVigente(e.event_scores) || (componentes && componentes.criticidade) || null;
   const item = {
     event: e,
     fonteOficial: e.fonte_id ? ((fontesPorId||{})[e.fonte_id] || null) : null,
