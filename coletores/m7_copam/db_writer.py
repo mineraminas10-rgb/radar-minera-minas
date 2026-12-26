@@ -73,10 +73,12 @@ def registrar_log_coleta(sb, execucao_id: str, source_id: str, contagens: dict, 
         "execucao_id": execucao_id, "source_id": source_id, "empresa_id": empresa_id, **contagens}).execute()
 
 
-def criar_evento(sb, id_evento: str, campos: dict, execucao_id: str, empresa_id: str, carteira_id: str) -> str:
+def criar_evento(sb, id_evento: str, campos: dict, execucao_id: str, empresa_id: str, carteira_id: str,
+                 fonte_id: str) -> str:
+    """fonte_id é a fonte cadastrada em sources; sem ela o card do Radar não mostra "Fonte oficial"."""
     r = sb.table("events").insert({
         "id_evento": id_evento, "modulo": MODULO, "execucao_criacao_id": execucao_id,
-        "empresa_id": empresa_id, "carteira_id": carteira_id, **campos}).execute()
+        "empresa_id": empresa_id, "carteira_id": carteira_id, "fonte_id": fonte_id, **campos}).execute()
     return r.data[0]["id"]
 
 

@@ -216,7 +216,8 @@ class TestGravacao(unittest.TestCase):
         r = self.rodar(b, [reuniao(documentos=[self.DOC], decisoes=[self.DEC])])
         self.assertEqual((r["novo"], r["erros"], r["pendencias"]), (1, [], []))
         (ev,) = b.tabelas["events"]
-        self.assertEqual((ev["modulo"], ev["empresa_id"], ev["carteira_id"]), ("M7_copam_cmi", EMP, CART))
+        self.assertEqual((ev["modulo"], ev["empresa_id"], ev["carteira_id"], ev["fonte_id"]),
+                         ("M7_copam_cmi", EMP, CART, FONTE))
         docs = {d["url"]: d for d in b.tabelas["documentos"]}
         self.assertEqual({u: d["event_id"] for u, d in docs.items()}, dict.fromkeys(("p.pdf", "doc.pdf", "dec.pdf"), ev["id"]))
         self.assertEqual([e["campo_sustentado"] for e in b.tabelas["evidencias"]], ["item_pauta", "decisao_da_reuniao_publicada"])
