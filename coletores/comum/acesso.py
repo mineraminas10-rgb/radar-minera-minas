@@ -8,6 +8,7 @@ Acesso HTTP único dos coletores. Toda requisição:
 Retry só para erro transitório de rede/5xx (poucas tentativas, espera crescente).
 """
 import hashlib
+import json
 import os
 import re
 import time
@@ -88,11 +89,17 @@ class Resposta:
 class Acessador:
     def __init__(self, modulo: str, source_id: Optional[str] = None, sink: Optional[Callable[[dict], None]] = None,
                  session: Optional[requests.Session] = None, max_requisicoes: int = 200, timeout: int = 30,
-                 tentativas: int = 3, espera: Callable[[float], None] = time.sleep, sem_checar_rota: bool = False):
+                 tentativas: int = 3, espera: Callable[[float], None] = time.sleep, sem_checar_rota: bool = False,
+                 hosts_autorizados: tuple = (), cache_dir: Optional[str] = None):
         self.modulo, self.source_id, self.sink = modulo, source_id, sink
         self.s = session or requests.Session()
         self.max_requisicoes, self.timeout, self.tentativas, self.espera = max_requisicoes, timeout, tentativas, espera
         self.sem_checar_rota = sem_checar_rota    # só testes com servidor local
+        # Hosts das fontes cadastradas e ativas da regra em execução, além das rotas aprovadas em rotas.py.
+        self.hosts_autorizados = tuple(h.lower() for h in hosts_autorizados)
+        # Captura única: com RADAR_CACHE_CAPTURA, o mesmo endereço não é baixado duas vezes na mesma rodada.
+        self.cache_dir = cache_dir or os.environ.get("RADAR_CACHE_CAPTURA") or None
+        self.reaproveitados = 0
         self.registros: List[dict] = []
         self.barreiras: List[dict] = []
         self.n = 0
@@ -118,23 +125,77 @@ class Acessador:
         if self.sem_checar_rota:
             return
         ok, motivo = rotas.url_permitida(url)
+        if not ok and self.hosts_autorizados:
+            p = urlparse(url)
+            ok = p.scheme in ("http", "https") and (p.hostname or "").lower() in self.hosts_autorizados
         if not ok:
             self._fechar(reg, "fora_da_rota", f"{quando}:{motivo}")
             raise ForaDaRota("fora_da_rota", f"{quando}:{motivo}", reg)
 
-    # -- GET -------------------------------------------------------------------------
+    # -- captura única por rodada ----------------------------------------------------
+    def _caminho_cache(self, metodo: str, url: str, params, corpo) -> Optional[str]:
+        if not self.cache_dir:
+            return None
+        chave = json.dumps([metodo, url, params or {}, corpo], sort_keys=True, ensure_ascii=False, default=str)
+        return os.path.join(self.cache_dir, sha256(chave.encode("utf-8")))
+
+    def _do_cache(self, caminho: Optional[str], reg: dict) -> Optional["Resposta"]:
+        if not caminho or not os.path.exists(caminho + ".json"):
+            return None
+        with open(caminho + ".json", encoding="utf-8") as f:
+            meta = json.load(f)
+        with open(caminho + ".bin", "rb") as f:
+            corpo = f.read()
+        if sha256(corpo) != meta["hash"]:
+            return None  # arquivo incompleto ou alterado: baixa de novo
+        reg.update({k: meta[k] for k in ("status_http", "url_requisitada", "url_final", "mime", "tamanho", "hash")})
+        reg["metodo_acesso"] = "reaproveitado_da_rodada"
+        self.reaproveitados += 1
+        self._fechar(reg, "ok")
+        return Resposta(registro=reg, corpo=corpo, url_final=reg["url_final"], content_type=reg["mime"], status=reg["status_http"])
+
+    @staticmethod
+    def _guardar(caminho: Optional[str], reg: dict, corpo: bytes) -> None:
+        if not caminho:
+            return
+        os.makedirs(os.path.dirname(caminho), exist_ok=True)
+        with open(caminho + ".bin", "wb") as f:
+            f.write(corpo)
+        with open(caminho + ".json", "w", encoding="utf-8") as f:
+            json.dump({k: reg[k] for k in ("status_http", "url_requisitada", "url_final", "mime", "tamanho", "hash")}, f)
+
+    # -- GET e POST ------------------------------------------------------------------
     def get(self, url: str, params: Optional[dict] = None, metodo_acesso: str = "http_get", max_bytes: int = 50_000_000) -> Resposta:
+        return self._requisitar("GET", url, params, None, metodo_acesso, max_bytes)
+
+    def post_json(self, url: str, corpo: dict, params: Optional[dict] = None, metodo_acesso: str = "http_post_json",
+                  max_bytes: int = 50_000_000) -> Resposta:
+        """Consulta (somente leitura) em API que recebe os filtros no corpo. Mesmas regras de rota, barreira e registro."""
+        return self._requisitar("POST", url, params, corpo, metodo_acesso, max_bytes)
+
+    def _requisitar(self, metodo: str, url: str, params: Optional[dict], corpo_json: Optional[dict], metodo_acesso: str,
+                    max_bytes: int) -> Resposta:
         reg = self._novo(url, params, metodo_acesso)
+        if corpo_json is not None:
+            reg["parametros"] = {**reg["parametros"], "corpo": dict(corpo_json)}
         if self.n >= self.max_requisicoes:
             self._fechar(reg, "limite", f"limite de {self.max_requisicoes} requisições por rodada")
             raise LimiteDeRequisicoes("limite", reg["motivo_interrupcao"], reg)
         self._checar_rota(reg, url, "url_inicial")
+        cache = self._caminho_cache(metodo, url, params, corpo_json)
+        pronta = self._do_cache(cache, reg)
+        if pronta is not None:
+            return pronta
         ultimo_erro = None
         for tent in range(1, self.tentativas + 1):
             reg["tentativa"] = tent
             self.n += 1
             try:
-                r = self.s.get(url, params=params, timeout=self.timeout, headers={"User-Agent": USER_AGENT}, allow_redirects=True)
+                if metodo == "POST":
+                    r = self.s.post(url, params=params, json=corpo_json, timeout=self.timeout,
+                                    headers={"User-Agent": USER_AGENT}, allow_redirects=False)
+                else:
+                    r = self.s.get(url, params=params, timeout=self.timeout, headers={"User-Agent": USER_AGENT}, allow_redirects=True)
             except (requests.Timeout, requests.ConnectionError) as e:
                 ultimo_erro = _descricao_erro(e)
                 if tent < self.tentativas:
@@ -157,7 +218,7 @@ class Acessador:
             if r.status_code >= 500 and tent < self.tentativas:
                 self.espera(min(30, 2 ** tent))
                 continue
-            if r.status_code >= 400:
+            if r.status_code >= (300 if metodo == "POST" else 400):  # POST não segue redirecionamento
                 self._fechar(reg, "erro_http", f"{r.status_code}")
                 raise AcessoInterrompido("erro_http", f"HTTP {r.status_code}", reg)
             b = detectar_barreira_no_corpo(ctype, corpo)
@@ -167,6 +228,7 @@ class Acessador:
             if len(corpo) > max_bytes:
                 self._fechar(reg, "erro_http", f"corpo maior que {max_bytes} bytes")
                 raise AcessoInterrompido("erro_http", reg["motivo_interrupcao"], reg)
+            self._guardar(cache, reg, corpo)
             self._fechar(reg, "ok")
             return Resposta(registro=reg, corpo=corpo, url_final=r.url, content_type=ctype, status=r.status_code)
         raise AcessoInterrompido("erro_http", ultimo_erro or "falha", reg)   # pragma: no cover

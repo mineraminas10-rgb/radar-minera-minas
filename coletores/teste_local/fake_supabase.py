@@ -44,6 +44,7 @@ class _QueryBuilder:
         self.order_col = None
         self.order_desc = False
         self.limite = None
+        self.inicio = 0
         self.select_cols = "*"
 
     def select(self, cols="*"):
@@ -89,6 +90,14 @@ class _QueryBuilder:
         self.limite = n
         return self
 
+    def in_(self, col, vals):
+        self.filtros.append(("in", col, list(vals)))
+        return self
+
+    def range(self, inicio, fim):
+        self.inicio, self.limite = inicio, fim - inicio + 1
+        return self
+
     def _where_sql(self):
         if not self.filtros:
             return "", []
@@ -96,6 +105,9 @@ class _QueryBuilder:
         for op, col, val in self.filtros:
             if op == "is":
                 partes.append(f'"{col}" IS NULL')
+            elif op == "in":
+                partes.append(f'"{col}"::text = ANY(%s)')
+                valores.append([str(v) for v in val])
             else:
                 partes.append(f'"{col}" {op} %s')
                 valores.append(val)
@@ -115,6 +127,8 @@ class _QueryBuilder:
                     sql += f' ORDER BY "{self.order_col}" {"DESC" if self.order_desc else "ASC"}'
                 if self.limite:
                     sql += f" LIMIT {int(self.limite)}"
+                if self.inicio:
+                    sql += f" OFFSET {int(self.inicio)}"
                 cur.execute(sql, valores)
                 rows = cur.fetchall()
                 return _Resultado([dict(r) for r in rows])

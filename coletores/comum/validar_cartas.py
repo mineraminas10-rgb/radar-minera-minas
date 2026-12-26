@@ -35,11 +35,12 @@ RAIZ = os.path.dirname(os.path.dirname(AQUI))
 DIR_PADRAO = os.path.join(RAIZ, "cartas", "base")
 
 SCHEMA = "radar-carta/1"
-MODULOS_CONHECIDOS = {"M6", "M8", "M9A"}
+MODULOS_CONHECIDOS = {"M6", "M7", "M8", "M9A"}
 CARTAS_OBRIGATORIAS = {
     "acidentes-ambientais": {"M8"},
     "direitos-minerarios": {"M9A"},
     "outorgas-agua": {"M6"},
+    "pautas-copam": {"M7"},
     "descoberta": {"M6", "M8", "M9A"},
 }
 STATUS_VALIDOS = {"rascunho", "vigente"}
@@ -117,11 +118,14 @@ def _faixas(caminho: str, faixas, erros: List[str]) -> None:
         erros.append(f"{caminho}: as faixas precisam terminar em 100")
 
 
-def validar_estrutura(diretorio: str) -> List[str]:
+def validar_estrutura(diretorio: str, temas=None) -> List[str]:
+    """`temas`: confere só essas cartas (rodada por regra); padrão = todas as obrigatórias."""
     erros: List[str] = []
     if not os.path.isdir(diretorio):
         return [f"pasta de cartas não encontrada: {diretorio}"]
     for tema, modulos in sorted(CARTAS_OBRIGATORIAS.items()):
+        if temas is not None and tema not in temas:
+            continue
         arq = os.path.join(diretorio, f"{tema}.json")
         if not os.path.isfile(arq):
             erros.append(f"{tema}: carta obrigatória ausente ({arq})")

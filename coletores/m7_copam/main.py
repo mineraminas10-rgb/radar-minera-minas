@@ -32,8 +32,8 @@ def _hoje(valor: Optional[date] = None) -> date:
 def descobrir_cmi(
     obter_html: ObterHtml,
     hoje: Optional[date] = None,
-    dias_atras: int = 30,
-    incluir_futuro: bool = True,
+    dias_atras: int = discovery.DIAS_ATRAS,
+    incluir_futuro: bool = discovery.INCLUIR_FUTURO,
 ) -> List[discovery.ItemReuniao]:
     hoje = _hoje(hoje)
     html = obter_html(discovery.url_indice_cmi())
@@ -148,8 +148,8 @@ def coletar(
     hoje: Optional[date] = None,
     obter_html: Optional[ObterHtml] = None,
     obter_bytes: Optional[ObterBytes] = None,
-    dias_atras: int = 30,
-    incluir_futuro: bool = True,
+    dias_atras: int = discovery.DIAS_ATRAS,
+    incluir_futuro: bool = discovery.INCLUIR_FUTURO,
     baixar_pauta: bool = True,
     acessador=None,
 ) -> List[dict]:
@@ -259,7 +259,7 @@ def _parse_hoje(texto: Optional[str]) -> Optional[date]:
 def main(argv: Optional[List[str]] = None) -> int:
     p = argparse.ArgumentParser(description="Coletor M7 CMI — GET only, sem INSERT")
     p.add_argument("--hoje", help="YYYY-MM-DD (padrão: hoje local)")
-    p.add_argument("--dias-atras", type=int, default=30)
+    p.add_argument("--dias-atras", type=int, default=discovery.DIAS_ATRAS)
     p.add_argument("--sem-pauta", action="store_true", help="Não baixa PDF da pauta")
     p.add_argument("--json", action="store_true")
     args = p.parse_args(argv)

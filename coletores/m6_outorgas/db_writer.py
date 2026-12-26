@@ -30,9 +30,22 @@ from typing import Optional
 
 from supabase import create_client, Client
 
+import sys
+
+_COMUM = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "comum")
+if _COMUM not in sys.path:
+    sys.path.insert(0, _COMUM)
+import cartas_config  # noqa: E402
+import regra_execucao  # noqa: E402
+
 MODULO = "M6_outorgas"
 VERSAO_COLETOR = "m6-outorgas-v0.1"
 VERSAO_SCORE = "SCORE-M6-V1"
+VERSAO_SCORE = cartas_config.valor("outorgas-agua", "modulos.M6.score.versao_regra", VERSAO_SCORE)
+# True = reprocessar NÃO mexe em status_editorial/revisao_humana de evento que já existe (como o M8 faz).
+# False é o comportamento atual deste módulo; mudar é decisão editorial, na regra da carteira.
+PRESERVA_REVISAO_HUMANA = False
+PRESERVA_REVISAO_HUMANA = cartas_config.valor("outorgas-agua", "modulos.M6.encaminhamento.preserva_revisao_humana", PRESERVA_REVISAO_HUMANA)
 
 OBSERVACAO_PADRAO_NAO_LOCALIZADO = "Procurado no documento/fonte disponível e não localizado nesta rodada."
 
@@ -75,6 +88,7 @@ def criar_execucao(sb: Client, id_execucao: str, ambiente: str = "piloto",
         "status_final": "parcial",
         "empresa_id": empresa_id,
         "carteira_id": carteira_id,
+        **regra_execucao.campos_da_execucao(),
     }).execute()
     return r.data[0]["id"]
 
@@ -82,7 +96,7 @@ def criar_execucao(sb: Client, id_execucao: str, ambiente: str = "piloto",
 def finalizar_execucao(sb: Client, execucao_id: str, totais: dict, status_final: str = "concluída"):
     sb.table("execucoes").update({
         "fim": datetime.now(timezone.utc).isoformat(),
-        "totais": totais,
+        "totais": regra_execucao.totais(totais),
         "status_final": status_final,
     }).eq("id", execucao_id).execute()
 
@@ -124,11 +138,14 @@ def upsert_evento(sb: Client, id_evento: str, campos: dict, execucao_id: str,
         payload = {
             "id_evento": id_evento, "modulo": MODULO,
             "execucao_criacao_id": execucao_id, "empresa_id": empresa_id, "carteira_id": carteira_id,
-            "fonte_id": fonte_id, **campos,
+            "fonte_id": fonte_id, **campos, **regra_execucao.campos_da_regra(),
         }
         r = sb.table("events").insert(payload).execute()
+        regra_execucao.vincular_carteiras(sb, r.data[0]["id"])
         return r.data[0]["id"], True
 
+    if PRESERVA_REVISAO_HUMANA:
+        campos = {k: v for k, v in campos.items() if k not in ("status_editorial", "revisao_humana")}
     if carteira_id and not existente.get("carteira_id"):
         campos = {**campos, "carteira_id": carteira_id}
     diffs = {}
@@ -173,6 +190,7 @@ def gravar_score(sb: Client, event_id: str, score_bruto: float, prioridade: str,
         "vigente": True,
         "empresa_id": empresa_id,
         "estagio": estagio,
+        **regra_execucao.campos_da_regra(),
     }).execute()
 
 

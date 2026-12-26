@@ -45,6 +45,7 @@ import criticidade_db
 import criticidade_caso
 import recalcular_criticidade
 import carteira_config
+import regra_execucao
 from datetime import date
 
 
@@ -164,13 +165,14 @@ def processar_caso(sb, execucao_id: str, atos: list, empresa_id=None, fonte_id=N
         "municipio": "; ".join(sorted({a.municipio for a in atos if a.municipio})),
         "tipo_evento": "movimentacao_scm_anm",
     }
-    criterio_ok, criterios_pendentes = carteira_config.criterios_atendidos(contexto_carteira, config_carteira); ato_titularidade_sem_impacto = (lambda xs: any(any(p in (str(a.descricao or "") + " " + str(a.texto_narrativo or "")).lower() for p in ("decaimento", "caducidade", "cessao", "cessão", "transferencia", "transferência", "renuncia", "renúncia", "penhora", "indisponibilidade")) for a in xs) and not any(any(p in (str(a.descricao or "") + " " + str(a.texto_narrativo or "")).lower() for p in ("contamin", "polui", "vazament", "rompiment", "extravasament", "rejeit", "dano ambiental", "degradacao ambiental", "degradação ambiental", "mortandade", "morte de peixes", "desmat", "supressao de vegetacao", "supressão de vegetação", "evacuac", "evacuação", "desabrig", "desaloj", "desapropri", "reassent", "deslocamento", "abastecimento de agua", "abastecimento de água", "agua potavel", "água potável", "vitima", "vítima", "morte", "ferid", "quilomb", "povos tradicionais", "comunidade indigena", "comunidade indígena", "patrimonio cultural", "patrimônio cultural", "sitio arqueologico", "sítio arqueológico", "unidade de conservacao", "unidade de conservação", "area de preservacao", "área de preservação", "terra indigena", "terra indígena", "area protegida")) for a in xs))(atos)
-    elegivel_fila = prioridade_carteira in {"A", "B"} and criterio_ok and not pesos_nao_aplicados and not ato_titularidade_sem_impacto
+    criterio_ok, criterios_pendentes = carteira_config.criterios_atendidos(contexto_carteira, config_carteira)
+    ato_titularidade_sem_impacto = signals.titularidade_sem_impacto_publico(atos)
+    elegivel_fila = prioridade_carteira in scoring.PRIORIDADES_FILA and criterio_ok and not pesos_nao_aplicados and not ato_titularidade_sem_impacto
     if not criterio_ok or ato_titularidade_sem_impacto:
         motivo_fila = ("ato_de_titularidade_sem_impacto_publico_explicito" if ato_titularidade_sem_impacto else "criterio_da_carteira_nao_atendido:" + ",".join(criterios_pendentes))
     elif pesos_nao_aplicados:
         motivo_fila = "score_ponderado_pendente:" + ",".join(pesos_nao_aplicados)
-    elif prioridade_carteira not in {"A", "B"}:
+    elif prioridade_carteira not in scoring.PRIORIDADES_FILA:
         motivo_fila = "abaixo_das_bandas_A_B_da_carteira"
     else:
         motivo_fila = "prioridade_A_B_pelas_bandas_da_carteira"
@@ -547,7 +549,7 @@ def run(caminho_microdados: str, ambiente: str = "piloto", limite_casos: int = N
                 ordem = sorted(range(len(itens)), key=lambda i: (
                     not pre[i]["criterio_ok"],
                     not pre[i]["componentes_disponiveis"],
-                    pre[i]["prioridade"] not in {"A", "B"},
+                    pre[i]["prioridade"] not in scoring.PRIORIDADES_FILA,
                     -pre[i]["score"],
                     consolidacao.chave_caso_editorial(itens[i][0])))
                 itens = [itens[i] for i in ordem]
@@ -558,6 +560,11 @@ def run(caminho_microdados: str, ambiente: str = "piloto", limite_casos: int = N
 
         with etapas.etapa("processamento"):
             for atos_do_caso, crit_caso in zip(itens, crits_lista):
+                # O lote é escolhido como sempre; o caso que já está no banco só não é regravado.
+                if regra_execucao.deve_preservar(
+                        sb, empresa_id, gerar_id_evento(consolidacao.chave_caso_editorial(atos_do_caso[0]))):
+                    resumo["preservados"] = resumo.get("preservados", 0) + 1
+                    continue
                 contador.registrar(_flags_caso(atos_do_caso))
                 try:
                     r = processar_caso(sb, execucao_id, atos_do_caso, empresa_id=empresa_id, fonte_id=source_id,
@@ -568,7 +575,8 @@ def run(caminho_microdados: str, ambiente: str = "piloto", limite_casos: int = N
                     resumo["erros"] += 1
                     resultados.append({"erro": str(e)})
 
-        if aplica_regua and recalcular_pendentes and sb is not None:
+        # O recálculo reclassifica eventos antigos; não roda quando a rodada preserva o que já existe.
+        if aplica_regua and recalcular_pendentes and sb is not None and not regra_execucao.preservar_existentes():
             with etapas.etapa("recalculo_pendentes"):
                 try:
                     rec = recalcular_criticidade.recalcular_pendentes(sb, par, referencia)
@@ -584,7 +592,8 @@ def run(caminho_microdados: str, ambiente: str = "piloto", limite_casos: int = N
                 # Regra do banco (chk_analisados_soma): analisados = identicos + atualizados + novos + duplicatas
                 # + descartados. Aqui só contam os casos EFETIVAMENTE processados (com --limite-casos são menos que
                 # os consolidados; o total consolidado fica em `execucoes.totais.casos_consolidados`). Erros ficam à parte.
-                "analisados": resumo["novos"] + resumo["atualizados"], "novos": resumo["novos"],
+                "analisados": resumo["novos"] + resumo["atualizados"] + resumo.get("preservados", 0),
+                "identicos": resumo.get("preservados", 0), "novos": resumo["novos"],
                 "atualizados": resumo["atualizados"], "erros": resumo["erros"],
             }, empresa_id=empresa_id)
         finalizar("concluída")

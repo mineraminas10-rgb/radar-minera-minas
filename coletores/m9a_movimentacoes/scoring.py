@@ -58,6 +58,25 @@ REDUTORES_M9A = cartas_config.valor("direitos-minerarios", "modulos.M9A.score.re
 TETO_NORMALIZACAO_M9A = 10.0
 TETO_NORMALIZACAO_M9A = cartas_config.valor("direitos-minerarios", "modulos.M9A.score.teto_normalizacao_pontos", TETO_NORMALIZACAO_M9A)
 
+TETO_ACUMULADO = 10  # acumulação dos positivos, antes dos redutores
+TETO_ACUMULADO = cartas_config.valor("direitos-minerarios", "modulos.M9A.score.teto_acumulado_pontos", TETO_ACUMULADO)
+TETO_ROTINA = 1  # rotina não gera A/B isoladamente (§7)
+TETO_ROTINA = cartas_config.valor("direitos-minerarios", "modulos.M9A.score.teto_rotina_pontos", TETO_ROTINA)
+TETO_EXIGENCIA_GENERICA = 4  # exigência genérica não vira alerta isolado (§7)
+TETO_EXIGENCIA_GENERICA = cartas_config.valor("direitos-minerarios", "modulos.M9A.score.teto_exigencia_generica_pontos", TETO_EXIGENCIA_GENERICA)
+TETO_AVANCO_SEM_REFORCO = 7  # relatório aprovado sem dimensão ou mineral estratégico (§7)
+TETO_AVANCO_SEM_REFORCO = cartas_config.valor("direitos-minerarios", "modulos.M9A.score.teto_avanco_sem_reforco_pontos", TETO_AVANCO_SEM_REFORCO)
+TETO_ALVARA_ISOLADO = 4  # alvará comum sem outro gatilho (§7)
+TETO_ALVARA_ISOLADO = cartas_config.valor("direitos-minerarios", "modulos.M9A.score.teto_alvara_isolado_pontos", TETO_ALVARA_ISOLADO)
+TETO_RESERVA_SEM_DIMENSAO = 7  # reavaliação de reserva sem dimensão (§7)
+TETO_RESERVA_SEM_DIMENSAO = cartas_config.valor("direitos-minerarios", "modulos.M9A.score.teto_reserva_sem_dimensao_pontos", TETO_RESERVA_SEM_DIMENSAO)
+PISO_DECAIMENTO_LAVRA = 8  # decaimento/caducidade/interdição de concessão de lavra (§7)
+PISO_DECAIMENTO_LAVRA = cartas_config.valor("direitos-minerarios", "modulos.M9A.score.piso_decaimento_lavra_pontos", PISO_DECAIMENTO_LAVRA)
+LIMITES_FAIXA = {"A": 8, "B": 5, "C": 2}  # nota mínima de cada faixa (§6); abaixo de C é D
+LIMITES_FAIXA = cartas_config.valor("direitos-minerarios", "modulos.M9A.score.limites_faixa", LIMITES_FAIXA)
+PRIORIDADES_FILA = {"A", "B"}  # prioridades que entram na fila ativa
+PRIORIDADES_FILA = cartas_config.valor("direitos-minerarios", "modulos.M9A.encaminhamento.prioridades_fila", PRIORIDADES_FILA)
+
 
 def calcular_score_normalizado(score_bruto: float, teto_teorico: float = TETO_NORMALIZACAO_M9A) -> float:
     """Reescala score_bruto (0-10) para 0-100 — mesmo contrato da função
@@ -123,7 +142,7 @@ def score_m9a(sig: SignaisM9A) -> Tuple[float, str, List[str]]:
     # Escala é 0-10 (§6); espelha o teto de acumulação positiva do M8 antes
     # dos redutores, por simetria — a carta M9A não repete essa frase
     # explicitamente, então isto é uma leitura minha: CONFIRMAR COM A RAPHA.
-    pontos = min(pontos, 10)
+    pontos = min(pontos, TETO_ACUMULADO)
 
     if sig.rotina:
         pontos += REDUTORES_M9A["rotina"]
@@ -139,15 +158,15 @@ def score_m9a(sig: SignaisM9A) -> Tuple[float, str, List[str]]:
 
     # Tetos semânticos (§7) — aplicados depois dos redutores.
     if sig.rotina:
-        pontos = min(pontos, 1)
+        pontos = min(pontos, TETO_ROTINA)
         justificativa.append("teto: rotina não gera prioridade A/B isoladamente (§7)")
     if sig.exigencia_generica:
-        pontos = min(pontos, 4)
+        pontos = min(pontos, TETO_EXIGENCIA_GENERICA)
         justificativa.append("teto: exigência genérica não vira alerta isolado (§7)")
 
     tem_reforco = sig.dimensao_objetiva or sig.mineral_estrategico
     if sig.avanco_pesquisa and not tem_reforco:
-        pontos = min(pontos, 7)
+        pontos = min(pontos, TETO_AVANCO_SEM_REFORCO)
         justificativa.append("teto B: relatório de pesquisa aprovado sem dimensão objetiva/mineral estratégico (§7)")
 
     outro_gatilho = any([
@@ -156,25 +175,25 @@ def score_m9a(sig: SignaisM9A) -> Tuple[float, str, List[str]]:
         sig.reserva_ou_substancia, sig.varios_municipios,
     ])
     if sig.alvara_comum_pesquisa and not outro_gatilho:
-        pontos = min(pontos, 4)
+        pontos = min(pontos, TETO_ALVARA_ISOLADO)
         justificativa.append("teto C: alvará comum de pesquisa sem outro gatilho (§7)")
 
     if sig.reserva_ou_substancia and not sig.dimensao_objetiva:
-        pontos = min(pontos, 7)
+        pontos = min(pontos, TETO_RESERVA_SEM_DIMENSAO)
         justificativa.append("teto B: reavaliação de reserva sem dimensão comprovada (§7)")
 
     # Piso (§7) — aplicado por último, prevalece sobre os tetos acima no
     # caso (não esperado na prática) de conflito.
     if sig.decaimento_caducidade_ou_interdicao_lavra:
-        pontos = max(pontos, 8)
+        pontos = max(pontos, PISO_DECAIMENTO_LAVRA)
         justificativa.append("piso A: decaimento/caducidade/interdição de concessão de lavra (§7) — "
                               "não autoriza afirmar perda do título antes da decisão final")
 
-    if pontos >= 8:
+    if pontos >= LIMITES_FAIXA["A"]:
         faixa = "A"
-    elif pontos >= 5:
+    elif pontos >= LIMITES_FAIXA["B"]:
         faixa = "B"
-    elif pontos >= 2:
+    elif pontos >= LIMITES_FAIXA["C"]:
         faixa = "C"
     else:
         faixa = "D"

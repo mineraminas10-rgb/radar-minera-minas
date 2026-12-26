@@ -12,7 +12,9 @@ Recorte desta rodada: só CMI; janela = 30 dias atrás + datas futuras.
 from __future__ import annotations
 
 import hashlib
+import os
 import re
+import sys
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from typing import List, Optional
@@ -20,10 +22,28 @@ from urllib.parse import parse_qs, urlencode, urljoin, urlparse, urlunparse
 
 from bs4 import BeautifulSoup
 
+# Valores editoriais: lidos da carta (cartas/base/*.json); o valor escrito abaixo é o padrão do código,
+# usado só com RADAR_CARTAS_ORIGEM=codigo. Ver coletores/comum/cartas_config.py.
+_COMUM_CARTAS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "comum")
+if _COMUM_CARTAS not in sys.path:
+    sys.path.insert(0, _COMUM_CARTAS)
+import cartas_config  # noqa: E402
+
 URL_BASE = "https://sistemas.meioambiente.mg.gov.br/reunioes/"
 URL_INDICE = urljoin(URL_BASE, "reuniao-copam/index-externo")
-TIPO_ID_CMI = 15
-MARCA_CMI = "cmi"
+TIPO_ID_CMI = 15  # colegiado consultado no filtro do índice (15 = Câmara de Atividades Minerárias)
+TIPO_ID_CMI = cartas_config.valor("pautas-copam", "modulos.M7.descoberta.tipo_id_colegiado", TIPO_ID_CMI)
+# Como reconhecer o colegiado na coluna "Unidade colegiada" (texto em minúsculas):
+TERMOS_UNIDADE = ["atividades miner"]       # basta um destes na unidade
+TERMOS_UNIDADE = cartas_config.valor("pautas-copam", "modulos.M7.descoberta.termos_unidade", TERMOS_UNIDADE)
+SIGLAS_UNIDADE = ["cmi"]                    # ou a sigla, como palavra inteira, na unidade
+SIGLAS_UNIDADE = cartas_config.valor("pautas-copam", "modulos.M7.descoberta.siglas_unidade", SIGLAS_UNIDADE)
+TERMOS_UNIDADE_COM_SIGLA_NO_TITULO = ["miner"]  # sigla só no título exige um destes na unidade
+TERMOS_UNIDADE_COM_SIGLA_NO_TITULO = cartas_config.valor("pautas-copam", "modulos.M7.descoberta.termos_unidade_com_sigla_no_titulo", TERMOS_UNIDADE_COM_SIGLA_NO_TITULO)
+DIAS_ATRAS = 30          # janela: reuniões até tantos dias atrás
+DIAS_ATRAS = cartas_config.valor("pautas-copam", "modulos.M7.descoberta.janela_dias_atras", DIAS_ATRAS)
+INCLUIR_FUTURO = True    # e as já marcadas para a frente
+INCLUIR_FUTURO = cartas_config.valor("pautas-copam", "modulos.M7.descoberta.incluir_futuro", INCLUIR_FUTURO)
 PARAM_TIPO = "ReuniaoCopamSearch[tipo_id]"
 
 _RE_DATA = re.compile(r"\b(\d{2}/\d{2}/\d{4})\b")
@@ -69,12 +89,16 @@ def data_iso(data_dd_mm_aaaa: str) -> Optional[str]:
         return None
 
 
+def _tem_sigla(texto: str) -> bool:
+    return any(re.search(rf"\b{re.escape(s)}\b", texto) for s in SIGLAS_UNIDADE)
+
+
 def eh_cmi(unidade: str, titulo: str = "") -> bool:
     u = (unidade or "").casefold()
-    if "atividades miner" in u or re.search(r"\bcmi\b", u):
+    if any(termo in u for termo in TERMOS_UNIDADE) or _tem_sigla(u):
         return True
     t = (titulo or "").casefold()
-    return bool(re.search(r"\bcmi\b", t)) and "miner" in u
+    return _tem_sigla(t) and any(termo in u for termo in TERMOS_UNIDADE_COM_SIGLA_NO_TITULO)
 
 
 def parse_indice(html: str, base_url: str = URL_INDICE) -> List[ItemReuniao]:
@@ -121,8 +145,8 @@ def parse_indice(html: str, base_url: str = URL_INDICE) -> List[ItemReuniao]:
     return itens
 
 
-def filtrar_janela(itens: List[ItemReuniao], hoje: Optional[date] = None, dias_atras: int = 30,
-                   incluir_futuro: bool = True) -> List[ItemReuniao]:
+def filtrar_janela(itens: List[ItemReuniao], hoje: Optional[date] = None, dias_atras: int = DIAS_ATRAS,
+                   incluir_futuro: bool = INCLUIR_FUTURO) -> List[ItemReuniao]:
     """Mantém data >= hoje-dias_atras; futuro entra se incluir_futuro. Sem data ISO = fora."""
     hoje = hoje or date.today()
     corte = hoje - timedelta(days=dias_atras)
@@ -167,7 +191,7 @@ def _forcar_filtro_cmi(url: str) -> str:
 
 
 def pagina_esgotou_janela(itens_da_pagina: List[ItemReuniao], hoje: Optional[date] = None,
-                          dias_atras: int = 30) -> bool:
+                          dias_atras: int = DIAS_ATRAS) -> bool:
     """Lista é data descendente: se o último item com data já é anterior ao corte, não busca a próxima página."""
     hoje = hoje or date.today()
     corte = hoje - timedelta(days=dias_atras)

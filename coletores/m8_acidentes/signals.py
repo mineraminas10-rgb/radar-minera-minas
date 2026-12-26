@@ -98,7 +98,9 @@ _KW_RISCO_ESTRUTURAL = ["sirene", "rompimento", "risco de rompimento", "interrup
 _KW_RISCO_ESTRUTURAL = cartas_config.valor("acidentes-ambientais", "modulos.M8.gravidade.termos_risco_estrutural", _KW_RISCO_ESTRUTURAL)
 _KW_BARRAGEM = "barragem"
 _KW_CONTEXTO_RISCO_BARRAGEM = ["risco", "rompimento", "interrupção", "interrupcao"]
+_KW_CONTEXTO_RISCO_BARRAGEM = cartas_config.valor("acidentes-ambientais", "modulos.M8.gravidade.termos_contexto_risco_barragem", _KW_CONTEXTO_RISCO_BARRAGEM)
 _JANELA_CONTEXTO_BARRAGEM_CHARS = 60
+_JANELA_CONTEXTO_BARRAGEM_CHARS = cartas_config.valor("acidentes-ambientais", "modulos.M8.gravidade.janela_contexto_barragem_caracteres", _JANELA_CONTEXTO_BARRAGEM_CHARS)
 _KW_VITIMAS_EVACUACAO = ["vítima", "vitima", "evacuação", "evacuacao", "bloqueio", "risco à comunidade", "risco a comunidade"]
 _KW_VITIMAS_EVACUACAO = cartas_config.valor("acidentes-ambientais", "modulos.M8.gravidade.termos_vitimas_evacuacao", _KW_VITIMAS_EVACUACAO)
 
@@ -110,7 +112,16 @@ _KW_VITIMAS_EVACUACAO = cartas_config.valor("acidentes-ambientais", "modulos.M8.
 _KW_ROMPIMENTO = "rompimento"
 _KW_SUSPEITA = ["eventual ", "eventuais ", "suspeita", "possível ", "possivel ", "possíveis ", "possiveis ",
                 "hipótese", "hipotese", "poderia", "pode ter", "podem ter", "provável ", "provavel "]
+_KW_SUSPEITA = cartas_config.valor("acidentes-ambientais", "modulos.M8.gravidade.termos_suspeita", _KW_SUSPEITA)
 _JANELA_SUSPEITA_CHARS = 30  # caracteres antes de "rompimento" onde a marca de suspeita é procurada
+_JANELA_SUSPEITA_CHARS = cartas_config.valor("acidentes-ambientais", "modulos.M8.gravidade.janela_suspeita_caracteres", _JANELA_SUSPEITA_CHARS)
+# Saiu do limite da operação: comparação direta (sem guarda de negação), como sempre foi.
+_KW_FORA_DA_OPERACAO = ["fora da contenção", "área externa", "area externa"]
+_KW_FORA_DA_OPERACAO = cartas_config.valor("acidentes-ambientais", "modulos.M8.gravidade.termos_fora_da_operacao", _KW_FORA_DA_OPERACAO)
+_KW_REJEITO_PRODUTO_VOLUME = ["rejeito", "produto perigoso", "volume significativo"]
+_KW_REJEITO_PRODUTO_VOLUME = cartas_config.valor("acidentes-ambientais", "modulos.M8.gravidade.termos_rejeito_produto_volume", _KW_REJEITO_PRODUTO_VOLUME)
+LIMITE_COMUNICACAO_MINUTOS = 360  # carta M8 §9: comunicado ao NEA mais de 6 horas depois da ocorrência
+LIMITE_COMUNICACAO_MINUTOS = cartas_config.valor("acidentes-ambientais", "modulos.M8.gravidade.limite_comunicacao_minutos", LIMITE_COMUNICACAO_MINUTOS)
 
 _APOSTROFOS = str.maketrans({"’": "'", "‘": "'", "´": "'", "`": "'",
                              # Quebra de linha/tabulação do OCR e do pdfplumber vira espaço (1 por 1): "eventual\nrompimento"
@@ -238,13 +249,13 @@ def extrair_signais_gravidade(texto: str, atraso_comunicacao_minutos: Optional[i
         atraso_comunicacao_minutos = _atraso_do_cabecalho(texto)
     return SignaisGravidade(
         atingiu_ou_pode_atingir_curso_dagua=_contem_alguma(texto, _KW_CURSO_DAGUA),
-        ultrapassou_limites_operacao=("fora da contenção" in texto.lower() or "área externa" in texto.lower() or "area externa" in texto.lower()),
-        rejeito_ou_produto_perigoso_ou_volume_significativo=_contem_alguma(texto, ["rejeito", "produto perigoso", "volume significativo"]),
+        ultrapassou_limites_operacao=any(k in texto.lower() for k in _KW_FORA_DA_OPERACAO),
+        rejeito_ou_produto_perigoso_ou_volume_significativo=_contem_alguma(texto, _KW_REJEITO_PRODUTO_VOLUME),
         risco_estrutural_ou_interrupcao_abastecimento=(
             _contem_alguma(texto, _KW_RISCO_ESTRUTURAL)
             or _contem_barragem_com_contexto_risco(texto)
         ),
-        comunicacao_mais_de_6_horas=(atraso_comunicacao_minutos is not None and atraso_comunicacao_minutos > 6 * 60),
+        comunicacao_mais_de_6_horas=(atraso_comunicacao_minutos is not None and atraso_comunicacao_minutos > LIMITE_COMUNICACAO_MINUTOS),
         vitimas_evacuacao_bloqueio_ou_risco_comunidade=_contem_alguma(texto, _KW_VITIMAS_EVACUACAO),
         suspeita_rompimento=bool(extrair_suspeitas_gravidade(texto)),
     )
@@ -326,7 +337,7 @@ def _trechos_atraso(texto: str, atraso_comunicacao_minutos: Optional[int]) -> li
     """Evidência do +1 de comunicação >6 h: as duas linhas literais de data/hora do cabeçalho."""
     if atraso_comunicacao_minutos is None:
         atraso_comunicacao_minutos = _atraso_do_cabecalho(texto)
-    if atraso_comunicacao_minutos is None or atraso_comunicacao_minutos <= 6 * 60:
+    if atraso_comunicacao_minutos is None or atraso_comunicacao_minutos <= LIMITE_COMUNICACAO_MINUTOS:
         return []
     linhas = [m.group(0).strip() for rx in (_RE_LINHA_DATA_OCORRENCIA, _RE_LINHA_DATA_COMUNICADO)
               for m in [rx.search(texto)] if m]
@@ -368,7 +379,7 @@ def extrair_evidencias_gravidade(texto: str, atraso_comunicacao_minutos: Optiona
     """Evidências por trás de SignaisGravidade (carta §9/§10)."""
     evidencias = []
     evidencias += _trechos_para(texto, _KW_CURSO_DAGUA, "atingiu_ou_pode_atingir_curso_dagua")
-    evidencias += _trechos_para(texto, ["rejeito", "produto perigoso", "volume significativo"],
+    evidencias += _trechos_para(texto, _KW_REJEITO_PRODUTO_VOLUME,
                                  "rejeito_ou_produto_perigoso_ou_volume_significativo")
     evidencias += _trechos_para(texto, _KW_RISCO_ESTRUTURAL, "risco_estrutural_ou_interrupcao_abastecimento")
     evidencias += _trechos_barragem_com_contexto_risco(texto, "risco_estrutural_ou_interrupcao_abastecimento")

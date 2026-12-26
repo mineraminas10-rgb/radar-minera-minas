@@ -33,6 +33,8 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."
 
 import checklist_editorial
 import db_writer
+import cartas_config
+import regra_execucao
 import discovery
 import extractor
 import signals
@@ -108,6 +110,9 @@ def processar_ato(sb, execucao_id: str, ato: AtoParaProcessar, empresa_id: Optio
     """Processa um ato já segmentado. Retorna um resumo da ação tomada
     (para a reconciliação do log_coleta em run())."""
     id_evento = construir_id_evento(ato.processo_ou_portaria)
+    if regra_execucao.deve_preservar(sb, empresa_id, id_evento):
+        return {"processo_ou_portaria": ato.processo_ou_portaria, "acao": "preservado", "criado": False,
+                "id_evento": id_evento}
 
     tipo_evento = signals.classificar_ato(ato.trecho_decisorio)
     triagem_carta = _triagem_carta_m6(ato, tipo_evento)
@@ -125,10 +130,7 @@ def processar_ato(sb, execucao_id: str, ato: AtoParaProcessar, empresa_id: Optio
     # de verdade (critério M6 A08). Nenhum dos dois é 'descartado' só por
     # tipo_evento=='indeterminado' (verbo não identificado) virar também
     # 'em_apuracao', nunca promovido a 'descartado' por omissão.
-    if status_vinculo == signals.VINCULO_NAO_MINERAL_CONFIRMADO:
-        status_editorial = "descartado"
-    else:
-        status_editorial = "em_apuracao"
+    status_editorial = signals.STATUS_POR_VINCULO[status_vinculo]
 
     campos_evento = {
         "titulo_fato": f"{ato.titular} — {tipo_evento}",
@@ -238,6 +240,8 @@ def contagens_log_coleta(resultados: list, brutos: int, identicos: int = 0) -> d
             erros += 1
         elif acao == "descartado":
             descartados += 1
+        elif acao == "preservado":
+            identicos += 1
         elif r.get("criado"):
             novos += 1
         else:
@@ -399,6 +403,7 @@ def coletar(ambiente: str = "piloto", limite: int = None, reverificar: bool = Fa
             resumo["brutos"] = contagens["brutos"]
             resumo["erros"] = contagens["erros"]
             resumo.update({k: contagens[k] for k in ("novos", "atualizados", "descartados")})
+            resumo["preservados"] = contagens["identicos"]
             db_writer.registrar_log_coleta(sb, execucao_id, source_id, contagens, empresa_id=empresa_id)
         finalizar("concluída")
     except Exception as e:
@@ -410,6 +415,7 @@ def coletar(ambiente: str = "piloto", limite: int = None, reverificar: bool = Fa
 
 
 MAX_DOCUMENTOS_SEM_ATOS_TOLERADOS = 2
+MAX_DOCUMENTOS_SEM_ATOS_TOLERADOS = cartas_config.valor("outorgas-agua", "modulos.M6.execucao.max_documentos_sem_atos_tolerados", MAX_DOCUMENTOS_SEM_ATOS_TOLERADOS)
 
 
 def codigo_saida(resumo: dict, resultados: list) -> tuple:

@@ -85,6 +85,21 @@ PESOS_GRAVIDADE = cartas_config.valor("acidentes-ambientais", "modulos.M8.score.
 TETO_NORMALIZACAO_GRAVIDADE = float(sum(v for k, v in PESOS_GRAVIDADE.items() if k != "suspeita_rompimento"))  # = 11.0 (suspeita nunca soma junto com o confirmado)
 TETO_NORMALIZACAO_GRAVIDADE = cartas_config.valor("acidentes-ambientais", "modulos.M8.score.teto_normalizacao_gravidade_pontos", TETO_NORMALIZACAO_GRAVIDADE)
 
+# Limites da carta §8 e §9: nota mínima de cada faixa. Abaixo do menor limite: descartado / arquivo_contextual.
+TETO_VINCULO = 10  # carta §8: pontos positivos acumulam até 10, antes dos redutores
+TETO_VINCULO = cartas_config.valor("acidentes-ambientais", "modulos.M8.score.teto_vinculo_pontos", TETO_VINCULO)
+PISO_CADEIA_MINERAL = 5  # carta §13: cadeia mineral/industrial sem confirmação vai para revisão humana
+PISO_CADEIA_MINERAL = cartas_config.valor("acidentes-ambientais", "modulos.M8.score.piso_cadeia_mineral_pontos", PISO_CADEIA_MINERAL)
+LIMITES_VINCULO = {"confirmado": 8, "provavel": 5, "contextual": 2}
+LIMITES_VINCULO = cartas_config.valor("acidentes-ambientais", "modulos.M8.score.limites_vinculo", LIMITES_VINCULO)
+LIMITES_GRAVIDADE = {"alerta_imediato": 7, "pauta_apuracao": 4, "registro_acompanhamento": 1}
+LIMITES_GRAVIDADE = cartas_config.valor("acidentes-ambientais", "modulos.M8.score.limites_gravidade", LIMITES_GRAVIDADE)
+# Encaminhamento: vínculos que seguem para o score de gravidade e prioridades que entram na fila ativa.
+FAIXAS_COM_GRAVIDADE = ("provavel", "confirmado")
+FAIXAS_COM_GRAVIDADE = cartas_config.valor("acidentes-ambientais", "modulos.M8.encaminhamento.faixas_com_gravidade", FAIXAS_COM_GRAVIDADE)
+PRIORIDADES_FILA = {"A", "B"}
+PRIORIDADES_FILA = cartas_config.valor("acidentes-ambientais", "modulos.M8.encaminhamento.prioridades_fila", PRIORIDADES_FILA)
+
 
 def calcular_score_normalizado(score_bruto: float, teto_teorico: float = TETO_NORMALIZACAO_GRAVIDADE) -> float:
     """Reescala score_bruto (escala própria do módulo) para 0-100, para
@@ -171,7 +186,7 @@ def score_vinculo(sig: SignaisVinculo) -> Tuple[float, str, List[str]]:
 
     # Carta §8: "Os pontos positivos podem ser acumulados até 10" — teto
     # aplicado ANTES dos redutores.
-    pontos = min(pontos, 10)
+    pontos = min(pontos, TETO_VINCULO)
 
     # Redutores: a própria regra os define condicionados a ausência de
     # evidência direta ("sem empresa, destino ou operação mineral" /
@@ -185,19 +200,19 @@ def score_vinculo(sig: SignaisVinculo) -> Tuple[float, str, List[str]]:
         pontos += REDUTORES_VINCULO["acidente_rodoviario_comum"]
         justificativa.append(f"acidente rodoviário comum, sem carga/destino/empresa do setor ({_sinal(REDUTORES_VINCULO['acidente_rodoviario_comum'])})")
 
-    if sig.cadeia_mineral_industrial_nao_confirmada and pontos < 5:
-        pontos = 5
+    if sig.cadeia_mineral_industrial_nao_confirmada and pontos < PISO_CADEIA_MINERAL:
+        pontos = PISO_CADEIA_MINERAL
         justificativa.append(
             "carga/produto ligado a cadeia mineral ou industrial sem confirmação documental de "
             "vínculo — piso de revisão humana, não confirma nem descarta (carta §13; regra adicional, "
             "confirmar com a Rapha)"
         )
 
-    if pontos >= 8:
+    if pontos >= LIMITES_VINCULO["confirmado"]:
         faixa = "confirmado"
-    elif pontos >= 5:
+    elif pontos >= LIMITES_VINCULO["provavel"]:
         faixa = "provavel"
-    elif pontos >= 2:
+    elif pontos >= LIMITES_VINCULO["contextual"]:
         faixa = "contextual"
     else:
         faixa = "descartado"
@@ -214,7 +229,7 @@ def montar_memoria_calculo_vinculo(sig: SignaisVinculo, justificativa: List[str]
     gatilhos = {campo: peso for campo, peso in PESOS_VINCULO.items() if getattr(sig, campo, False)}
     redutores = {campo: peso for campo, peso in REDUTORES_VINCULO.items() if getattr(sig, campo, False)}
     if sig.cadeia_mineral_industrial_nao_confirmada:
-        gatilhos["cadeia_mineral_industrial_nao_confirmada_piso5"] = 5
+        gatilhos["cadeia_mineral_industrial_nao_confirmada_piso5"] = PISO_CADEIA_MINERAL
 
     # ACHADO da auditoria de 28/09/2026, corrigido aqui: event_scores.
     # piso_aplicado/teto_aplicado são numeric(6,2) no banco, mas esta
@@ -230,7 +245,7 @@ def montar_memoria_calculo_vinculo(sig: SignaisVinculo, justificativa: List[str]
     return {
         "gatilhos_aplicados": gatilhos,
         "redutores_aplicados": redutores,
-        "piso_aplicado": 5.0 if piso_disparado else None,
+        "piso_aplicado": float(PISO_CADEIA_MINERAL) if piso_disparado else None,
         "teto_aplicado": None,  # vínculo só tem teto de acumulação (10), já refletido no próprio pontos
     }
 
@@ -278,11 +293,11 @@ def score_gravidade(sig: SignaisGravidade) -> Tuple[float, str]:
     if sig.vitimas_evacuacao_bloqueio_ou_risco_comunidade:
         pontos += PESOS_GRAVIDADE["vitimas_evacuacao_bloqueio_ou_risco_comunidade"]
 
-    if pontos >= 7:
+    if pontos >= LIMITES_GRAVIDADE["alerta_imediato"]:
         nivel = "alerta_imediato"
-    elif pontos >= 4:
+    elif pontos >= LIMITES_GRAVIDADE["pauta_apuracao"]:
         nivel = "pauta_apuracao"
-    elif pontos >= 1:
+    elif pontos >= LIMITES_GRAVIDADE["registro_acompanhamento"]:
         nivel = "registro_acompanhamento"
     else:
         nivel = "arquivo_contextual"

@@ -80,6 +80,7 @@ _REGRAS_VERBO = [
     (r"\bcassad[oa]\b", "cassacao"),
     (r"\bautorizar\b|\bdeferid[oa]\b", "concessao_outorga"),
 ]
+_REGRAS_VERBO = cartas_config.valor("outorgas-agua", "modulos.M6.classificacao.regras_verbo", _REGRAS_VERBO)
 
 
 def classificar_ato(trecho_literal: str) -> str:
@@ -125,6 +126,12 @@ _TERMOS_NAO_MINERAL_EXPLICITO = [
 _TERMOS_NAO_MINERAL_EXPLICITO = cartas_config.valor("outorgas-agua", "modulos.M6.vinculo.termos_nao_mineral_explicito", _TERMOS_NAO_MINERAL_EXPLICITO)
 
 
+# "mina" só vale como palavra inteira: como pedaço de palavra casaria com "determina", "Minas Gerais",
+# "mineiro" e daria vínculo mineral por acidente (a carta exige evidência de finalidade/atividade).
+_TERMOS_PALAVRA_INTEIRA = ["mina"]
+_TERMOS_PALAVRA_INTEIRA = cartas_config.valor("outorgas-agua", "modulos.M6.vinculo.termos_palavra_inteira", _TERMOS_PALAVRA_INTEIRA)
+
+
 @dataclass
 class SinaisVinculoMineral:
     titular: str = ""
@@ -136,6 +143,15 @@ class SinaisVinculoMineral:
 VINCULO_CONFIRMADO = "confirmado"
 VINCULO_NAO_MINERAL_CONFIRMADO = "nao_mineral_confirmado"
 VINCULO_INDETERMINADO = "indeterminado"
+
+# Para onde vai o evento novo conforme o vínculo (Carta de Homologação M6-V1.0 §5, caso Codemig): só o vínculo
+# comprovadamente não mineral é descartado; "indeterminado" fica em apuração.
+STATUS_POR_VINCULO = {
+    "confirmado": "em_apuracao",
+    "nao_mineral_confirmado": "descartado",
+    "indeterminado": "em_apuracao",
+}
+STATUS_POR_VINCULO = cartas_config.valor("outorgas-agua", "modulos.M6.encaminhamento.status_por_vinculo", STATUS_POR_VINCULO)
 
 
 def tem_vinculo_mineral(sinais: SinaisVinculoMineral) -> tuple:
@@ -165,9 +181,8 @@ def tem_vinculo_mineral(sinais: SinaisVinculoMineral) -> tuple:
         sinais.finalidade_uso, sinais.atividade_associada, sinais.texto_livre
     ]))
 
-    # "mina" só vale como palavra inteira: como pedaço de palavra casaria com "determina", "Minas Gerais",
-    # "mineiro" e daria vínculo mineral por acidente (a carta exige evidência de finalidade/atividade).
-    if any(re.search(r"\bmina\b", corpo) if termo == "mina" else termo in corpo for termo in _TERMOS_MINERAL):
+    if any(re.search(rf"\b{re.escape(termo)}\b", corpo) if termo in _TERMOS_PALAVRA_INTEIRA else termo in corpo
+           for termo in _TERMOS_MINERAL):
         return VINCULO_CONFIRMADO, "finalidade/atividade documentada contém termo de vínculo mineral"
 
     if any(termo in corpo for termo in _TERMOS_NAO_MINERAL_EXPLICITO):

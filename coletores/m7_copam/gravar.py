@@ -21,17 +21,21 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "comum"))
 
 import acesso
+import cartas_config
 import log_busca
+import regra_execucao
 import rotas
 
 import db_writer
+import discovery
 import main as coletor
 import planejamento
 
 MAX_REQUISICOES = 150
+MAX_REQUISICOES = cartas_config.valor("pautas-copam", "modulos.M7.execucao.max_requisicoes", MAX_REQUISICOES)
 
 
-def ler_fonte(acessador, hoje: Optional[date] = None, dias_atras: int = 30,
+def ler_fonte(acessador, hoje: Optional[date] = None, dias_atras: int = discovery.DIAS_ATRAS,
               reunioes: Optional[List[str]] = None) -> List[dict]:
     saida = coletor.coletar(hoje=hoje, dias_atras=dias_atras, acessador=acessador)
     if not reunioes:
@@ -96,7 +100,7 @@ def gravar_evento(sb, evento: dict, hashes: dict, execucao_id: str, fonte: dict)
     return "atualizado" if acrescentou else "identico"
 
 
-def executar(sb, acessador, ambiente: str = "piloto", hoje: Optional[date] = None, dias_atras: int = 30,
+def executar(sb, acessador, ambiente: str = "piloto", hoje: Optional[date] = None, dias_atras: int = discovery.DIAS_ATRAS,
              reunioes: Optional[List[str]] = None) -> dict:
     fonte = db_writer.buscar_fonte(sb)
     id_execucao = f"M7-{datetime.now(timezone.utc).strftime('%Y%m%d-%H%M%S')}"
@@ -115,6 +119,12 @@ def executar(sb, acessador, ambiente: str = "piloto", hoje: Optional[date] = Non
     try:
         lidas = ler_fonte(acessador, hoje, dias_atras, reunioes)
         plano = planejamento.planejar(lidas, db_writer.listar_eventos(sb, fonte["empresa_id"]))
+        if regra_execucao.preservar_existentes():
+            # Processo que já tem evento e voltou à pauta: nada é acrescentado, mas fica registrado para o editor.
+            antigos = [e for e in plano["eventos"] if e["event_id"] is not None]
+            totais["identico"] += len(antigos)
+            totais["preservados"] = [e["id_evento"] for e in antigos]
+            plano["eventos"] = [e for e in plano["eventos"] if e["event_id"] is None]
         hashes = abrir_documentos(acessador, plano)
         totais["pendencias"] = plano["pendencias"]
         for evento in plano["eventos"]:
@@ -124,7 +134,7 @@ def executar(sb, acessador, ambiente: str = "piloto", hoje: Optional[date] = Non
                 totais["erros"].append({"id_evento": evento["id_evento"], "erro": f"{type(e).__name__}: {e}"[:300]})
         # O banco exige analisados = identicos + atualizados + novos + duplicatas + descartados.
         db_writer.registrar_log_coleta(sb, execucao_id, fonte["id"], {
-            "brutos": plano["aparicoes"], "filtrados": len(plano["eventos"]),
+            "brutos": plano["aparicoes"], "filtrados": len(plano["eventos"]) + len(totais.get("preservados", [])),
             "analisados": totais["novo"] + totais["atualizado"] + totais["identico"],
             "novos": totais["novo"], "atualizados": totais["atualizado"], "identicos": totais["identico"],
             "descartados": 0, "erros": len(totais["erros"])}, fonte["empresa_id"])
@@ -153,7 +163,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     p.add_argument("--gravar", action="store_true", help="grava no banco; sem esta opção, só simula")
     p.add_argument("--reuniao", action="append", help="id da reunião (view-externo?id=); pode repetir")
     p.add_argument("--hoje", help="YYYY-MM-DD (padrão: hoje local)")
-    p.add_argument("--dias-atras", type=int, default=30)
+    p.add_argument("--dias-atras", type=int, default=discovery.DIAS_ATRAS)
     p.add_argument("--ambiente", default="piloto", choices=["piloto", "homologacao", "producao"])
     p.add_argument("--eventos-existentes", metavar="ARQUIVO",
                    help="JSON com id_evento, processo e municipio dos eventos M7; simula sem tocar no banco")

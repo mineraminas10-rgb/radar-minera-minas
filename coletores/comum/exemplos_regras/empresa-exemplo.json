@@ -1,0 +1,278 @@
+{
+  "schema": "radar-sementes-regras/1",
+  "empresa": "empresa-exemplo",
+  "nota": "Empresa e fontes fictícias. Só para os testes dos adaptadores genéricos.",
+  "regras": [
+    {
+      "carteira": "Exemplo",
+      "fonte_nova": "exemplo",
+      "nome": "Compras do órgão de exemplo",
+      "tipo_evento": "licitacao_exemplo",
+      "config": {
+        "schema": "radar-regra/1",
+        "chave": "exemplo-processos",
+        "adaptador": "json-listagem",
+        "descricao": "Processos de compra de um órgão fictício.",
+        "execucao": {
+          "dias_semana": [
+            "seg",
+            "ter",
+            "qua",
+            "qui",
+            "sex"
+          ],
+          "timeout_minutos": 15,
+          "ordem": 100
+        },
+        "captura": {
+          "metodo": "POST",
+          "corpo": {
+            "filter": {}
+          },
+          "lista": "data",
+          "pagina": {
+            "onde": "corpo",
+            "campo": "offset",
+            "inicio": 0,
+            "passo": 20,
+            "max_paginas": 15,
+            "total_registros": "meta.count"
+          },
+          "campos": {
+            "id": "id",
+            "numero": "auctionNumber",
+            "objeto": "simpleDescription",
+            "unidade": "organizationUnitName",
+            "orgao": "organizationName",
+            "organizacao": "organizationId",
+            "estagio": "biddingStageId",
+            "tipo_cancelamento": "typeCancel",
+            "cancelado": "auctionCanceled",
+            "encerrado": "auctionFinished",
+            "disputa": "startDateTimeDispute",
+            "publicado": "auctionStartDate",
+            "atualizado": "dateTimeUpdate"
+          }
+        },
+        "identidade": {
+          "prefixo": "exemplo-processo-",
+          "campos": [
+            "id"
+          ]
+        },
+        "filtros": {
+          "incluir": [
+            {
+              "nome": "organizacao_exemplo",
+              "campo": "organizacao",
+              "igual": [
+                "1631"
+              ]
+            }
+          ],
+          "excluir": []
+        },
+        "novidade": {
+          "vigiar": [
+            "estagio",
+            "tipo_cancelamento",
+            "cancelado",
+            "encerrado",
+            "disputa",
+            "atualizado"
+          ]
+        },
+        "evento": {
+          "tipo_evento": "licitacao_exemplo",
+          "titulo": "Órgão, processo {numero}: {objeto}",
+          "mapa": {
+            "processo": "numero",
+            "data_publicacao": "publicado",
+            "resumo_factual": "objeto"
+          },
+          "fixos": {
+            "empresa": "Órgão"
+          },
+          "url": "https://exemplo.test/pesquisa"
+        },
+        "pontuacao": {
+          "base": 20,
+          "gatilhos": [
+            {
+              "nome": "cancelado_ou_suspenso",
+              "quando": {
+                "campo": "cancelado",
+                "igual": [
+                  "1"
+                ]
+              },
+              "pontos": 30
+            },
+            {
+              "nome": "alienacao_concessao_ou_obra",
+              "quando": {
+                "campos": [
+                  "objeto"
+                ],
+                "termos": [
+                  "alienação",
+                  "concessão",
+                  "obra",
+                  "mineral",
+                  "pavilhão"
+                ]
+              },
+              "pontos": 30
+            }
+          ],
+          "redutores": [],
+          "tetos": [],
+          "pisos": []
+        },
+        "encaminhamento": {
+          "status_inicial": "em_apuracao",
+          "revisao_inicial": "Pendente",
+          "prioridades_fila": [
+            "A",
+            "B"
+          ],
+          "ia": "clique_humano"
+        }
+      }
+    },
+    {
+      "carteira": "Exemplo",
+      "fonte": "00000000-0000-0000-0000-000000000002",
+      "nome": "Despesas do órgão de exemplo",
+      "tipo_evento": "despesa_exemplo",
+      "config": {
+        "schema": "radar-regra/1",
+        "chave": "exemplo-despesas-orcamentarias",
+        "adaptador": "ckan-datastore",
+        "descricao": "Despesas de um órgão fictício.",
+        "execucao": {
+          "dias_semana": [
+            "seg"
+          ],
+          "timeout_minutos": 15,
+          "ordem": 100
+        },
+        "captura": {
+          "url": "https://dados.exemplo.test/api/3/action/datastore_search",
+          "resource_id": "00000000-0000-0000-0000-000000000001",
+          "limite": 1000,
+          "max_paginas": 10,
+          "campos": {
+            "data": "DT_MOVIMENTO",
+            "empenho": "NUMERO_EMPENHO",
+            "elemento": "ELEMENTO_DESPESA",
+            "credor": "NOME_CREDOR",
+            "documento": "NUM_DOCUMENTO_CREDOR",
+            "instrumento": "COD_INSTRUMENTO_JURIDICO",
+            "modalidade": "MODALIDADE_LICITACAO",
+            "licitacao": "NUMERO_LICITACAO",
+            "emenda": "NUMERO_EMENDA",
+            "empenhado": "VL_EMPENHADO",
+            "liquidado": "VL_LIQUIDADO",
+            "pago": "VL_PAGO"
+          }
+        },
+        "identidade": {
+          "prefixo": "exemplo-empenho-",
+          "campos": [
+            "data",
+            "empenho",
+            "elemento"
+          ]
+        },
+        "filtros": {
+          "incluir": [],
+          "excluir": [
+            {
+              "nome": "pagamento_ao_proprio_orgao",
+              "campo": "documento",
+              "igual": [
+                "17.316.563/0001-96"
+              ]
+            }
+          ],
+          "janela": {
+            "campo": "data",
+            "dias_atras": 60,
+            "incluir_futuro": true,
+            "sem_data": "pendencia"
+          }
+        },
+        "novidade": {
+          "vigiar": [
+            "empenhado",
+            "liquidado",
+            "pago"
+          ]
+        },
+        "evento": {
+          "tipo_evento": "despesa_exemplo",
+          "titulo": "Órgão: empenho {empenho} para {credor}",
+          "mapa": {
+            "empresa": "credor",
+            "cnpj": "documento",
+            "data_evento": "data",
+            "modalidade": "modalidade",
+            "processo": "licitacao",
+            "instrumento": "instrumento",
+            "resumo_factual": "elemento"
+          },
+          "fixos": {
+            "municipio": "Cidade Exemplo"
+          },
+          "url": "https://dados.exemplo.test/dataset/despesas"
+        },
+        "pontuacao": {
+          "base": 5,
+          "gatilhos": [
+            {
+              "nome": "valor_a_partir_de_1_milhao",
+              "quando": {
+                "campo": "empenhado",
+                "minimo": 1000000
+              },
+              "pontos": 35
+            },
+            {
+              "nome": "valor_a_partir_de_10_milhoes",
+              "quando": {
+                "campo": "empenhado",
+                "minimo": 10000000
+              },
+              "pontos": 25
+            },
+            {
+              "nome": "emenda",
+              "quando": {
+                "campos": [
+                  "emenda"
+                ],
+                "termos": [
+                  "/20"
+                ]
+              },
+              "pontos": 15
+            }
+          ],
+          "redutores": [],
+          "tetos": [],
+          "pisos": []
+        },
+        "encaminhamento": {
+          "status_inicial": "em_apuracao",
+          "revisao_inicial": "Pendente",
+          "prioridades_fila": [
+            "A",
+            "B"
+          ],
+          "ia": "clique_humano"
+        }
+      }
+    }
+  ]
+}

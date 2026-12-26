@@ -22,6 +22,17 @@ MODULOS: Dict[str, dict] = {
         "preparar_env": {},
         "argumentos_fixos": [],
     },
+    "M7": {
+        "pasta": "m7_copam",
+        "programa": "gravar.py",   # main.py do M7 só lê; quem grava é o gravar.py
+        "pacotes_sistema": [],
+        "testes": ["test_discovery.py", "test_extractor.py", "test_main.py", "test_gravacao.py"],
+        "parametros": {"reuniao": ("--reuniao", str)},
+        "chaves": {},
+        "preparar": None,
+        "preparar_env": {},
+        "argumentos_fixos": ["--gravar"],
+    },
     "M8": {
         "pasta": "m8_acidentes",
         "pacotes_sistema": ["tesseract-ocr", "tesseract-ocr-por", "poppler-utils"],

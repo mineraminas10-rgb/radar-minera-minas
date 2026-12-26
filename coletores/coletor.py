@@ -15,9 +15,16 @@ Comandos (a partir da raiz do repositório):
         Valida as cartas, monta a linha de comando a partir da carta e roda o módulo.
         --simular só mostra o que rodaria, sem chamar nada.
 
+    python coletores/coletor.py planejar-regras [--empresas minera-minas] [--data AAAA-MM-DD]
+    python coletores/coletor.py rodar-regras [--empresas ...] [--regra CHAVE] [--captura ID] [--simular]
+                                             [--incluir-em-homologacao]
+        Caminho novo, orientado pelas carteiras: empresas, carteiras, regras e fontes vêm do Supabase
+        (comum/orquestrador.py). Só roda com RADAR_REGRAS_ORIGEM=supabase; planejar e --simular são livres.
+        --incluir-em-homologacao traz também regras desligadas, e só vale com --simular.
+
 Cartas da empresa: cartas/<empresa em minúsculas>/ se ela tiver cartas de coleta (schema radar-carta/1 com
 seção execucao); senão a carta-base (cartas/base). As cartas editoriais (cartas/mineraminas/) não contam.
-Não acessa rede nem banco por conta própria (quem acessa é o módulo chamado).
+`planejar` e `rodar` não acessam rede nem banco (quem acessa é o módulo chamado); os comandos de regras leem o banco.
 """
 from __future__ import annotations
 
@@ -172,7 +179,7 @@ def rodar(tema: str, empresa: Optional[str], ambiente: str, ajustes: Optional[di
     passos = []
     if mod["preparar"]:
         passos.append((list(mod["preparar"]), dict(env, **mod["preparar_env"])))
-    passos.append(([sys.executable, "main.py"] + args, env))
+    passos.append(([sys.executable, mod.get("programa", "main.py")] + args, env))
     print(f"[coletor] empresa={empresa or '-'} carta={tema} módulo={ex['modulo']} cartas={diretorio}")
     for cmd, env_passo in passos:
         if cmd[0] == "python":
@@ -185,6 +192,40 @@ def rodar(tema: str, empresa: Optional[str], ambiente: str, ajustes: Optional[di
             print(f"[coletor] carta {tema}: passo falhou (código {r.returncode}).")
             return r.returncode
     return 0
+
+
+def origem_das_regras() -> str:
+    """carta (padrão, comportamento atual) ou supabase (regras das carteiras). Voltar atrás é trocar a variável."""
+    v = (os.environ.get("RADAR_REGRAS_ORIGEM") or "carta").strip().lower()
+    if v not in ("carta", "supabase"):
+        raise ErroColetor(f"RADAR_REGRAS_ORIGEM={v!r} (aceitos: carta, supabase)")
+    return v
+
+
+def comando_regras(a, sb=None) -> int:
+    import orquestrador
+    if a.comando == "rodar-regras" and not a.simular and origem_das_regras() != "supabase":
+        raise ErroColetor("a coleta pelas regras das carteiras está desligada (RADAR_REGRAS_ORIGEM=carta); "
+                          "use --simular ou ligue a origem supabase depois da homologação")
+    if sb is None:
+        from supabase import create_client
+        sb = create_client(os.environ["SUPABASE_URL"], os.environ["SUPABASE_SERVICE_ROLE_KEY"])
+    dia = date.fromisoformat(a.data) if a.data else hoje_brasilia()
+    empresas = [e for e in a.empresas.replace(",", " ").split() if e] or None
+    status = ("em_homologacao", "rascunho") if a.incluir_em_homologacao else ()
+    if a.comando == "planejar-regras":
+        saida = orquestrador.plano(orquestrador.conjunto_do_dia(sb, dia, empresas, status))
+        if os.environ.get("GITHUB_OUTPUT"):
+            with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as f:
+                f.write(f"matriz={json.dumps(saida['capturas'], ensure_ascii=False)}\n")
+        falhou = False
+    else:
+        saida = orquestrador.rodar(sb, dia, a.ambiente, linha_de_comando, empresas, a.captura, a.regra, a.simular, status)
+        falhou = any(r["status"] == "falha" for r in saida["resultados"])
+    print(json.dumps(saida, ensure_ascii=False, indent=2, default=str))
+    for i in saida["invalidas"]:  # configuração inválida nunca passa em silêncio
+        print(f"::warning::[regras] {i.get('rotulo') or i.get('empresa')}: {'; '.join(i['erros'])}")
+    return 1 if falhou or saida["invalidas"] else 0
 
 
 def main(argv=None) -> int:
@@ -203,8 +244,20 @@ def main(argv=None) -> int:
     r.add_argument("--ambiente", default="piloto", choices=["piloto", "homologacao", "producao"])
     r.add_argument("--ajustes", default="", help='JSON com parâmetros desta rodada, ex.: {"limite": 3}')
     r.add_argument("--simular", action="store_true", help="só mostra o que rodaria")
+    for nome in ("planejar-regras", "rodar-regras"):
+        q = sub.add_parser(nome)
+        q.add_argument("--empresas", default="", help="ids ou slugs (vazio = todas as empresas ativas)")
+        q.add_argument("--data", default=None)
+        q.add_argument("--incluir-em-homologacao", action="store_true", help="traz regras desligadas; só para simular")
+        if nome == "rodar-regras":
+            q.add_argument("--ambiente", default="piloto", choices=["piloto", "homologacao", "producao"])
+            q.add_argument("--captura", default=None, help="só a captura com este identificador (ver planejar-regras)")
+            q.add_argument("--regra", default=None, help="só a regra com esta chave ou id")
+            q.add_argument("--simular", action="store_true", help="lê e avalia, mas não grava")
     a = ap.parse_args(argv)
     try:
+        if a.comando in ("planejar-regras", "rodar-regras"):
+            return comando_regras(a)
         if a.comando == "planejar":
             empresas = [e for e in a.empresas.replace(",", " ").split() if e]
             dia = date.fromisoformat(a.data) if a.data else hoje_brasilia()

@@ -1,0 +1,93 @@
+name: Coletor por regras das carteiras (homologação, só manual)
+
+# Lê no Supabase as empresas, carteiras, regras e fontes habilitadas e roda uma cópia por captura (não por regra:
+# a mesma leitura serve a todas as regras que a usam). Ver coletores/comum/orquestrador.py.
+#
+# NÃO substitui a rodada diária (radar_diario.yml), que continua pelas cartas em arquivo. Para gravar de verdade são
+# necessárias as duas coisas: simular = nao E a variável do repositório RADAR_REGRAS_ORIGEM = supabase.
+# Voltar atrás: apagar a variável (ou pôr `carta`). SEM AGENDAMENTO. Nenhuma chamada de IA.
+on:
+  workflow_dispatch:
+    inputs:
+      empresas:
+        description: 'Slugs separados por vírgula (vazio = todas as ativas)'
+        required: false
+        default: ''
+      simular:
+        description: 'sim = lê e avalia, não grava'
+        type: choice
+        options: ['sim', 'nao']
+        default: 'sim'
+      incluir_em_homologacao:
+        description: 'sim = traz regras ainda desligadas (só com simular = sim)'
+        type: choice
+        options: ['nao', 'sim']
+        default: 'nao'
+      ambiente:
+        description: 'Ambiente gravado nas execuções'
+        type: choice
+        options: ['homologacao', 'piloto', 'producao']
+        default: 'homologacao'
+
+concurrency:
+  group: radar-diario   # nunca ao mesmo tempo que a rodada diária
+  cancel-in-progress: false
+
+env:
+  PYTHONUNBUFFERED: '1'
+  RADAR_REGRAS_ORIGEM: ${{ vars.RADAR_REGRAS_ORIGEM || 'carta' }}
+  SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+  SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+  EMPRESAS: ${{ inputs.empresas }}
+  EXTRA: ${{ inputs.incluir_em_homologacao == 'sim' && '--incluir-em-homologacao' || '' }}
+
+jobs:
+  planejar:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      matriz: ${{ steps.plano.outputs.matriz }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install -r coletores/m6_outorgas/requirements.txt -r coletores/m8_acidentes/requirements.txt -r coletores/m9a_movimentacoes/requirements.txt
+      - name: Testes das regras
+        working-directory: coletores/comum
+        run: python -m unittest test_motor_regras test_adaptadores test_regra_execucao test_regras_js test_carta_paridade -v
+      - name: Regras de hoje
+        id: plano
+        run: python coletores/coletor.py planejar-regras --empresas "$EMPRESAS" $EXTRA || echo "::warning::há regra inválida; as válidas seguem"
+
+  coletar:
+    needs: planejar
+    if: ${{ needs.planejar.outputs.matriz != '' && needs.planejar.outputs.matriz != '[]' }}
+    name: ${{ matrix.fonte }} (${{ matrix.adaptador }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: ${{ matrix.timeout_minutos }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.planejar.outputs.matriz) }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Programas do sistema (LibreOffice no M6, OCR no M8)
+        if: ${{ matrix.adaptador == 'M6' || matrix.adaptador == 'M8' }}
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ${{ matrix.adaptador == 'M6' && 'libreoffice-writer' || 'tesseract-ocr tesseract-ocr-por poppler-utils' }}
+      - run: |
+          pip install -r coletores/m6_outorgas/requirements.txt -r coletores/m8_acidentes/requirements.txt -r coletores/m9a_movimentacoes/requirements.txt
+          for extra in m7_copam m11_legislativo_almg; do [ ! -f "coletores/$extra/requirements.txt" ] || pip install -r "coletores/$extra/requirements.txt"; done
+      - name: Certificado da ANM (só M9A)
+        if: ${{ matrix.adaptador == 'M9A' }}
+        continue-on-error: true
+        run: bash coletores/m9a_movimentacoes/cadeia_tls.sh
+      - name: Rodar a captura e as regras que a usam
+        env:
+          CAPTURA: ${{ matrix.captura }}
+          AMBIENTE: ${{ inputs.ambiente }}
+          SIMULAR: ${{ inputs.simular == 'nao' && inputs.incluir_em_homologacao == 'nao' && '--ambiente' || '--simular --ambiente' }}
+        run: python coletores/coletor.py rodar-regras --empresas "$EMPRESAS" --captura "$CAPTURA" $EXTRA $SIMULAR "$AMBIENTE"
