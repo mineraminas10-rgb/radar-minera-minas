@@ -80,10 +80,10 @@ def criar_evento(sb, id_evento: str, campos: dict, execucao_id: str, empresa_id:
     return r.data[0]["id"]
 
 
-def garantir_documento(sb, url: str, hash_documento: str, tipo: str, empresa_id: str,
-                       event_id: Optional[str] = None):
+def garantir_documento(sb, url: str, hash_documento: str, tipo: str, empresa_id: str, event_id: str):
     """(id, criado). Documento já gravado fica como está, inclusive o evento a que pertence.
-    Pauta e decisão valem para a reunião inteira: vão sem event_id e se ligam aos eventos pelas evidências."""
+    O banco recusa documento sem evento e aceita cada PDF uma vez só por empresa. Por isso pauta e decisão,
+    que valem para a reunião inteira, ficam no primeiro evento e se ligam aos demais pelas evidências."""
     r = (sb.table("documentos").select("id").eq("empresa_id", empresa_id).eq("url", url)
          .eq("hash_documento", hash_documento).limit(1).execute())
     if r.data:
