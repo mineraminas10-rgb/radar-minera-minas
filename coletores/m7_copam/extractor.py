@@ -25,7 +25,7 @@ _RE_ITEM = re.compile(
     r"(?<!\d)(\d{1,2}\.\d{1,2})(?!\d)\s+(?=[A-ZÁÉÍÓÚÂÊÔÃÕÇ])"
 )
 _RE_PROCESSO = re.compile(
-    r"PA(?:/SLA)?\s*/\s*N[ºo°]?\s*(\d{1,6}/\d{4}(?:/\d{1,4}/\d{4})?)",
+    r"\bPA(?:\s*/\s*SLA)?\s*/?\s*N[ºo°]?\s*(\d{1,6}/\d{4}(?:/\d{1,4}/\d{4})?)",
     re.IGNORECASE,
 )
 _RE_MUNICIPIO = re.compile(
@@ -34,6 +34,20 @@ _RE_MUNICIPIO = re.compile(
 # Retificação publicada: "Onde se lê:" (texto antigo) / "Leia-se:" (texto que vale), em início de linha.
 _RE_TRECHO = re.compile(r"^[ \t]*(?:(onde\s+se\s+l[êe])|(leia-se))\b", re.IGNORECASE | re.MULTILINE)
 _OMISSAO = "(...)"
+# Título da seção seguinte ("12. Processo Administrativo…", "16. Assuntos gerais"): onde o item acaba.
+_RE_SECAO = re.compile(r"(?:^[ \t]*|(?<=[.:;)])\s+)\d{1,2}\.\s+(?=[A-ZÁÉÍÓÚÂÊÔÃÕÇ])", re.MULTILINE)
+# Rodapé e cabeçalho que o SEI imprime em cada página; podem cair no meio de um item.
+_RE_LINHA_SEI = re.compile(
+    r"^[ \t]*(?:https?://www\.sei\.mg\.gov\.br/\S*.*|\d{2}/\d{2}/\d{4},? \d{2}:\d{2}\s+SEI/GOVMG.*)$\n?",
+    re.MULTILINE,
+)
+# Começo da descrição da atividade; o que vem entre a empresa e ela é o nome do projeto.
+_RE_ATIVIDADE = re.compile(
+    r"(?:atividades?\b|lavra\b|unidade de tratamento|extra[çc][ãa]o\b|pilhas?\b|postos?\b|disposi[çc][ãa]o\b|"
+    r"correias?\b|estradas?\b|barragem de conten|reaproveitamento\b|aparelhamento\b|formula[çc][ãa]o\b)",
+    re.IGNORECASE,
+)
+_RE_RAZAO_SOCIAL = re.compile(r"\b(?:ltda|s\.?\s?/?a|eireli|epp|me)\b\.?\s*$", re.IGNORECASE)
 _RE_SEM_DECISAO = re.compile(r"n[aã]o possui decis", re.IGNORECASE)
 
 
@@ -63,6 +77,8 @@ class ItemPauta:
     processo: Optional[str] = None
     municipio: Optional[str] = None
     trecho: Optional[str] = None  # "onde_se_le" | "leia_se" | None (pauta comum)
+    empresa: Optional[str] = None
+    projeto: Optional[str] = None  # None quando a pauta não traz nome de projeto reconhecível
 
 
 @dataclass
@@ -190,16 +206,40 @@ def _municipio_do_item(texto: str) -> Optional[str]:
     return re.sub(r"\s+", " ", matches[-1].group(1)).strip()
 
 
+def _empresa_e_projeto(texto: str):
+    """"11.2 Vale S.A. - Mina de Timbopeba (…) - Atividades…" -> ("Vale S.A.", "Mina de Timbopeba (…)").
+    O projeto só é devolvido quando a descrição da atividade aparece depois dele; na dúvida, None."""
+    partes = re.sub(r"^\d{1,2}\.\d{1,2}\s+", "", texto or "").split(" - ")
+    if len(partes) < 2:
+        return None, None
+    # A barra separa empresa de projeto ("AMG Brasil S.A./Ampliação…") ou de outra empresa ("X Ltda./Y Ltda.").
+    empresas, projeto = [], []
+    for i, nome in enumerate(re.split(r"(?<!\bS)/|/(?!A\b)", partes[0])):
+        (empresas if i == 0 or _RE_RAZAO_SOCIAL.search(nome) else projeto).append(nome.strip())
+    achou_atividade = False
+    for parte in partes[1:]:
+        if _RE_ATIVIDADE.match(parte):
+            achou_atividade = True
+            break
+        if _RE_MUNICIPIO.search(parte) or _RE_PROCESSO.search(parte):
+            break
+        projeto.append(parte.strip())
+    return "/".join(empresas) or None, (" - ".join(projeto) or None) if achou_atividade else None
+
+
 def extrair_itens_pauta(texto: str) -> List[ItemPauta]:
     """Segmenta itens numerados (11.1, 11.2…). Não inventa processo nem município."""
     if not texto:
         return []
+    texto = _RE_LINHA_SEI.sub("", texto)
+    secoes = [m.start() for m in _RE_SECAO.finditer(texto)]
     achados = list(_RE_ITEM.finditer(texto))
     marcas = [(m.start(), "onde_se_le" if m.group(1) else "leia_se") for m in _RE_TRECHO.finditer(texto)]
     itens: List[ItemPauta] = []
     for i, m in enumerate(achados):
         inicio = m.start()
         fim = achados[i + 1].start() if i + 1 < len(achados) else len(texto)
+        fim = min([fim] + [pos for pos in secoes if pos > inicio])
         trecho = next((t for pos, t in reversed(marcas) if pos < inicio), None)
         if trecho:
             # Na retificação, o item acaba na próxima marca ou na omissão "(...)".
@@ -208,6 +248,7 @@ def extrair_itens_pauta(texto: str) -> List[ItemPauta]:
             fim = omissao if omissao != -1 else fim
         bloco = re.sub(r"\s+", " ", texto[inicio:fim]).strip()
         numero = m.group(1)
+        empresa, projeto = _empresa_e_projeto(bloco)
         itens.append(
             ItemPauta(
                 numero=numero,
@@ -215,6 +256,8 @@ def extrair_itens_pauta(texto: str) -> List[ItemPauta]:
                 processo=_processo_do_item(bloco),
                 municipio=_municipio_do_item(bloco),
                 trecho=trecho,
+                empresa=empresa,
+                projeto=projeto,
             )
         )
     return itens
