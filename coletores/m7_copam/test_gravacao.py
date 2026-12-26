@@ -65,6 +65,9 @@ class Consulta:
             for c in OBRIGATORIAS.get(self.tabela, ()):
                 if self.dados.get(c) is None:
                     raise RuntimeError(f"{self.tabela}.{c} é obrigatória")
+            if self.tabela in ("documentos", "evidencias"):  # gatilho trg_deriva_empresa
+                if not any(e["id"] == self.dados.get("event_id") for e in self.banco.tabelas["events"]):
+                    raise RuntimeError("evento_inexistente_ou_sem_empresa")
             chave = UNICAS.get(self.tabela)
             if chave and any(all(x[c] == self.dados[c] for c in chave) for x in linhas):
                 raise RuntimeError(f"duplicate key em {self.tabela}")
@@ -215,7 +218,7 @@ class TestGravacao(unittest.TestCase):
         (ev,) = b.tabelas["events"]
         self.assertEqual((ev["modulo"], ev["empresa_id"], ev["carteira_id"]), ("M7_copam_cmi", EMP, CART))
         docs = {d["url"]: d for d in b.tabelas["documentos"]}
-        self.assertEqual({u: d["event_id"] for u, d in docs.items()}, {"p.pdf": None, "doc.pdf": ev["id"], "dec.pdf": None})
+        self.assertEqual({u: d["event_id"] for u, d in docs.items()}, dict.fromkeys(("p.pdf", "doc.pdf", "dec.pdf"), ev["id"]))
         self.assertEqual([e["campo_sustentado"] for e in b.tabelas["evidencias"]], ["item_pauta", "decisao_da_reuniao_publicada"])
         (marco,) = b.tabelas["timeline_processual"]
         self.assertEqual((marco["tipo_marco"], marco["data_marco"]), ("documento", "2026-12-23"))
@@ -245,11 +248,24 @@ class TestGravacao(unittest.TestCase):
         self.assertEqual({t for t, _ in b.updates}, {"execucoes"})
         self.assertEqual(b.tabelas["timeline_processual"][0]["event_id"], copia["id"])
 
-    def test_pauta_compartilhada_entra_uma_vez_e_nao_troca_de_evento(self):
+    def test_pauta_compartilhada_entra_uma_vez_e_fica_no_primeiro_evento(self):
         b = Banco()
         self.rodar(b, [reuniao(itens=[item(), item("12.1", "18251/2026", "Itabira")])])
         self.assertEqual((b.n("events"), b.n("documentos"), b.n("evidencias")), (2, 1, 2))
-        self.assertIsNone(b.tabelas["documentos"][0]["event_id"])
+        self.assertEqual(b.tabelas["documentos"][0]["event_id"], b.tabelas["events"][0]["id"])
+        self.assertEqual({v["documento_id"] for v in b.tabelas["evidencias"]}, {b.tabelas["documentos"][0]["id"]})
+
+    def test_nova_rodada_completa_evento_que_ficou_sem_documentos(self):
+        b = Banco()
+        reunioes = [reuniao(documentos=[self.DOC])]
+        with mock.patch.object(db_writer, "garantir_documento", side_effect=RuntimeError("banco recusou")):
+            self.assertEqual(len(self.rodar(b, reunioes)["erros"]), 1)
+        self.assertEqual((b.n("events"), b.n("documentos")), (1, 0))
+        copia = dict(b.tabelas["events"][0])
+        r = self.rodar(b, reunioes)
+        self.assertEqual((r["novo"], r["atualizado"], r["erros"]), (0, 1, []))
+        self.assertEqual([b.n(t) for t in ("events", "documentos", "evidencias", "timeline_processual")], [1, 2, 1, 1])
+        self.assertEqual(b.tabelas["events"], [copia])
 
     def test_bloqueio_nao_grava_evento_e_fica_registrado(self):
         b = Banco()

@@ -72,7 +72,8 @@ def gravar_evento(sb, evento: dict, hashes: dict, execucao_id: str, fonte: dict)
     for a in evento["aparicoes"]:
         evidencia_do_item = None
         for ev in a["evidencias"]:
-            doc_id, _ = db_writer.garantir_documento(sb, ev["url_pauta"], hashes[ev["url_pauta"]], "pauta_copam", emp)
+            doc_id, _ = db_writer.garantir_documento(sb, ev["url_pauta"], hashes[ev["url_pauta"]], "pauta_copam", emp,
+                                                      event_id)
             ev_id, criada = db_writer.garantir_evidencia(sb, event_id, doc_id, ev["campo"], ev["trecho_literal"], emp)
             acrescentou |= criada
             if ev["trecho_literal"] == a["item"]["texto"]:
@@ -80,11 +81,12 @@ def gravar_evento(sb, evento: dict, hashes: dict, execucao_id: str, fonte: dict)
         for d in a["documentos"]:
             if d["url"] in hashes:
                 acrescentou |= db_writer.garantir_documento(sb, d["url"], hashes[d["url"]], "documento_item_pauta",
-                                                            emp, event_id=event_id)[1]
+                                                            emp, event_id)[1]
         for d in a["decisoes"]:
             if d["url"] in hashes:
                 # O trecho é o nome do link publicado; o conteúdo da decisão não é interpretado.
-                doc_id, _ = db_writer.garantir_documento(sb, d["url"], hashes[d["url"]], "decisao_copam", emp)
+                doc_id, _ = db_writer.garantir_documento(sb, d["url"], hashes[d["url"]], "decisao_copam", emp,
+                                                          event_id)
                 acrescentou |= db_writer.garantir_evidencia(sb, event_id, doc_id, "decisao_da_reuniao_publicada",
                                                             d["nome"] or d["url"], emp)[1]
         acrescentou |= db_writer.garantir_marco_pauta(sb, event_id, a["data"], a["numero"], a["titulo_reuniao"],
