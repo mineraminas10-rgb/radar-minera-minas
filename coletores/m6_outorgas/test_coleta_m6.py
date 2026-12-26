@@ -283,6 +283,7 @@ class TestColetaDePontaAPonta(unittest.TestCase):
         self.assertEqual(self.final["status"], "concluída")
         eventos = {e["id_evento"]: e for e in sb.store["events"]}
         self.assertEqual(len(eventos), 3)
+        self.assertEqual({e["fonte_id"] for e in eventos.values()}, {"SRC"})
         gsm = eventos["igam-m6-portaria-150100505522026"]
         self.assertEqual(gsm["status_editorial"], "em_apuracao")          # nome "Mineração" não vira vínculo
         self.assertEqual(gsm["tipo_evento"], "anulacao")

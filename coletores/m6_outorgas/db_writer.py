@@ -112,7 +112,7 @@ def buscar_evento_por_id_evento(sb: Client, id_evento: str, empresa_id: str) -> 
 
 
 def upsert_evento(sb: Client, id_evento: str, campos: dict, execucao_id: str,
-                   empresa_id: Optional[str] = None) -> tuple:
+                   empresa_id: Optional[str] = None, fonte_id: Optional[str] = None) -> tuple:
     """Retorna (event_id, criado: bool). Chave de negócio: carta §44.6,
     'a chave de correspondência deve combinar, por ordem de força,
     processo, portaria, CNPJ, empreendimento, município [...]' — quem
@@ -123,7 +123,8 @@ def upsert_evento(sb: Client, id_evento: str, campos: dict, execucao_id: str,
     if existente is None:
         payload = {
             "id_evento": id_evento, "modulo": MODULO,
-            "execucao_criacao_id": execucao_id, "empresa_id": empresa_id, "carteira_id": carteira_id, **campos,
+            "execucao_criacao_id": execucao_id, "empresa_id": empresa_id, "carteira_id": carteira_id,
+            "fonte_id": fonte_id, **campos,
         }
         r = sb.table("events").insert(payload).execute()
         return r.data[0]["id"], True

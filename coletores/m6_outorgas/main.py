@@ -103,7 +103,8 @@ def construir_id_evento(processo_ou_portaria: str) -> str:
     return f"igam-m6-{chave}"
 
 
-def processar_ato(sb, execucao_id: str, ato: AtoParaProcessar, empresa_id: Optional[str] = None) -> dict:
+def processar_ato(sb, execucao_id: str, ato: AtoParaProcessar, empresa_id: Optional[str] = None,
+                  fonte_id: Optional[str] = None) -> dict:
     """Processa um ato já segmentado. Retorna um resumo da ação tomada
     (para a reconciliação do log_coleta em run())."""
     id_evento = construir_id_evento(ato.processo_ou_portaria)
@@ -139,7 +140,8 @@ def processar_ato(sb, execucao_id: str, ato: AtoParaProcessar, empresa_id: Optio
         "status_editorial": status_editorial,
         "url_oficial": ato.url_documento,
     }
-    event_id, criado = db_writer.upsert_evento(sb, id_evento, campos_evento, execucao_id, empresa_id=empresa_id)
+    event_id, criado = db_writer.upsert_evento(sb, id_evento, campos_evento, execucao_id, empresa_id=empresa_id,
+                                               fonte_id=fonte_id)
 
     # Evidência do verbo decisório literal — sempre gravada, mineral ou não
     # (é a prova de PORQUE a classificação foi essa, carta §23.1).
@@ -256,7 +258,7 @@ def run(sb, atos: list, execucao_id: str, source_id: str, empresa_id: Optional[s
               "descartados": 0, "erros": 0}
     resultados = []
     for ato in atos:
-        r = processar_ato(sb, execucao_id, ato, empresa_id=empresa_id)
+        r = processar_ato(sb, execucao_id, ato, empresa_id=empresa_id, fonte_id=source_id)
         resultados.append(r)
         if r["acao"] == "descartado":
             resumo["descartados"] += 1
@@ -380,7 +382,8 @@ def coletar(ambiente: str = "piloto", limite: int = None, reverificar: bool = Fa
                         continue
                     for a in atos:
                         try:
-                            res = processar_ato(sb, execucao_id, _ato_para_processar(a, doc.url_documento), empresa_id=empresa_id)
+                            res = processar_ato(sb, execucao_id, _ato_para_processar(a, doc.url_documento), empresa_id=empresa_id,
+                                                fonte_id=source_id)
                         except Exception as e:
                             res = {"acao": "erro", "processo_ou_portaria": a.processo_ou_portaria, "erro": str(e)}
                         res["documento"] = doc.nome_arquivo
