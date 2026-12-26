@@ -43,8 +43,8 @@ VERSAO_COLETOR = "m6-outorgas-v0.1"
 VERSAO_SCORE = "SCORE-M6-V1"
 VERSAO_SCORE = cartas_config.valor("outorgas-agua", "modulos.M6.score.versao_regra", VERSAO_SCORE)
 # True = reprocessar NÃO mexe em status_editorial/revisao_humana de evento que já existe (como o M8 faz).
-# False é o comportamento atual deste módulo; mudar é decisão editorial, na regra da carteira.
-PRESERVA_REVISAO_HUMANA = False
+# Decisão da Raphaela em 26/12/2026: antes, a rodada diária devolvia para "Pendente" o que já tinha sido revisado.
+PRESERVA_REVISAO_HUMANA = True
 PRESERVA_REVISAO_HUMANA = cartas_config.valor("outorgas-agua", "modulos.M6.encaminhamento.preserva_revisao_humana", PRESERVA_REVISAO_HUMANA)
 
 OBSERVACAO_PADRAO_NAO_LOCALIZADO = "Procurado no documento/fonte disponível e não localizado nesta rodada."

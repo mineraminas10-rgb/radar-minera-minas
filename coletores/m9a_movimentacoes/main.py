@@ -291,7 +291,7 @@ def processar_caso(sb, execucao_id: str, atos: list, empresa_id=None, fonte_id=N
         db_writer.upsert_caso_editorial(sb, id_evento, {
             "status_editorial": "arquivado",
             "status_enriquecimento": f"Fora da fila ativa: {motivo_fila}. Score bruto M9A={score}/10; faixa M9A={faixa}; prioridade da carteira={prioridade_final or 'PENDENTE'}.",
-        }, execucao_id, empresa_id=empresa_id)
+        }, execucao_id, empresa_id=empresa_id, recem_criado=True)
 
     # Pergunta 11 do checklist ('histórico relevante') — achado/correção de
     # 28/09/2026: busca em DUAS camadas, não só na tabela `events` (que só

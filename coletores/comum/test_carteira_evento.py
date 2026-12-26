@@ -94,6 +94,25 @@ class TestCarteiraNoEvento(unittest.TestCase):
                 getattr(db_writer(modulo), fn)(sb, "EV-1", {"titulo_fato": "y"}, EXEC, empresa_id=EMP, fonte_id="F1")
                 self.assertEqual(sb.tabelas["events"][0]["fonte_id"], "outra")
 
+    def test_reprocessar_nao_apaga_a_revisao(self):
+        for modulo, fn in self.casos():
+            with self.subTest(modulo=modulo):
+                sb = SB([{"id": "e1", "id_evento": "EV-1", "empresa_id": EMP, "carteira_id": CART, "titulo_fato": "x",
+                          "status_editorial": "pronto_para_publicar", "revisao_humana": "Dispensada pela IA"}])
+                getattr(db_writer(modulo), fn)(sb, "EV-1", {"titulo_fato": "y", "status_editorial": "em_apuracao",
+                                                            "revisao_humana": "Pendente"}, EXEC, empresa_id=EMP)
+                ev = sb.tabelas["events"][0]
+                self.assertEqual((ev["status_editorial"], ev["revisao_humana"], ev["titulo_fato"]),
+                                 ("pronto_para_publicar", "Dispensada pela IA", "y"))
+                self.assertEqual([a["campo_alterado"] for a in sb.tabelas["auditoria_correcoes"]], ["titulo_fato"])
+
+    def test_m9a_ainda_arquiva_o_evento_que_acabou_de_criar(self):
+        dbw = db_writer("m9a_movimentacoes")
+        sb = SB()
+        dbw.upsert_caso_editorial(sb, "EV-1", {"status_editorial": "em_apuracao"}, EXEC, empresa_id=EMP)
+        dbw.upsert_caso_editorial(sb, "EV-1", {"status_editorial": "arquivado"}, EXEC, empresa_id=EMP, recem_criado=True)
+        self.assertEqual(sb.tabelas["events"][0]["status_editorial"], "arquivado")
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -123,7 +123,7 @@
         "limiar_grau_media": 0.4
       },
       "encaminhamento": {
-        "preserva_revisao_humana": false,
+        "preserva_revisao_humana": true,
         "status_por_vinculo": {
           "confirmado": "em_apuracao",
           "nao_mineral_confirmado": "descartado",
