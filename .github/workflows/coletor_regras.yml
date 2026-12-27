@@ -33,6 +33,10 @@ on:
         type: choice
         options: ['nao', 'sim']
         default: 'nao'
+      data:
+        description: 'AAAA-MM-DD, para simular a regra de outro dia da semana (só com simular = sim; vazio = hoje)'
+        required: false
+        default: ''
       ambiente:
         description: 'Ambiente gravado nas execuções'
         type: choice
@@ -51,6 +55,7 @@ env:
   EMPRESAS: ${{ inputs.empresas }}
   AGORA: ${{ (github.event_name == 'schedule' || inputs.agora == 'sim') && '--agora' || '' }}
   EXTRA: ${{ inputs.incluir_em_homologacao == 'sim' && '--incluir-em-homologacao' || '' }}
+  DATA: ${{ inputs.data != '' && inputs.simular == 'sim' && format('--data {0}', inputs.data) || '' }}
 
 jobs:
   planejar:
@@ -69,7 +74,7 @@ jobs:
         run: python -m unittest test_motor_regras test_adaptadores test_regra_execucao test_regras_js test_carta_paridade test_agenda test_novidades test_execucao_generica test_sessoes_emendas test_enriquecimento -v
       - name: Regras de hoje
         id: plano
-        run: python coletores/coletor.py planejar-regras --empresas "$EMPRESAS" $EXTRA $AGORA || echo "::warning::há regra inválida; as válidas seguem"
+        run: python coletores/coletor.py planejar-regras --empresas "$EMPRESAS" $EXTRA $AGORA $DATA || echo "::warning::há regra inválida; as válidas seguem"
 
   coletar:
     needs: planejar
@@ -101,4 +106,4 @@ jobs:
           CAPTURA: ${{ matrix.captura }}
           AMBIENTE: ${{ inputs.ambiente }}
           SIMULAR: ${{ inputs.simular == 'nao' && inputs.incluir_em_homologacao == 'nao' && '--ambiente' || '--simular --ambiente' }}
-        run: python coletores/coletor.py rodar-regras --empresas "$EMPRESAS" --captura "$CAPTURA" $EXTRA $SIMULAR "$AMBIENTE"
+        run: python coletores/coletor.py rodar-regras --empresas "$EMPRESAS" --captura "$CAPTURA" $EXTRA $DATA $SIMULAR "$AMBIENTE"
