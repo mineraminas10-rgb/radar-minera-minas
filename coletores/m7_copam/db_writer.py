@@ -45,7 +45,7 @@ def listar_eventos(sb, empresa_id: str) -> List[dict]:
         raise RuntimeError("listar_eventos exige empresa_id (isolamento por empresa).")
     saida: List[dict] = []
     while True:
-        r = (sb.table("events").select("id, id_evento, processo, municipio").eq("empresa_id", empresa_id)
+        r = (sb.table("events").select("id, id_evento, processo, municipio, data_evento, status_editorial, created_at").eq("empresa_id", empresa_id)
              .eq("modulo", MODULO).order("id_evento").range(len(saida), len(saida) + PAGINA - 1).execute())
         saida.extend(r.data or [])
         if len(r.data or []) < PAGINA:
@@ -117,6 +117,14 @@ def garantir_evidencia(sb, event_id: str, documento_id: str, campo: str, trecho:
 def _chave_marco(trecho: Optional[str]):
     m = re.match(r"Item (\d+\.\d+) .*view-externo\?id=(\d+)$", trecho or "", re.DOTALL)
     return m.groups() if m else None
+
+
+def reunioes_do_evento(sb, event_id: str):
+    """({(item, id da reunião)}, data do último marco) que a linha do tempo do evento já registra."""
+    r = sb.table("timeline_processual").select("id, trecho_literal, data_marco").eq("event_id", event_id).execute()
+    linhas = r.data or []
+    return ({c for x in linhas if (c := _chave_marco(x.get("trecho_literal")))},
+            max((str(x["data_marco"])[:10] for x in linhas if x.get("data_marco")), default=None))
 
 
 def garantir_marco_pauta(sb, event_id: str, data: str, numero: str, titulo_reuniao: str, url_view: str,

@@ -134,10 +134,12 @@ def _erros_cond(onde: str, cond: Any, campos: set) -> List[str]:
 def campos_lidos(config: dict) -> set:
     if config.get("adaptador") == "almg-diario":
         return {"chave_ato", "proposicao", "rotulo", "tipo_proposicao", "numero", "ano", "tipo_ato", "data", "pagina",
-                "trecho", "vinculo", "arquivo"}
+                "trecho", "vinculo", "arquivo", "errata", "url_pdf"}
     captura = config.get("captura")
     campos = captura.get("campos") if isinstance(captura, dict) else None
-    return set(campos) if isinstance(campos, dict) else set()
+    detalhe = (captura.get("expandir") or {}) if isinstance(captura, dict) else {}
+    extra = detalhe.get("campos") if isinstance(detalhe, dict) else None
+    return (set(campos) if isinstance(campos, dict) else set()) | (set(extra) if isinstance(extra, dict) else set())
 
 
 def erros_regra_generica(config: dict) -> List[str]:
@@ -289,6 +291,12 @@ def pontuar(config: dict, campos: Mapping[str, Any]) -> tuple:
     return max(0.0, min(100.0, pontos)), {"base": p.get("base", 0), "gatilhos": gat, "redutores": red, "tetos": tetos, "pisos": pisos}
 
 
+def vigiar(config: dict, campos: Mapping[str, Any]) -> tuple:
+    """(campos vigiados, impressão): a impressão muda quando algum deles muda."""
+    v = {c: campos.get(c) for c in config["novidade"]["vigiar"]}
+    return v, hashlib.sha256(json.dumps(v, ensure_ascii=False, sort_keys=True, default=str).encode("utf-8")).hexdigest()
+
+
 def avaliar(config: dict, campos: Mapping[str, Any], bandas: Mapping[str, float], hoje: date) -> Avaliacao:
     ide = id_evento(config, campos)
     if ide is None:
@@ -328,10 +336,8 @@ def avaliar(config: dict, campos: Mapping[str, Any], bandas: Mapping[str, float]
         gravar[destino] = None if v is None or not str(v).strip() else str(v)
     if ev.get("url"):
         gravar["url_oficial"] = _preencher(ev["url"], campos)
-    vigiados = {c: campos.get(c) for c in config["novidade"]["vigiar"]}
+    vigiados, impressao = vigiar(config, campos)
     memoria["elegibilidade_fila_editorial"] = {
         "selecionavel": na_fila, "prioridade": prioridade, "ia": enc["ia"],
         "motivo": "prioridade_da_regra_na_fila" if na_fila else "abaixo_das_prioridades_da_fila"}
-    return Avaliacao("selecionado", motivo, ide, gravar, pontos, prioridade, memoria,
-                     hashlib.sha256(json.dumps(vigiados, ensure_ascii=False, sort_keys=True, default=str).encode("utf-8")).hexdigest(),
-                     vigiados)
+    return Avaliacao("selecionado", motivo, ide, gravar, pontos, prioridade, memoria, impressao, vigiados)

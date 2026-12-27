@@ -23,6 +23,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."
 import acesso
 import cartas_config
 import log_busca
+import novidades
 import regra_execucao
 import rotas
 
@@ -66,10 +67,39 @@ def abrir_documentos(acessador, plano: dict) -> dict:
     return {url: h for url, h in _hashes(acessador).items() if url not in ruins}
 
 
-def gravar_evento(sb, evento: dict, hashes: dict, execucao_id: str, fonte: dict) -> str:
-    """Grava um evento do plano. Devolve novo | atualizado | identico."""
+def separar_novidades(sb, evento: dict) -> List[dict]:
+    """Processo que já tem evento: deixa no plano só o que pode ser fato novo e devolve o que ficou de fora.
+
+    Reunião já registrada no evento continua no plano (a gravação não repete nada e pega decisão ou documento que saiu
+    depois). Reunião posterior ao último fato conhecido, ou à criação do evento, entra inteira. De reunião anterior que o evento não registra,
+    só a decisão publicada interessa: a pauta antiga é histórico e não se refaz."""
+    sabidas, ultima = db_writer.reunioes_do_evento(sb, evento["event_id"])
+    ultima = max([d for d in (ultima, str(evento.get("data_evento") or "")[:10]) if d], default=None)
+    criado = str(evento.get("created_at") or "")[:10]
+    ficam, fora = [], []
+    for a in evento["aparicoes"]:
+        data = a["data"] or ""
+        if (a["numero"], a["id_reuniao"]) in sabidas or ultima is None or data > ultima or (criado and data >= criado):
+            ficam.append(a)
+            continue
+        fora.append({"id_evento": evento["id_evento"], "id_reuniao": a["id_reuniao"], "item": a["numero"], "data": a["data"]})
+        if a["decisoes"]:
+            ficam.append({**a, "evidencias": [], "documentos": [], "so_decisao": True})
+    evento["aparicoes"] = ficam
+    return fora
+
+
+def gravar_evento(sb, evento: dict, hashes: dict, execucao_id: str, fonte: dict, acrescimos: Optional[list] = None) -> str:
+    """Grava um evento do plano. Devolve novo | atualizado | identico. `acrescimos` recebe o que entrou de novo."""
     emp = fonte["empresa_id"]
     event_id, acrescentou = evento["event_id"], False
+    acrescimos = [] if acrescimos is None else acrescimos
+
+    def anotar(tipo: str, a: dict, trecho: str, evidencia_id: Optional[str] = None) -> None:
+        acrescimos.append(novidades.resumo({"id": event_id, "id_evento": evento["id_evento"],
+                                            "status_editorial": evento.get("status_editorial")},
+                                           tipo, a["data"], trecho, evidencia_id))
+
     if event_id is None:
         event_id = db_writer.criar_evento(sb, evento["id_evento"], evento["campos"], execucao_id, emp,
                                           fonte["carteira_id"], fonte["id"])
@@ -84,17 +114,25 @@ def gravar_evento(sb, evento: dict, hashes: dict, execucao_id: str, fonte: dict)
                 evidencia_do_item = ev_id
         for d in a["documentos"]:
             if d["url"] in hashes:
-                acrescentou |= db_writer.garantir_documento(sb, d["url"], hashes[d["url"]], "documento_item_pauta",
-                                                            emp, event_id)[1]
+                if db_writer.garantir_documento(sb, d["url"], hashes[d["url"]], "documento_item_pauta", emp, event_id)[1]:
+                    acrescentou = True
+                    anotar("documento_do_item", a, d["nome"] or d["url"])
         for d in a["decisoes"]:
             if d["url"] in hashes:
                 # O trecho é o nome do link publicado; o conteúdo da decisão não é interpretado.
                 doc_id, _ = db_writer.garantir_documento(sb, d["url"], hashes[d["url"]], "decisao_copam", emp,
                                                           event_id)
-                acrescentou |= db_writer.garantir_evidencia(sb, event_id, doc_id, "decisao_da_reuniao_publicada",
-                                                            d["nome"] or d["url"], emp)[1]
-        acrescentou |= db_writer.garantir_marco_pauta(sb, event_id, a["data"], a["numero"], a["titulo_reuniao"],
-                                                      a["url_view"], evidencia_do_item, emp)
+                ev_id, criada = db_writer.garantir_evidencia(sb, event_id, doc_id, "decisao_da_reuniao_publicada",
+                                                             d["nome"] or d["url"], emp)
+                if criada:
+                    acrescentou = True
+                    anotar("decisao_publicada", a, d["nome"] or d["url"], ev_id)
+        if a.get("so_decisao"):
+            continue
+        if db_writer.garantir_marco_pauta(sb, event_id, a["data"], a["numero"], a["titulo_reuniao"], a["url_view"],
+                                          evidencia_do_item, emp):
+            acrescentou = True
+            anotar("nova_passagem_em_pauta", a, a["item"]["texto"], evidencia_do_item)
     if evento["event_id"] is None:
         return "novo"
     return "atualizado" if acrescentou else "identico"
@@ -119,22 +157,25 @@ def executar(sb, acessador, ambiente: str = "piloto", hoje: Optional[date] = Non
     try:
         lidas = ler_fonte(acessador, hoje, dias_atras, reunioes)
         plano = planejamento.planejar(lidas, db_writer.listar_eventos(sb, fonte["empresa_id"]))
-        if regra_execucao.preservar_existentes():
-            # Processo que já tem evento e voltou à pauta: nada é acrescentado, mas fica registrado para o editor.
-            antigos = [e for e in plano["eventos"] if e["event_id"] is not None]
-            totais["identico"] += len(antigos)
-            totais["preservados"] = [e["id_evento"] for e in antigos]
-            plano["eventos"] = [e for e in plano["eventos"] if e["event_id"] is None]
+        preservar = regra_execucao.preservar_existentes()
+        if preservar:  # nada do evento é alterado; só entra o que a fonte trouxe de novo sobre ele
+            totais["novidades"], totais["anteriores"] = [], []
+            for e in plano["eventos"]:
+                if e["event_id"] is not None:
+                    totais["anteriores"] += separar_novidades(sb, e)
         hashes = abrir_documentos(acessador, plano)
         totais["pendencias"] = plano["pendencias"]
         for evento in plano["eventos"]:
             try:
-                totais[gravar_evento(sb, evento, hashes, execucao_id, fonte)] += 1
+                acrescimos: List[dict] = []
+                totais[gravar_evento(sb, evento, hashes, execucao_id, fonte, acrescimos)] += 1
+                if preservar and evento["event_id"] is not None:
+                    totais["novidades"] += acrescimos
             except Exception as e:  # noqa: BLE001 - um evento com erro não impede os demais
                 totais["erros"].append({"id_evento": evento["id_evento"], "erro": f"{type(e).__name__}: {e}"[:300]})
         # O banco exige analisados = identicos + atualizados + novos + duplicatas + descartados.
         db_writer.registrar_log_coleta(sb, execucao_id, fonte["id"], {
-            "brutos": plano["aparicoes"], "filtrados": len(plano["eventos"]) + len(totais.get("preservados", [])),
+            "brutos": plano["aparicoes"], "filtrados": len(plano["eventos"]),
             "analisados": totais["novo"] + totais["atualizado"] + totais["identico"],
             "novos": totais["novo"], "atualizados": totais["atualizado"], "identicos": totais["identico"],
             "descartados": 0, "erros": len(totais["erros"])}, fonte["empresa_id"])

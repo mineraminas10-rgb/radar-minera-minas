@@ -22,6 +22,10 @@ Comandos (a partir da raiz do repositório):
         (comum/orquestrador.py). Só roda com RADAR_REGRAS_ORIGEM=supabase; planejar e --simular são livres.
         --incluir-em-homologacao traz também regras desligadas, e só vale com --simular.
 
+    python coletores/coletor.py enriquecer --empresas minera-minas [--desde AAAA-MM-DD] [--limite 50] [--gravar]
+        Monta o dossiê dos eventos criados ou com prova nova desde a data (padrão: ontem). Usa só o que já está no banco:
+        não acessa fonte e não usa IA. Sem --gravar, só mostra. Com --gravar exige RADAR_REGRAS_ORIGEM=supabase.
+
 Cartas da empresa: cartas/<empresa em minúsculas>/ se ela tiver cartas de coleta (schema radar-carta/1 com
 seção execucao); senão a carta-base (cartas/base). As cartas editoriais (cartas/mineraminas/) não contam.
 `planejar` e `rodar` não acessam rede nem banco (quem acessa é o módulo chamado); os comandos de regras leem o banco.
@@ -214,18 +218,40 @@ def comando_regras(a, sb=None) -> int:
     empresas = [e for e in a.empresas.replace(",", " ").split() if e] or None
     status = ("em_homologacao", "rascunho") if a.incluir_em_homologacao else ()
     if a.comando == "planejar-regras":
-        saida = orquestrador.plano(orquestrador.conjunto_do_dia(sb, dia, empresas, status))
+        conjunto = orquestrador.conjunto_do_dia(sb, dia, empresas, status)
+        decisoes = []
+        if a.agora and not status:  # a matriz só traz o que está na vez; sem isto, o dia inteiro
+            conjunto.regras, decisoes = orquestrador.agendar(sb, conjunto, datetime.now(timezone.utc), a.forcar)
+        saida = {**orquestrador.plano(conjunto), "agenda": decisoes}
         if os.environ.get("GITHUB_OUTPUT"):
             with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as f:
                 f.write(f"matriz={json.dumps(saida['capturas'], ensure_ascii=False)}\n")
         falhou = False
     else:
-        saida = orquestrador.rodar(sb, dia, a.ambiente, linha_de_comando, empresas, a.captura, a.regra, a.simular, status)
+        saida = orquestrador.rodar(sb, dia, a.ambiente, linha_de_comando, empresas, a.captura, a.regra, a.simular, status,
+                                   agora=None if a.data else datetime.now(timezone.utc), forcar=a.forcar)
         falhou = any(r["status"] == "falha" for r in saida["resultados"])
     print(json.dumps(saida, ensure_ascii=False, indent=2, default=str))
     for i in saida["invalidas"]:  # configuração inválida nunca passa em silêncio
         print(f"::warning::[regras] {i.get('rotulo') or i.get('empresa')}: {'; '.join(i['erros'])}")
     return 1 if falhou or saida["invalidas"] else 0
+
+
+def comando_enriquecer(a, sb=None) -> int:
+    import enriquecimento
+    if a.gravar and origem_das_regras() != "supabase":
+        raise ErroColetor("gravar dossiês exige RADAR_REGRAS_ORIGEM=supabase")
+    if sb is None:
+        from supabase import create_client
+        sb = create_client(os.environ["SUPABASE_URL"], os.environ["SUPABASE_SERVICE_ROLE_KEY"])
+    desde = date.fromisoformat(a.desde) if a.desde else hoje_brasilia() - timedelta(days=1)
+    pedidas = {e.lower() for e in a.empresas.replace(",", " ").split()}
+    empresas = [e for e in sb.table("empresas").select("*").eq("ativa", True).execute().data if {str(e["id"]), e["slug"]} & pedidas]
+    if not empresas:
+        raise ErroColetor("nenhuma empresa ativa com esse nome")
+    saida = [enriquecimento.rodar(sb, e, desde, a.limite, a.gravar) for e in empresas]
+    print(json.dumps(saida, ensure_ascii=False, indent=2, default=str))
+    return 1 if any(x["erros"] for x in saida) else 0
 
 
 def main(argv=None) -> int:
@@ -248,14 +274,24 @@ def main(argv=None) -> int:
         q = sub.add_parser(nome)
         q.add_argument("--empresas", default="", help="ids ou slugs (vazio = todas as empresas ativas)")
         q.add_argument("--data", default=None)
+        q.add_argument("--forcar", action="store_true", help="lê de novo a fonte que já foi lida nesta ronda")
+        if nome == "planejar-regras":
+            q.add_argument("--agora", action="store_true", help="só as regras cuja ronda está aberta neste momento")
         q.add_argument("--incluir-em-homologacao", action="store_true", help="traz regras desligadas; só para simular")
         if nome == "rodar-regras":
             q.add_argument("--ambiente", default="piloto", choices=["piloto", "homologacao", "producao"])
             q.add_argument("--captura", default=None, help="só a captura com este identificador (ver planejar-regras)")
             q.add_argument("--regra", default=None, help="só a regra com esta chave ou id")
             q.add_argument("--simular", action="store_true", help="lê e avalia, mas não grava")
+    q = sub.add_parser("enriquecer")
+    q.add_argument("--empresas", required=True, help="ids ou slugs")
+    q.add_argument("--desde", default=None, help="AAAA-MM-DD (padrão: ontem)")
+    q.add_argument("--limite", type=int, default=50)
+    q.add_argument("--gravar", action="store_true", help="grava versões novas do dossiê; sem isto só mostra")
     a = ap.parse_args(argv)
     try:
+        if a.comando == "enriquecer":
+            return comando_enriquecer(a)
         if a.comando in ("planejar-regras", "rodar-regras"):
             return comando_regras(a)
         if a.comando == "planejar":

@@ -6,7 +6,10 @@ carteira ou fonte aparece neste código.
 Contrato da regra (regras_evento.config_json, schema radar-regra/1):
     chave            identidade estável da regra na carteira; editar cria nova `versao` com a mesma chave
     adaptador        componente técnico (adaptadores.json)
-    execucao         dias_semana, timeout_minutos, ordem, parametros (os do módulo)
+    execucao         dias_semana, timeout_minutos, ordem, parametros (os do módulo) e a agenda (agenda.py)
+    sessao           opcional, em regra genérica: acompanha sessões até o resultado (sessoes.py)
+    temas            opcional: chaves de carteira_temas que a regra monitora (cobertura e prioridade; não filtra nada)
+    enriquecimento   opcional: perguntas que o dossiê do evento responde (enriquecimento.py)
   regra de módulo (M6, M7, M8, M9A):
     modulos          a configuração editorial inteira do módulo, no formato da carta (cartas/base)
     herda            "carta-base" para completar com a carta-base o que faltar; ausente = tem de vir tudo
@@ -31,8 +34,11 @@ from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from typing import Any, Dict, Iterable, List, Optional
 
+import agenda
+import enriquecimento
+import sessoes
 from adaptadores import CATALOGO, erros_captura
-from motor_regras import erros_regra_generica
+from motor_regras import campos_lidos, erros_regra_generica
 from registro_modulos import DIAS_SEMANA, MODULOS, erros_execucao
 
 SCHEMA = "radar-regra/1"
@@ -42,10 +48,10 @@ AQUI = os.path.dirname(os.path.abspath(__file__))
 DIR_CARTA_BASE = os.path.join(os.path.dirname(os.path.dirname(AQUI)), "cartas", "base")
 STATUS_HOMOLOGACAO = ("rascunho", "em_homologacao", "homologada", "suspensa", "obsoleta")
 _RE_CHAVE = re.compile(r"^[a-z0-9][a-z0-9-]{2,79}$")
-_COMUNS = {"schema", "chave", "adaptador", "descricao", "execucao"}
+_COMUNS = {"schema", "chave", "adaptador", "descricao", "execucao", "temas", "enriquecimento"}
 _POR_TIPO = {
     "modulo": {"modulos", "herda", "usa_filtro"},
-    "generico": {"captura", "identidade", "filtros", "novidade", "evento", "pontuacao", "encaminhamento"},
+    "generico": {"captura", "identidade", "filtros", "novidade", "evento", "pontuacao", "encaminhamento", "sessao"},
     "filtro": {"filtro"},
 }
 
@@ -189,6 +195,13 @@ def _erros_config(config: Any) -> List[str]:
     if tipo != "filtro" and not isinstance(ex, dict):
         erros.append("execucao: ausente")
         ex = {}
+    if isinstance(ex, dict) and tipo != "filtro":
+        erros += agenda.erros(ex)
+    temas = config.get("temas", [])
+    if not isinstance(temas, list) or any(not isinstance(t, str) or not _RE_CHAVE.match(t) for t in temas) or len(set(temas)) != len(temas):
+        erros.append("temas: lista de chaves de tema da carteira, sem repetição")
+    if "enriquecimento" in config:
+        erros += enriquecimento.erros(config["enriquecimento"])
     ordem = (ex or {}).get("ordem", 100)
     if isinstance(ordem, bool) or not isinstance(ordem, int) or ordem < 0:
         erros.append(f"execucao.ordem: inteiro a partir de 0 (está {ordem!r})")
@@ -208,6 +221,8 @@ def _erros_config(config: Any) -> List[str]:
             erros.append(f"usa_filtro: {adaptador} aplica o filtro de descoberta; diga a chave da regra de filtro")
     elif tipo == "generico":
         erros += _erros_execucao_generica(ex)
+        if "sessao" in config:
+            erros += sessoes.erros(config["sessao"], campos_lidos(config))
         erros += erros_captura(adaptador, config.get("captura") or {})
         erros += erros_regra_generica(config)
     else:
@@ -418,6 +433,7 @@ class Grupo:
     """Uma captura e todas as regras que a usam."""
     captura: str
     regras: List[Regra]
+    leitura: str = ""       # mesma leitura da fonte, ainda que a configuração do módulo seja outra
 
     @property
     def principal(self) -> Regra:
@@ -428,7 +444,8 @@ def agrupar(regras: List[Regra]) -> List[Grupo]:
     """Junta regras que leem exatamente a mesma coisa.
 
     Módulo: mesma fonte e mesma configuração editorial (o módulo grava uma vez; as outras carteiras recebem o
-    evento por vínculo). Genérica: mesma leitura, ainda que filtros, notas e empresas sejam diferentes."""
+    evento por vínculo). Módulos com filtros diferentes ficam em grupos separados, mas com a mesma `leitura`: rodam na
+    mesma máquina e o segundo aproveita o que o primeiro baixou (acesso.py, RADAR_CACHE_CAPTURA). Genérica: mesma leitura, ainda que filtros, notas e empresas sejam diferentes."""
     grupos: Dict[str, Grupo] = {}
     for r in regras:
         if r.tipo == "filtro":
@@ -437,9 +454,10 @@ def agrupar(regras: List[Regra]) -> List[Grupo]:
             cfg = completar(r.config)
             chave = impressao([r.adaptador, r.fonte["id"], cfg["modulos"], cfg["execucao"].get("parametros") or {},
                                cfg.get("usa_filtro")])
+            leitura = impressao([r.adaptador, r.fonte["id"]])
         else:
-            chave = impressao([r.adaptador, r.config["captura"].get("url") or r.fonte["url_base"], r.config["captura"]])
-        grupos.setdefault(chave, Grupo(chave, [])).regras.append(r)
+            chave = leitura = impressao([r.adaptador, r.config["captura"].get("url") or r.fonte["url_base"], r.config["captura"]])
+        grupos.setdefault(chave, Grupo(chave, [], leitura)).regras.append(r)
     return list(grupos.values())
 
 

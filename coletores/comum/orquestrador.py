@@ -10,9 +10,10 @@ import os
 import subprocess
 import sys
 import tempfile
-from datetime import date
-from typing import Callable, List, Optional
+from datetime import date, datetime, timedelta, timezone
+from typing import Callable, Dict, List, Optional
 
+import agenda
 import execucao_generica
 import regra_execucao
 import regras_config
@@ -31,21 +32,87 @@ def conjunto_do_dia(sb, dia: date, empresas=None, incluir_status=()) -> Conjunto
 
 def filtrar(c: Conjunto, grupos: List[Grupo], captura: Optional[str], regra: Optional[str]) -> List[Grupo]:
     if captura:
-        grupos = [g for g in grupos if g.captura.startswith(captura)]
+        grupos = [g for g in grupos if g.captura.startswith(captura) or g.leitura.startswith(captura)]
     if regra:
-        grupos = [Grupo(g.captura, [r for r in g.regras if regra in (r.id, r.chave)]) for g in grupos]
+        grupos = [Grupo(g.captura, [r for r in g.regras if regra in (r.id, r.chave)], g.leitura) for g in grupos]
         grupos = [g for g in grupos if g.regras]
     return grupos
 
 
+JANELA_EXECUCOES = timedelta(days=35)
+
+
+def _ausente(e: Exception) -> bool:
+    """A tabela ou função ainda não existe (migração pendente): o orquestrador segue sem ela."""
+    t = str(e)
+    return any(x in t for x in ("PGRST205", "PGRST202", "42P01", "42883", "does not exist", "Could not find"))
+
+
+def execucoes_por_regra(sb, regras, agora: datetime) -> Dict[str, List[dict]]:
+    """Execuções recentes de cada versão de regra, em qualquer situação."""
+    saida: Dict[str, List[dict]] = {r.id: [] for r in regras}
+    desde = (agora - JANELA_EXECUCOES).isoformat()
+    for empresa in sorted({r.empresa["id"] for r in regras}):
+        lidas = 0
+        while True:
+            lote = (sb.table("execucoes").select("id, inicio, status_final, totais").eq("empresa_id", empresa)
+                    .gte("inicio", desde).order("id").range(lidas, lidas + regras_config.PAGINA - 1).execute().data) or []
+            for ex in lote:
+                for i in agenda.ids_da_execucao(ex) & set(saida):
+                    saida[i].append(ex)
+            lidas += len(lote)
+            if len(lote) < regras_config.PAGINA:
+                break
+    return saida
+
+
+def necessidades(sb, regras) -> dict:
+    """Prioridade dos temas e carteiras abaixo da meta. Só muda a ordem da rodada, nunca a quantidade de consultas."""
+    temas: Dict[tuple, int] = {}
+    abaixo = set()
+    try:
+        for t in regras_config._todas(sb, "carteira_temas"):
+            if t.get("situacao") == "ativo":
+                temas[(t["carteira_id"], t["chave"])] = t["prioridade"]
+        for c in sorted({r.carteira["id"] for r in regras}):
+            ind = sb.rpc("carteira_indicadores", {"p_carteira": c}).execute().data or {}
+            if ind.get("alertas") and {a["tipo"] for a in ind["alertas"]} & {"estoque_abaixo_da_meta", "producao_abaixo_da_meta"}:
+                abaixo.add(c)
+    except Exception as e:  # noqa: BLE001
+        if not _ausente(e):
+            print(f"[regras] aviso: prioridades editoriais não lidas ({type(e).__name__}: {e})"[:300], flush=True)
+    return {"temas": temas, "abaixo": abaixo}
+
+
+def agendar(sb, c: Conjunto, agora: datetime, forcar: bool = False) -> tuple:
+    """(regras da vez já ordenadas, decisões). Regra de filtro acompanha sempre; `forcar` ignora só o que já rodou."""
+    coletoras = [r for r in c.regras if r.tipo != "filtro"]
+    passadas = execucoes_por_regra(sb, coletoras, agora)
+    nec = necessidades(sb, coletoras)
+    decisoes, da_vez = [], []
+    for r in coletoras:
+        d = agenda.decidir(r.config["execucao"], agora, passadas[r.id])
+        if forcar and d.motivo in ("ronda_ja_feita", "intervalo_minimo", "tentativas_esgotadas_nesta_ronda"):
+            d = agenda.Decisao(True, "forcada_por_pessoa", d.atrasada, d.ultima)
+        decisoes.append({"regra": r.rotulo, "regra_id": r.id, **d.como_dict()})
+        if d.rodar:
+            temas = {k: p for (cart, k), p in nec["temas"].items() if cart == r.carteira["id"]}
+            da_vez.append((agenda.ordem(r, d, temas, nec["abaixo"]), r))
+    da_vez.sort(key=lambda x: x[0])
+    return [r for r in c.regras if r.tipo == "filtro"] + [r for _, r in da_vez], decisoes
+
+
 def plano(c: Conjunto) -> dict:
     """Retrato do que rodaria: serve à matriz do workflow, à conferência humana e ao registro da rodada."""
-    grupos = regras_config.agrupar(c.regras)
+    capturas: Dict[str, dict] = {}
+    for g in regras_config.agrupar(c.regras):  # uma máquina por leitura da fonte, ainda que haja módulos com filtros diferentes
+        item = capturas.setdefault(g.leitura, {
+            "captura": g.leitura[:16], "adaptador": g.principal.adaptador, "tipo": g.principal.tipo,
+            "fonte": g.principal.fonte.get("nome"), "regras": [], "timeout_minutos": 0})
+        item["regras"] += [r.rotulo for r in g.regras]
+        item["timeout_minutos"] = min(360, item["timeout_minutos"] + max(r.config["execucao"]["timeout_minutos"] for r in g.regras))
     return {
-        "manifesto": regras_config.manifesto(c.regras)["id"],
-        "capturas": [{"captura": g.captura[:16], "adaptador": g.principal.adaptador, "tipo": g.principal.tipo,
-                      "fonte": g.principal.fonte.get("nome"), "regras": [r.rotulo for r in g.regras],
-                      "timeout_minutos": max(r.config["execucao"]["timeout_minutos"] for r in g.regras)} for g in grupos],
+        "manifesto": regras_config.manifesto(c.regras)["id"], "capturas": list(capturas.values()),
         "invalidas": c.invalidas, "ignoradas": c.ignoradas, "avisos": c.avisos, "empresas_sem_regra": c.empresas_sem_regra}
 
 
@@ -86,11 +153,17 @@ def _rodar_modulo(grupo: Grupo, c: Conjunto, ambiente: str, id_manifesto: str, s
 
 def rodar(sb, dia: date, ambiente: str, linha_de_comando: Callable, empresas=None, captura: Optional[str] = None,
           regra: Optional[str] = None, simular: bool = False, incluir_status=(), sessao=None,
-          chamar: Callable = subprocess.run) -> dict:
-    """Roda as regras do dia. Falha de uma captura não impede as outras."""
+          chamar: Callable = subprocess.run, agora: Optional[datetime] = None, forcar: bool = False) -> dict:
+    """Roda as regras da vez. Falha de uma captura não impede as outras.
+
+    Com `agora`, vale a agenda de cada regra (rondas, janela, intervalos): o que já foi lido na ronda não é lido de
+    novo. Sem `agora` vale só o dia da semana. A simulação nunca consulta a agenda: serve para conferir a regra."""
     if incluir_status and not simular:
         raise RuntimeError("regra não homologada só pode ser simulada, nunca gravada")
     c = conjunto_do_dia(sb, dia, empresas, incluir_status)
+    decisoes: List[dict] = []
+    if agora is not None and not simular:
+        c.regras, decisoes = agendar(sb, c, agora, forcar)
     id_manifesto = regras_config.manifesto(c.regras)["id"]
     grupos = filtrar(c, regras_config.agrupar(c.regras), captura, regra)
     resultados, preparados = [], set()
@@ -114,4 +187,4 @@ def rodar(sb, dia: date, ambiente: str, linha_de_comando: Callable, empresas=Non
             if anterior is None:
                 os.environ.pop("RADAR_CACHE_CAPTURA", None)
     return {"manifesto": id_manifesto, "resultados": resultados, "invalidas": c.invalidas, "ignoradas": c.ignoradas,
-            "avisos": c.avisos}
+            "avisos": c.avisos, "agenda": decisoes}

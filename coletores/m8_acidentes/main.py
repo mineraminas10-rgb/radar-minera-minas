@@ -43,6 +43,7 @@ import criticidade as crit_mod
 import criticidade_db
 import carteira_config
 import cartas_config
+import novidades
 import regra_execucao
 
 from dateutil import parser as dateutil_parser
@@ -185,13 +186,34 @@ def _retirar_novo_da_fila(sb, id_evento: str, event_id: str, criado: bool,
     }, execucao_id, empresa_id=empresa_id)
 
 
+def _mudou_de_arquivo(sb, empresa_id: str, evento: dict, item) -> bool:
+    return bool(comunicados_republicados(sb, empresa_id, [item]))
+
+
+def _acrescentar_novidade(sb, evento: dict, item, extracao, empresa_id: str) -> dict:
+    """Comunicado de acidente já conhecido que voltou com outro conteúdo: guarda o texto novo como evidência e marco.
+    Mesmo conteúdo (mesmo hash) ou documento ilegível não gera novidade; a falha fica visível no resultado."""
+    if extracao.status_processamento == "falha_extracao":
+        return {"acao": "falha_extracao", "motivo": extracao.motivo_falha}
+    if not extracao.texto or extracao.hash_documento == evento.get("hash_versao"):
+        return {"acao": "preservado"}
+    novas = novidades.registrar(sb, empresa_id, evento, [novidades.Fato(
+        tipo="comunicado_atualizado", trecho=extracao.texto[:novidades.MAX_TRECHO],
+        data=_parse_data_segura(item.data_publicada) if item.data_publicada else None,
+        url=item.url_detalhe, hash_documento=extracao.hash_documento, orgao="SEMAD",
+        identidade=extracao.hash_documento)])
+    return {"acao": "novidade" if novas else "preservado", "novidades": novas}
+
+
 def processar_item(sb, execucao_id: str, source_id: str, item: discovery.ItemInventario,
                     empresa_id: Optional[str] = None, acessador=None, config_carteira=None) -> dict:
     """Processa um item novo/alterado do inventário. Retorna um resumo da
     ação tomada para o relatório de execução."""
     t0 = time.monotonic()
     preservado = {"protocolo": item.protocolo, "acao": "preservado", "criado": False, "paginas_ocr": 0}
-    if regra_execucao.deve_preservar(sb, empresa_id, construir_id_evento(item.protocolo)):
+    evento_antigo = (novidades.evento_existente(sb, empresa_id, construir_id_evento(item.protocolo))
+                     if regra_execucao.preservar_existentes() else None)
+    if evento_antigo and not _mudou_de_arquivo(sb, empresa_id, evento_antigo, item):
         return preservado
     resultado_extracao = extractor.extrair(item.url_detalhe, acessador=acessador)
 
@@ -213,6 +235,10 @@ def processar_item(sb, execucao_id: str, source_id: str, item: discovery.ItemInv
         # Não cria evento nem registra "falha"; o item continua pendente e volta na próxima rodada.
         return {"protocolo": item.protocolo, "acao": "adiado_por_limite", "motivo": resultado_extracao.motivo_falha,
                 "criado": False, "paginas_ocr": 0}
+
+    if evento_antigo:
+        return {**preservado, **_acrescentar_novidade(sb, evento_antigo, item, resultado_extracao, empresa_id),
+                "paginas_ocr": resultado_extracao.paginas_processadas or 0}
 
     if resultado_extracao.status_processamento == "falha_extracao":
         # Carta §16: documento não abre -> preservar alerta básico, não
@@ -255,7 +281,9 @@ def processar_item(sb, execucao_id: str, source_id: str, item: discovery.ItemInv
     item = resolver_protocolo(sb, item, resultado_extracao.texto, empresa_id, execucao_id)
     id_evento = construir_id_evento(item.protocolo)
     if regra_execucao.deve_preservar(sb, empresa_id, id_evento):  # só agora o protocolo real ficou conhecido
-        return {**preservado, "protocolo": item.protocolo, "paginas_ocr": resultado_extracao.paginas_processadas or 0}
+        evento_antigo = novidades.evento_existente(sb, empresa_id, id_evento)
+        return {**preservado, "protocolo": item.protocolo, "paginas_ocr": resultado_extracao.paginas_processadas or 0,
+                **_acrescentar_novidade(sb, evento_antigo, item, resultado_extracao, empresa_id)}
 
     sig_vinculo = signals.extrair_signais_vinculo(resultado_extracao.texto, item.municipio or "")
     score_v, faixa_v, justificativa_v = scoring.score_vinculo(sig_vinculo)
@@ -611,6 +639,22 @@ def carregar_existentes(sb, empresa_id: str) -> set:
     return saida
 
 
+def comunicados_republicados(sb, empresa_id: str, conhecidos: list) -> list:
+    """Comunicado já processado que a Semad passou a oferecer em OUTRO arquivo (retificação, complemento). Só estes
+    são abertos de novo; o que continua no mesmo arquivo segue sem requisição. Sem arquivo anterior conhecido não há
+    como comparar, e o item fica como está."""
+    r = (sb.table("m8_acidentes_detalhe").select("protocolo_semad, ano, url_detalhe").eq("empresa_id", empresa_id).execute())
+    arquivos: dict = {}
+    for x in r.data or []:
+        m_id = re.search(r"view_file/(\d+)", x.get("url_detalhe") or "")
+        if m_id:
+            arquivos.setdefault((str(x["protocolo_semad"]), x["ano"]), set()).add(m_id.group(1))
+    r = (sb.table("documentos").select("url").eq("empresa_id", empresa_id).eq("tipo", "novidade_material").execute())
+    todos = set().union(*arquivos.values()) if arquivos else set()
+    todos |= {m.group(1) for x in r.data or [] if (m := re.search(r"view_file/(\d+)", x.get("url") or ""))}
+    return [it for it in conhecidos if it.id_arquivo and (it.protocolo, it.ano) in arquivos and str(it.id_arquivo) not in todos]
+
+
 def separar_conhecidos(itens, processados: set):
     novos, conhecidos = [], []
     for it in itens:
@@ -766,6 +810,11 @@ def run(ambiente: str = "piloto", limite: int = None, reverificar: bool = False,
             comparacao = discovery.comparar_com_inventario_anterior(inventario, {})
             processados = processados_previos
             a_proc, conhecidos = separar_conhecidos(comparacao["novos"] + comparacao["alterados"], processados)
+            if regra_execucao.preservar_existentes() and conhecidos:
+                republicados = comunicados_republicados(sb, empresa_id, conhecidos)
+                a_proc += republicados
+                conhecidos = [it for it in conhecidos if it not in republicados]
+                resumo["republicados"] = len(republicados)
             for _ in conhecidos:
                 contador.registrar(pre_ia.flags_m8(extracao_falhou=False, faixa_vinculo="provavel", hash_documento=None,
                                                    hash_documento_anterior=None, ja_processado=True))
@@ -816,6 +865,8 @@ def run(ambiente: str = "piloto", limite: int = None, reverificar: bool = False,
                         resumo["identicos"] += 1
                         resumo["preservados"] = resumo.get("preservados", 0) + 1
                         continue
+                    if r["acao"] == "novidade":
+                        resumo.setdefault("novidades", []).extend(r["novidades"])
                     resultados.append(r)
                     contador.registrar(_flags_do_resultado(r))
                     if r["acao"] == "falha_extracao":

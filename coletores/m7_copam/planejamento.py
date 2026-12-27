@@ -133,6 +133,7 @@ def planejar(reunioes: List[dict], existentes: List[dict]) -> dict:
             "acao": "reaproveitar" if atual else "criar", "processo": processo,
             "id_evento": atual["id_evento"] if atual else id_evento(processo),
             "event_id": atual.get("id") if atual else None,
+            **{c: (atual or {}).get(c) for c in ("data_evento", "status_editorial", "created_at")},
             "campos": None if atual else campos, "aparicoes": aparicoes,
         })
     return {"eventos": eventos, "pendencias": pendencias, "aparicoes": n_aparicoes}

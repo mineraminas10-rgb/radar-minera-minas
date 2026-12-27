@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import bisect
 import hashlib
+import io
 import os
 import re
 from dataclasses import dataclass, field
@@ -67,15 +68,19 @@ def montar(paginas: List[str], data: str, arquivo: str = "", sha256: str = "") -
 
 
 def ler_pdf(caminho: str) -> Diario:
-    import pdfplumber  # só aqui: os testes de texto não precisam da biblioteca
-
     data = data_do_arquivo(caminho)
     if not data:
         raise ValueError(f"nome de arquivo fora do padrão L<AAAAMMDD>.pdf: {caminho}")
     with open(caminho, "rb") as f:
-        sha = hashlib.sha256(f.read()).hexdigest()
-    with pdfplumber.open(caminho) as pdf:
+        return ler_bytes(f.read(), data, os.path.basename(caminho))
+
+
+def ler_bytes(corpo: bytes, data: str, arquivo: str) -> Diario:
+    """Mesma leitura, para PDF recebido da rede (edição ou errata)."""
+    import pdfplumber  # só aqui: os testes de texto não precisam da biblioteca
+
+    with pdfplumber.open(io.BytesIO(corpo)) as pdf:
         paginas = [(pg.extract_text() or "") for pg in pdf.pages]
     if not any(p.strip() for p in paginas):
-        raise ValueError(f"PDF sem texto extraível (precisaria de OCR): {caminho}")
-    return montar(paginas, data, os.path.basename(caminho), sha)
+        raise ValueError(f"PDF sem texto extraível (precisaria de OCR): {arquivo}")
+    return montar(paginas, data, arquivo, hashlib.sha256(corpo).hexdigest())

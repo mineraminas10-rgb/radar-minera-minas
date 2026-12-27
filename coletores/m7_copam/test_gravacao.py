@@ -303,6 +303,59 @@ class TestGravacao(unittest.TestCase):
         self.assertEqual((a.registros, b.n("execucoes")), ([], 0))
 
 
+class TestPreservarSemPerderNovidade(unittest.TestCase):
+    """Rodada por regras: o processo que já tem evento fica intacto, mas o que a Copam publicar de novo entra."""
+
+    def setUp(self):
+        p = mock.patch.dict("os.environ", {"RADAR_PRESERVAR_EXISTENTES": "1"})
+        p.start()
+        self.addCleanup(p.stop)
+
+    def antigo(self, **k):
+        return Banco([{"id_evento": "copam-m7-antigo", "processo": "01317/2023", "municipio": "Ouro Preto",
+                       "titulo_fato": "título do editor", "status_editorial": "publicado", "data_evento": "2026-11-20",
+                       "created_at": "2026-12-01T10:00:00Z", **k}])
+
+    def rodar_com(self, banco, reunioes):
+        def coletar(**k):
+            for r in reunioes:
+                for p in r["pautas"]:
+                    k["acessador"].get(p["url"])
+            return reunioes
+
+        with mock.patch.object(gravar.coletor, "coletar", side_effect=coletar):
+            return gravar.executar(banco, Acesso(), hoje=date(2026, 12, 26))
+
+    def test_volta_a_pauta_em_reuniao_posterior(self):
+        b = self.antigo()
+        r = self.rodar_com(b, [reuniao()])
+        self.assertEqual([n["tipo"] for n in r["novidades"]], ["nova_passagem_em_pauta"])
+        self.assertEqual((r["atualizado"], b.n("events")), (1, 1))
+        self.assertEqual(b.tabelas["events"][0]["titulo_fato"], "título do editor")
+        self.assertEqual([t for t, _ in b.updates if t != "execucoes"], [])
+        self.assertEqual(self.rodar_com(b, [reuniao()])["novidades"], [])
+
+    def test_decisao_publicada_depois_da_pauta(self):
+        b = self.antigo()
+        self.rodar_com(b, [reuniao()])
+        r = self.rodar_com(b, [reuniao(decisoes=[{"url": "d.pdf", "nome": "Decisão"}])])
+        self.assertEqual([n["tipo"] for n in r["novidades"]], ["decisao_publicada"])
+
+    def test_pauta_antiga_fica_fora_mas_a_decisao_dela_entra(self):
+        b = self.antigo()
+        velha = reuniao(id_="1900", data="2026-10-01", decisoes=[{"url": "d.pdf", "nome": "Decisão"}])
+        r = self.rodar_com(b, [velha])
+        self.assertEqual([n["tipo"] for n in r["novidades"]], ["decisao_publicada"])
+        self.assertEqual([a["id_reuniao"] for a in r["anteriores"]], ["1900"])
+        self.assertEqual(b.n("timeline_processual"), 0)
+
+    def test_reuniao_extraordinaria_antes_de_um_marco_futuro(self):
+        b = self.antigo()
+        self.rodar_com(b, [reuniao(id_="2100", data="2027-01-30")])
+        r = self.rodar_com(b, [reuniao(id_="2099", data="2026-12-29")])
+        self.assertEqual([n["tipo"] for n in r["novidades"]], ["nova_passagem_em_pauta"])
+
+
 class TestLinhaDeComando(unittest.TestCase):
     def test_padrao_e_simular_sem_tocar_no_banco(self):
         with tempfile.TemporaryDirectory() as pasta:

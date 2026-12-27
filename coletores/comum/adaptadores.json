@@ -10,15 +10,18 @@
       "url_fonte": "https://meioambiente.mg.gov.br/comunicados-de-acidentes-ambientais-2026", "evento_modulo": "M8_acidentes_ambientais", "parametros": ["limite", "janela_dias", "max_requisicoes", "somente_protocolos"]},
     "M9A": {"tipo": "modulo", "rotulo": "Microdados do SCM da ANM (ZIP com tabelas)", "tema": "direitos-minerarios", "filtro": true,
       "url_fonte": "https://dadosabertos.anm.gov.br/SCM/microdados/", "evento_modulo": "M9A_anm_movimentacoes", "parametros": ["limite_casos", "offset_casos", "max_linhas_evento", "piso_criticidade"]},
-    "json-listagem": {"tipo": "generico", "rotulo": "API que devolve uma lista em JSON (GET ou POST, com ou sem páginas)",
+    "json-listagem": {"tipo": "generico", "aceitar": "application/json", "rotulo": "API que devolve uma lista em JSON (GET ou POST, com ou sem páginas)",
       "captura": {
         "url": {"tipo": "texto", "rotulo": "Endereço da consulta (vazio = endereço da fonte)"},
+        "mais_urls": {"tipo": "lista", "rotulo": "Outros endereços do mesmo formato, lidos na mesma captura (ex.: o mês anterior)"},
         "metodo": {"tipo": "opcao", "opcoes": ["GET", "POST"], "rotulo": "Método"},
         "parametros": {"tipo": "objeto", "rotulo": "Parâmetros do endereço (aceita {hoje} e {hoje-30})"},
         "corpo": {"tipo": "objeto", "rotulo": "Corpo da consulta (POST)"},
         "lista": {"tipo": "texto", "obrigatorio": true, "rotulo": "Onde está a lista na resposta (ex.: data.items; ponto = a resposta inteira)"},
         "pagina": {"tipo": "objeto", "rotulo": "Paginação: onde (parametros|corpo), campo, inicio, passo, max_paginas, total_paginas, total_registros"},
-        "campos": {"tipo": "objeto", "obrigatorio": true, "rotulo": "Campos lidos: nome no Radar e caminho na resposta"}
+        "campos": {"tipo": "objeto", "obrigatorio": true, "rotulo": "Campos lidos: nome no Radar e caminho na resposta"},
+        "lista_ausente": {"tipo": "opcao", "opcoes": ["erro", "vazio"], "rotulo": "Quando a fonte responde sem a lista: erro (padrão) ou vazio (só se o começo do caminho existir)"},
+        "expandir": {"tipo": "objeto", "rotulo": "Segunda consulta para cada item: url (com {campo}), lista, campos, max_itens, vazio (manter|descartar)"}
       }},
     "ckan-datastore": {"tipo": "generico", "rotulo": "Portal de dados abertos CKAN (datastore_search)",
       "captura": {
@@ -34,11 +37,15 @@
         "url": {"tipo": "texto", "rotulo": "Endereço do arquivo (vazio = endereço da fonte)"},
         "separador": {"tipo": "texto", "rotulo": "Separador (padrão ;)"},
         "codificacao": {"tipo": "texto", "rotulo": "Codificação (padrão utf-8)"},
+        "arquivo_zip": {"tipo": "texto", "rotulo": "Se a fonte entrega um zip: parte do nome do arquivo CSV dentro dele"},
         "campos": {"tipo": "objeto", "obrigatorio": true, "rotulo": "Campos lidos: nome no Radar e coluna do arquivo"}
       }},
     "almg-diario": {"tipo": "generico", "rotulo": "Diário do Legislativo da ALMG (PDF), componente M11", "tema": "legislativo-almg", "componente": "M11",
+      "dominio": "almg.gov.br", "hosts": ["diariolegislativo.almg.gov.br", "mediaserver.almg.gov.br"],
+      "captura_um_de": [["janela_dias", "pasta_pdfs"]],
       "captura": {
-        "pasta_pdfs": {"tipo": "texto", "obrigatorio": true, "rotulo": "Pasta com os PDFs L<AAAAMMDD>.pdf já baixados"},
+        "janela_dias": {"tipo": "inteiro", "rotulo": "Descobrir e baixar as edições dos últimos N dias (listagem oficial)"},
+        "pasta_pdfs": {"tipo": "texto", "rotulo": "Pasta com os PDFs L<AAAAMMDD>.pdf já baixados"},
         "diarios": {"tipo": "lista", "rotulo": "Datas a ler (vazio = todos da pasta)"},
         "atos": {"tipo": "objeto", "obrigatorio": true, "rotulo": "Termos que identificam cada tipo de ato"}
       }},

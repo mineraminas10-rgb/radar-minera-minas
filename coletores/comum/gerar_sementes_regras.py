@@ -2,6 +2,10 @@
 
     python coletores/comum/gerar_sementes_regras.py            escreve supabase/migrations_pendentes/*_sementes_*.sql
     python coletores/comum/gerar_sementes_regras.py --conferir só diz se os arquivos estão em dia (código 1 se não)
+    ... --entrada <arquivo.json ou pasta> --saida <pasta>      para sementes guardadas fora deste repositório público
+
+O arquivo pode trazer também `lote` (data no nome do SQL; padrão 20261226), `carteiras_novas` (entram inativas) e
+`temas` (entram como rascunho; exigem 20261227_metas_temas_dossies.sql).
 
 Toda regra é validada antes (regras_config.erros_config) e entra desabilitada, como rascunho. A carteira é achada
 pelo nome dentro da empresa, e a fonte pelo identificador ou pelo endereço: se algo não existir, o SQL para sem
@@ -24,7 +28,7 @@ import regras_config  # noqa: E402
 
 DIR_REGRAS = os.path.join(RAIZ, "cartas", "regras")
 DIR_SQL = os.path.join(RAIZ, "supabase", "migrations_pendentes")
-PREFIXO = "20261226_sementes_regras_"
+LOTE_PADRAO = "20261226"
 ESPACO = uuid.uuid5(uuid.NAMESPACE_URL, "radar-regra/1")
 
 
@@ -76,13 +80,44 @@ def linhas(dados: dict) -> tuple:
     return fontes, regras
 
 
+def temas(dados: dict) -> list:
+    """Temas e subtemas, pai antes do filho. Tema citado por regra precisa existir na mesma carteira."""
+    lista, chaves = dados.get("temas") or [], set()
+    for t in lista:
+        onde = (t["carteira"], t["chave"])
+        crit = t.get("criterios") or {}
+        if onde in chaves or not regras_config._RE_CHAVE.match(t["chave"]) or set(crit) - {"termos", "modulos", "tipos_evento"}:
+            raise SystemExit(f"tema inválido ou repetido: {onde}")
+        if not any(crit.values()) or not 1 <= t["prioridade"] <= 5:
+            raise SystemExit(f"tema {onde}: precisa de critério e de prioridade entre 1 e 5")
+        if t.get("pai") and (t["carteira"], t["pai"]) not in chaves:
+            raise SystemExit(f"tema {onde}: o pai {t['pai']!r} precisa vir antes, na mesma carteira")
+        chaves.add(onde)
+    if lista:
+        for r in dados["regras"]:
+            faltam = [c for c in configuracao(r).get("temas") or [] if (r["carteira"], c) not in chaves]
+            if faltam:
+                raise SystemExit(f"regra {r['nome']}: temas não cadastrados {faltam}")
+    return lista
+
+
+def nome_base(dados: dict) -> str:
+    sufixo = "_" + dados["sufixo"] if dados.get("sufixo") else ""
+    return f"{dados.get('lote', LOTE_PADRAO)}_sementes_regras_" + dados["empresa"].replace("-", "_") + sufixo
+
+
 def sql(dados: dict, arquivo: str) -> str:
     emp = dados["empresa"]
     fontes, regras = linhas(dados)
+    lote = dados.get("lote", LOTE_PADRAO)
     s = [f"-- Gerado por coletores/comum/gerar_sementes_regras.py a partir de cartas/regras/{arquivo}. Não editar à mão.",
          f"-- Cadastra {len(regras)} regra(s) de {emp}, todas desabilitadas (rascunho). Exige 20261226_regras_por_carteira.sql.",
          "begin;", "do $semente$", "declare v_emp uuid; v_cart uuid; v_fonte uuid;", "begin",
          f"  select id into strict v_emp from public.empresas where slug = {_txt(emp)};"]
+    for c in dados.get("carteiras_novas") or []:
+        s += ["  insert into public.carteiras (id, nome, descricao, ativa, empresa_id)",
+              f"  select {_txt(_id(emp, 'carteira', c['nome']))}, {_txt(c['nome'])}, {_txt(c['descricao'])}, false, v_emp",
+              f"  where not exists (select 1 from public.carteiras where empresa_id = v_emp and nome = {_txt(c['nome'])});"]
     for f in fontes:
         s += [f"  insert into public.sources (id, nome, url_base, metodo_captura, categoria, escopo, ativa, empresa_id, observacoes)",
               f"  values ({_txt(f['id'])}, {_txt(f['nome'])}, {_txt(f['url_base'])}, {_txt(f['metodo_captura'])}, {_txt(f['categoria'])},",
@@ -98,14 +133,22 @@ def sql(dados: dict, arquivo: str) -> str:
               f"  select id into strict v_fonte from public.sources where empresa_id = v_emp and id = {_txt(r['fonte'])};",
               "  insert into public.regras_evento (id, nome, fonte_id, carteira_id, tipo_evento, versao, ativo, status_homologacao, config_json, observacoes)",
               f"  values ({_txt(r['id'])}, {_txt(r['nome'])}, v_fonte, v_cart, {_txt(r['tipo_evento'])}, 1, false, 'rascunho',",
-              f"          {_json(r['config'])},", "          'Cadastro inicial de 26/12/2026.')", "  on conflict (id) do nothing;"]
+              f"          {_json(r['config'])},", f"          {_txt('Cadastro inicial de ' + '/'.join((lote[6:8], lote[4:6], lote[:4])) + '.')})", "  on conflict (id) do nothing;"]
+    for t in temas(dados):
+        pai = f"(select id from public.carteira_temas where carteira_id = v_cart and chave = {_txt(t['pai'])})" if t.get("pai") else "null"
+        s += [f"  select id into strict v_cart from public.carteiras where empresa_id = v_emp and nome = {_txt(t['carteira'])};",
+              "  insert into public.carteira_temas (empresa_id, carteira_id, tema_pai_id, chave, nome, descricao, prioridade, situacao, criterios,",
+              "                                     meta_eventos_janela, participacao_desejada, intervalo_maximo_horas)",
+              f"  values (v_emp, v_cart, {pai}, {_txt(t['chave'])}, {_txt(t['nome'])}, {_txt(t.get('descricao'))}, {t['prioridade']}, 'rascunho',",
+              f"          {_json(t['criterios'])}, {t.get('meta_eventos_janela', 'null')}, {t.get('participacao_desejada', 'null')}, {t.get('intervalo_maximo_horas', 72)})",
+              "  on conflict (carteira_id, chave) do nothing;"]
     return "\n".join(s + ["end $semente$;", "commit;", ""])
 
 
 def sql_rollback(dados: dict, arquivo: str) -> str:
     fontes, regras = linhas(dados)
     ids = ", ".join(_txt(r["id"]) for r in regras)
-    s = [f"-- Desfaz {PREFIXO}{dados['empresa'].replace('-', '_')}.sql. Não apaga regra que já gerou evento, nota ou foi ativada.",
+    s = [f"-- Desfaz {nome_base(dados)}.sql. Não apaga regra que já gerou evento, nota ou foi ativada.",
          "begin;", "do $semente$", "begin",
          f"  if exists (select 1 from public.regras_evento where id in ({ids}) and ativo)",
          f"     or exists (select 1 from public.events where regra_evento_id in ({ids}))",
@@ -115,16 +158,21 @@ def sql_rollback(dados: dict, arquivo: str) -> str:
     for f in fontes:
         s += [f"  delete from public.carteira_fontes where source_id = {_txt(f['id'])};",
               f"  delete from public.sources where id = {_txt(f['id'])} and ativa is false;"]
+    for t in reversed(temas(dados)):   # filho antes do pai; tema já ativado fica
+        s += [f"  delete from public.carteira_temas t using public.carteiras c, public.empresas e where c.id = t.carteira_id and e.id = c.empresa_id",
+              f"    and e.slug = {_txt(dados['empresa'])} and c.nome = {_txt(t['carteira'])} and t.chave = {_txt(t['chave'])} and t.situacao = 'rascunho' and t.versao = 1;"]
+    for c in dados.get("carteiras_novas") or []:
+        s += [f"  delete from public.carteiras where id = {_txt(_id(dados['empresa'], 'carteira', c['nome']))} and ativa is false;"]
     return "\n".join(s + ["end $semente$;", "commit;", ""])
 
 
-def arquivos() -> dict:
+def arquivos(entrada: str = DIR_REGRAS) -> dict:
     saida = {}
-    for caminho in sorted(glob.glob(os.path.join(DIR_REGRAS, "*.json"))):
+    for caminho in sorted(glob.glob(os.path.join(entrada, "*.json"))) if os.path.isdir(entrada) else [entrada]:
         with open(caminho, encoding="utf-8") as f:
             dados = json.load(f)
         nome = os.path.basename(caminho)
-        base = PREFIXO + dados["empresa"].replace("-", "_")
+        base = nome_base(dados)
         saida[f"{base}.sql"] = sql(dados, nome)
         saida[f"{base}_rollback.sql"] = sql_rollback(dados, nome)
     return saida
@@ -133,10 +181,12 @@ def arquivos() -> dict:
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description="Gera o SQL das regras a partir de cartas/regras.")
     ap.add_argument("--conferir", action="store_true")
+    ap.add_argument("--entrada", default=DIR_REGRAS, help="arquivo ou pasta de sementes")
+    ap.add_argument("--saida", default=DIR_SQL, help="pasta dos arquivos SQL")
     a = ap.parse_args(argv)
     atrasados = []
-    for nome, texto in arquivos().items():
-        caminho = os.path.join(DIR_SQL, nome)
+    for nome, texto in arquivos(a.entrada).items():
+        caminho = os.path.join(a.saida, nome)
         atual = open(caminho, encoding="utf-8").read() if os.path.exists(caminho) else None
         if atual == texto:
             continue

@@ -90,7 +90,7 @@ class Acessador:
     def __init__(self, modulo: str, source_id: Optional[str] = None, sink: Optional[Callable[[dict], None]] = None,
                  session: Optional[requests.Session] = None, max_requisicoes: int = 200, timeout: int = 30,
                  tentativas: int = 3, espera: Callable[[float], None] = time.sleep, sem_checar_rota: bool = False,
-                 hosts_autorizados: tuple = (), cache_dir: Optional[str] = None):
+                 hosts_autorizados: tuple = (), cache_dir: Optional[str] = None, aceitar: Optional[str] = None):
         self.modulo, self.source_id, self.sink = modulo, source_id, sink
         self.s = session or requests.Session()
         self.max_requisicoes, self.timeout, self.tentativas, self.espera = max_requisicoes, timeout, tentativas, espera
@@ -98,6 +98,8 @@ class Acessador:
         # Hosts das fontes cadastradas e ativas da regra em execução, além das rotas aprovadas em rotas.py.
         self.hosts_autorizados = tuple(h.lower() for h in hosts_autorizados)
         # Captura única: com RADAR_CACHE_CAPTURA, o mesmo endereço não é baixado duas vezes na mesma rodada.
+        # Formato pedido à fonte: há API que responde XML quando ninguém pede JSON (Senado, ALMG).
+        self.cabecalhos = {"User-Agent": USER_AGENT, **({"Accept": aceitar} if aceitar else {})}
         self.cache_dir = cache_dir or os.environ.get("RADAR_CACHE_CAPTURA") or None
         self.reaproveitados = 0
         self.registros: List[dict] = []
@@ -193,9 +195,9 @@ class Acessador:
             try:
                 if metodo == "POST":
                     r = self.s.post(url, params=params, json=corpo_json, timeout=self.timeout,
-                                    headers={"User-Agent": USER_AGENT}, allow_redirects=False)
+                                    headers=self.cabecalhos, allow_redirects=False)
                 else:
-                    r = self.s.get(url, params=params, timeout=self.timeout, headers={"User-Agent": USER_AGENT}, allow_redirects=True)
+                    r = self.s.get(url, params=params, timeout=self.timeout, headers=self.cabecalhos, allow_redirects=True)
             except (requests.Timeout, requests.ConnectionError) as e:
                 ultimo_erro = _descricao_erro(e)
                 if tent < self.tentativas:
