@@ -6,7 +6,7 @@
 const STATUS_INICIAIS = ['novo', 'em_apuracao', 'rascunho'], IA_ACEITA = ['nunca', 'clique_humano'];
 const CAMPOS_EVENTO = ['titulo_fato', 'resumo_factual', 'empresa', 'cnpj', 'municipio', 'atividade', 'decisao', 'modalidade', 'classe',
   'processo', 'data_evento', 'data_publicacao', 'situacao_processual', 'instrumento', 'empreendimento', 'estrutura', 'palavras_chave'];
-const CAMPOS_ALMG = ['chave_ato', 'proposicao', 'rotulo', 'tipo_proposicao', 'numero', 'ano', 'tipo_ato', 'data', 'pagina', 'trecho', 'vinculo', 'arquivo'];
+const CAMPOS_ALMG = ['chave_ato', 'proposicao', 'rotulo', 'tipo_proposicao', 'numero', 'ano', 'tipo_ato', 'data', 'pagina', 'trecho', 'vinculo', 'arquivo', 'errata', 'url_pdf'];
 const DIAS = ['seg', 'ter', 'qua', 'qui', 'sex', 'sab', 'dom'], FORMAS = ['termos', 'igual', 'minimo', 'maximo', 'preenchido'];
 const obj = v => v !== null && typeof v === 'object' && !Array.isArray(v), num = v => typeof v === 'number';
 const extras = (o, aceitas) => Object.keys(o).filter(k => !aceitas.includes(k)).sort();
@@ -40,7 +40,7 @@ function atende(c, campos) {
     const tem = termo => {
       const t = normalizar(termo);
       if (!c.palavra_inteira) return texto.some(x => x.includes(t));
-      const re = new RegExp('(?<![\\p{L}\\p{N}_])' + t.replace(/[.*+?^${}()|[\]\\\/-]/g, m => '\\' + m) + '(?![\\p{L}\\p{N}_])', 'u');
+      const re = new RegExp('(?<![\\p{L}\\p{N}_])' + t.replace(/[.*+?^${}()|[\]\\]/g, m => '\\' + m) + '(?![\\p{L}\\p{N}_])', 'u');
       return texto.some(x => re.test(x));
     };
     const achados = c.termos.map(tem);
@@ -78,7 +78,11 @@ function errosCond(onde, c, campos) {
   else if (f === 'preenchido' && typeof c[f] !== 'boolean') erros.push(onde + '.preenchido: true ou false');
   return erros;
 }
-function camposLidos(cfg) { return cfg.adaptador === 'almg-diario' ? CAMPOS_ALMG : Object.keys((cfg.captura || {}).campos || {}); }
+function camposLidos(cfg) {
+  if (cfg.adaptador === 'almg-diario') return CAMPOS_ALMG;
+  const c = cfg.captura || {}, d = obj(c.expandir) && obj(c.expandir.campos) ? c.expandir.campos : {};
+  return Object.keys(obj(c.campos) ? c.campos : {}).concat(Object.keys(d));
+}
 
 function errosCaptura(item, nome, captura) {
   const aceitos = item.captura || {}, erros = [];
@@ -91,7 +95,21 @@ function errosCaptura(item, nome, captura) {
   });
   const vazio = v => !v || (typeof v === 'object' && !Object.keys(v).length);
   Object.entries(aceitos).forEach(([k, d]) => { if (d.obrigatorio && vazio(captura[k])) erros.push('captura.' + k + ': obrigatório para ' + nome); });
+  if (Array.isArray(captura.mais_urls) && captura.mais_urls.some(u => typeof u !== 'string' || !u.startsWith('https://'))) erros.push('captura.mais_urls: endereços começando com https://');
+  (item.captura_um_de || []).forEach(g => { if (g.filter(k => !vazio(captura[k])).length !== 1) erros.push('captura: informe exatamente um entre ' + g.join(', ')); });
   if (obj(captura.campos) && Object.values(captura.campos).some(c => typeof c !== 'string' || !c)) erros.push('captura.campos: cada campo precisa do caminho na resposta (texto)');
+  const x = captura.expandir, texto = v => typeof v === 'string' && v !== '';
+  if (obj(x)) {
+    const base = obj(captura.campos) ? Object.keys(captura.campos) : [], usados = moldes(x.url), novos = x.campos, d = extras(x, ['url', 'lista', 'campos', 'max_itens', 'vazio']);
+    if (d.length) erros.push('captura.expandir: chaves desconhecidas ' + d.join(', '));
+    if (!texto(x.url) || !x.url.startsWith('https://')) erros.push('captura.expandir.url: endereço começando com https://');
+    else if (!usados.length || usados.some(c => !base.includes(c))) erros.push('captura.expandir.url: use {campo} com um campo lido na lista');
+    if (!texto(x.lista)) erros.push('captura.expandir.lista: obrigatório');
+    if (!obj(novos) || !Object.keys(novos).length || Object.values(novos).some(c => !texto(c))) erros.push('captura.expandir.campos: cada campo precisa do caminho na resposta (texto)');
+    else if (Object.keys(novos).some(c => base.includes(c))) erros.push('captura.expandir.campos: há nome repetido da lista');
+    if (x.max_itens !== undefined && !(Number.isInteger(x.max_itens) && x.max_itens >= 1)) erros.push('captura.expandir.max_itens: inteiro a partir de 1');
+    if (x.vazio !== undefined && !['manter', 'descartar'].includes(x.vazio)) erros.push('captura.expandir.vazio: manter ou descartar');
+  }
   const p = captura.pagina;
   if (obj(p)) {
     const d = extras(p, ['onde', 'campo', 'inicio', 'passo', 'max_paginas', 'total_paginas', 'total_registros']);
@@ -178,6 +196,50 @@ function secoes(d, prefixo, saida) {
 const LIVRES = ['tipo_marco_por_ato', 'portas_texto', 'portas_estruturadas'];
 const livre = c => c.split('.').slice(0, -1).some(p => LIVRES.includes(p));
 
+/* Mesma conferência de coletores/comum/agenda.py. */
+function errosEnriquecimento(c) {
+  if (!obj(c)) return ['enriquecimento: precisa ser um objeto'];
+  const erros = [], cheio = x => typeof x === 'string' && !!x.trim(), ETAPAS = ['reanalise', 'fontes_complementares'];
+  const d = extras(c, ['familias', 'trilhas']); if (d.length) erros.push('enriquecimento: chaves desconhecidas ' + d.join(', '));
+  const f = c.familias === undefined ? [] : c.familias, ts = c.trilhas === undefined ? [] : c.trilhas, vistas = new Set();
+  if (!Array.isArray(f) || !f.every(cheio)) erros.push('enriquecimento.familias: lista de textos');
+  if (!Array.isArray(ts)) return erros.concat('enriquecimento.trilhas: precisa ser uma lista');
+  ts.forEach((t, i) => {
+    const onde = 'enriquecimento.trilhas[' + i + ']';
+    if (!obj(t) || extras(t, ['chave', 'pergunta', 'etapa', 'operacao', 'regras', 'por', 'fonte']).length) return erros.push(onde + ': aceita chave, pergunta, etapa e operacao, regras/por ou fonte');
+    if (!cheio(t.chave) || !cheio(t.pergunta)) erros.push(onde + ': chave e pergunta são obrigatórias');
+    else if (vistas.has(t.chave)) erros.push(onde + ': chave repetida'); else vistas.add(t.chave);
+    if (!ETAPAS.includes(t.etapa)) erros.push(onde + '.etapa: reanalise ou fontes_complementares');
+    if (['operacao', 'regras', 'fonte'].filter(k => k in t).length !== 1) erros.push(onde + ': informe operacao, regras ou fonte, só uma');
+    if ('operacao' in t && !['cronologia', 'mudancas', 'recorrencia'].includes(t.operacao)) erros.push(onde + '.operacao: cronologia, mudancas ou recorrencia');
+    if ('regras' in t && (!Array.isArray(t.regras) || !t.regras.length || t.regras.some(r => typeof r !== 'string' || !r))) erros.push(onde + '.regras: lista de chaves de regra');
+    if (('regras' in t) !== ('por' in t) || ('por' in t && !['cnpj', 'processo', 'municipio'].includes(t.por))) erros.push(onde + '.por: cnpj, processo ou municipio, junto com regras');
+    if ('fonte' in t && !cheio(t.fonte)) erros.push(onde + '.fonte: diga onde procurar');
+  });
+  return erros;
+}
+function errosSessao(s, campos) {
+  if (!obj(s)) return ['sessao: precisa ser um objeto'];
+  const erros = [], texto = v => typeof v === 'string' && v.trim() !== '', nomes = ['prevista', 'cancelada', 'realizada'];
+  const d = extras(s, ['chave', 'casa', 'casa_fixa', 'inicio', 'situacao', 'resultado', 'situacoes']); if (d.length) erros.push('sessao: chaves desconhecidas ' + d.join(', '));
+  if (!Array.isArray(s.chave) || !s.chave.length || s.chave.some(c => !texto(c) || !campos.includes(c))) erros.push('sessao.chave: lista com campos lidos na captura');
+  if (texto(s.casa) === texto(s.casa_fixa)) erros.push('sessao: informe casa (campo) ou casa_fixa, uma das duas');
+  ['casa', 'inicio', 'situacao', 'resultado'].forEach(k => { if (k === 'situacao' && Array.isArray(s[k]) && s[k].length && s[k].every(c => texto(c) && campos.includes(c))) return; if ((k === 'inicio' || k === 'situacao' || k in s) && (!texto(s[k]) || !campos.includes(s[k]))) erros.push('sessao.' + k + ': precisa ser um campo lido na captura'); });
+  const t = s.situacoes;
+  const outras = obj(t) && 'nao_realizada' in t ? nomes.concat('nao_realizada') : nomes;
+  if (!obj(t) || Object.keys(t).sort().join() !== outras.slice().sort().join() || outras.some(n => !Array.isArray(t[n]) || !t[n].length || !t[n].every(texto))) erros.push('sessao.situacoes: prevista, cancelada e realizada, cada uma com a lista de textos da fonte');
+  return erros;
+}
+function errosAgenda(e) {
+  const erros = [], hora = v => typeof v === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(v), entre = (v, a, b) => Number.isInteger(v) && v >= a && v <= b;
+  if ('horarios' in e) { const h = e.horarios; if (!Array.isArray(h) || !h.length || !h.every(hora) || h.some((x, i) => i && x <= h[i - 1])) erros.push('execucao.horarios: lista de HH:MM em ordem crescente e sem repetição'); }
+  if ('janela' in e) { const j = e.janela; if (!obj(j) || Object.keys(j).sort().join() !== 'fim,inicio' || !hora(j.inicio) || !hora(j.fim) || j.inicio >= j.fim) erros.push('execucao.janela: inicio e fim em HH:MM, com inicio antes do fim'); }
+  ['intervalo_minimo_horas', 'intervalo_maximo_horas'].forEach(k => { if (k in e && !entre(e[k], 1, 8760)) erros.push('execucao.' + k + ': inteiro entre 1 e 8760'); });
+  if (!erros.length && (e.intervalo_minimo_horas || 0) > (e.intervalo_maximo_horas || 8760)) erros.push('execucao.intervalo_minimo_horas: maior que o intervalo máximo');
+  if ('prioridade' in e && !entre(e.prioridade, 1, 5)) erros.push('execucao.prioridade: inteiro de 1 (primeiro) a 5');
+  return erros;
+}
+
 /* Erros da regra. `base` é a carta-base do módulo (cartas/base/<tema>.json); sem ela, o formato do módulo não é conferido aqui. */
 function errosConfig(cfg, catalogo, base) {
   if (!obj(cfg)) return ['a configuração precisa ser um objeto'];
@@ -187,15 +249,19 @@ function errosConfig(cfg, catalogo, base) {
   const item = catalogo[cfg.adaptador];
   if (!item) return erros.concat('adaptador ' + cfg.adaptador + ' não existe');
   const porTipo = { modulo: ['modulos', 'herda', 'usa_filtro'], filtro: ['filtro'],
-    generico: ['captura', 'identidade', 'filtros', 'novidade', 'evento', 'pontuacao', 'encaminhamento'] }[item.tipo];
-  const d = extras(cfg, ['schema', 'chave', 'adaptador', 'descricao', 'execucao'].concat(porTipo));
+    generico: ['captura', 'identidade', 'filtros', 'novidade', 'evento', 'pontuacao', 'encaminhamento', 'sessao'] }[item.tipo];
+  const d = extras(cfg, ['schema', 'chave', 'adaptador', 'descricao', 'execucao', 'temas', 'enriquecimento'].concat(porTipo));
   if (d.length) erros.push('seções que não valem para ' + cfg.adaptador + ': ' + d.join(', '));
+  const temas = cfg.temas === undefined ? [] : cfg.temas;
+  if (!Array.isArray(temas) || temas.some(t => typeof t !== 'string' || !/^[a-z0-9][a-z0-9-]{2,79}$/.test(t)) || new Set(temas).size !== temas.length) erros.push('temas: lista de chaves de tema da carteira, sem repetição');
+  if ('enriquecimento' in cfg) erros.push(...errosEnriquecimento(cfg.enriquecimento));
   if (item.tipo !== 'filtro') {
     const ex = cfg.execucao;
     if (!obj(ex)) erros.push('execucao: ausente');
     const e = obj(ex) ? ex : {}, dias = e.dias_semana;
     if (!Array.isArray(dias) || !dias.length || dias.some(x => !DIAS.includes(x)) || new Set(dias).size !== dias.length) erros.push('execucao.dias_semana: escolha pelo menos um dia');
     if (!Number.isInteger(e.timeout_minutos) || e.timeout_minutos < 5 || e.timeout_minutos > 360) erros.push('execucao.timeout_minutos: inteiro entre 5 e 360');
+    erros.push(...errosAgenda(e));
     const ordem = e.ordem === undefined ? 100 : e.ordem;
     if (!Number.isInteger(ordem) || ordem < 0) erros.push('execucao.ordem: inteiro a partir de 0');
     if (item.tipo === 'modulo' && e.parametros !== undefined && e.parametros !== null) {
@@ -222,7 +288,7 @@ function errosConfig(cfg, catalogo, base) {
     if (![undefined, null, 'carta-base'].includes(cfg.herda)) erros.push("herda: aceito 'carta-base'");
     formato('modulos', cfg.modulos, cfg.herda === 'carta-base');
     if (item.filtro && !cfg.usa_filtro) erros.push('usa_filtro: ' + cfg.adaptador + ' aplica o filtro de descoberta; diga a chave da regra de filtro');
-  } else if (item.tipo === 'generico') erros.push(...errosCaptura(item, cfg.adaptador, cfg.captura || {}), ...errosRegraGenerica(cfg));
+  } else if (item.tipo === 'generico') erros.push(...errosCaptura(item, cfg.adaptador, cfg.captura || {}), ...('sessao' in cfg ? errosSessao(cfg.sessao, camposLidos(cfg)) : []), ...errosRegraGenerica(cfg));
   else if (!obj(cfg.filtro)) erros.push('filtro: ausente');
   else formato('filtro', cfg.filtro, false);
   return erros;

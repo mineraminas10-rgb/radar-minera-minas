@@ -34,6 +34,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."
 import checklist_editorial
 import db_writer
 import cartas_config
+import novidades
 import regra_execucao
 import discovery
 import extractor
@@ -58,6 +59,7 @@ class AtoParaProcessar:
     atividade_associada: Optional[str] = None
     vazao_volume_documentado: bool = False
     url_documento: Optional[str] = None
+    hash_documento: Optional[str] = None
     documento_id: Optional[str] = None
     componentes_score: Optional[dict] = None  # {nome: scoring.ComponenteScore}
     travas_score: Optional[scoring.TravasM6] = None
@@ -105,14 +107,24 @@ def construir_id_evento(processo_ou_portaria: str) -> str:
     return f"igam-m6-{chave}"
 
 
+def _acrescentar_novidade(sb, ato: AtoParaProcessar, id_evento: str, empresa_id: str) -> dict:
+    """Processo ou portaria que já tem evento: um ato posterior (retificação, indeferimento, cancelamento...) entra
+    como evidência e marco; nenhum campo do evento muda. Ato já registrado ou anterior não grava nada."""
+    evento = novidades.evento_existente(sb, empresa_id, id_evento)
+    novas = novidades.registrar(sb, empresa_id, evento, [novidades.Fato(
+        tipo=signals.classificar_ato(ato.trecho_decisorio), trecho=ato.trecho_decisorio, data=ato.data_decisao,
+        url=ato.url_documento, hash_documento=ato.hash_documento, tipo_marco="publicacao", orgao="IGAM")])
+    return {"processo_ou_portaria": ato.processo_ou_portaria, "acao": "novidade" if novas else "preservado",
+            "criado": False, "id_evento": id_evento, "event_id": evento["id"], "novidades": novas}
+
+
 def processar_ato(sb, execucao_id: str, ato: AtoParaProcessar, empresa_id: Optional[str] = None,
                   fonte_id: Optional[str] = None) -> dict:
     """Processa um ato já segmentado. Retorna um resumo da ação tomada
     (para a reconciliação do log_coleta em run())."""
     id_evento = construir_id_evento(ato.processo_ou_portaria)
     if regra_execucao.deve_preservar(sb, empresa_id, id_evento):
-        return {"processo_ou_portaria": ato.processo_ou_portaria, "acao": "preservado", "criado": False,
-                "id_evento": id_evento}
+        return _acrescentar_novidade(sb, ato, id_evento, empresa_id)
 
     tipo_evento = signals.classificar_ato(ato.trecho_decisorio)
     triagem_carta = _triagem_carta_m6(ato, tipo_evento)
@@ -290,18 +302,23 @@ def run(sb, atos: list, execucao_id: str, source_id: str, empresa_id: Optional[s
 # Coleta real (GitHub Actions, manual): índice -> documentos novos -> texto -> atos -> eventos.
 # SEM IA. Todo evento nasce 'em_apuracao'/'descartado' com revisao_humana='Pendente'; nada é publicado.
 # ============================================================================================
-def _ato_para_processar(a: "extractor.AtoIgam", url_documento: str) -> AtoParaProcessar:
+def _ato_para_processar(a: "extractor.AtoIgam", url_documento: str, hash_documento: Optional[str] = None) -> AtoParaProcessar:
     return AtoParaProcessar(
         processo_ou_portaria=a.processo_ou_portaria, titular=a.titular, trecho_decisorio=a.trecho_decisorio,
         municipio=a.municipio, data_decisao=discovery.data_iso(a.data_decisao or ""), finalidade_uso=a.finalidade_uso,
-        url_documento=url_documento, texto_para_vinculo=a.texto_para_vinculo)
+        url_documento=url_documento, hash_documento=hash_documento, texto_para_vinculo=a.texto_para_vinculo)
 
 
 def documentos_ja_processados(sb, empresa_id: str) -> set:
     """URLs de documento que já geraram eventos para esta empresa (events.url_oficial). Não são baixados de novo."""
     r = (sb.table("events").select("url_oficial").eq("empresa_id", empresa_id)
          .like("url_oficial", "%/arquivos/ptp%").limit(20000).execute())
-    return {x["url_oficial"] for x in (r.data or []) if x.get("url_oficial")}
+    lidas = {x["url_oficial"] for x in (r.data or []) if x.get("url_oficial")}
+    if regra_execucao.preservar_existentes():  # documento que só trouxe novidade de processo antigo não é url_oficial de ninguém
+        r = (sb.table("documentos").select("url").eq("empresa_id", empresa_id)
+             .eq("tipo", "novidade_material").like("url", "%/arquivos/ptp%").limit(20000).execute())
+        lidas |= {x["url"] for x in (r.data or [])}
+    return lidas
 
 
 def coletar(ambiente: str = "piloto", limite: int = None, reverificar: bool = False, sb=None, sessao_http=None,
@@ -386,7 +403,8 @@ def coletar(ambiente: str = "piloto", limite: int = None, reverificar: bool = Fa
                         continue
                     for a in atos:
                         try:
-                            res = processar_ato(sb, execucao_id, _ato_para_processar(a, doc.url_documento), empresa_id=empresa_id,
+                            res = processar_ato(sb, execucao_id, _ato_para_processar(a, doc.url_documento, r.registro.get("hash")),
+                                                empresa_id=empresa_id,
                                                 fonte_id=source_id)
                         except Exception as e:
                             res = {"acao": "erro", "processo_ou_portaria": a.processo_ou_portaria, "erro": str(e)}
@@ -404,6 +422,7 @@ def coletar(ambiente: str = "piloto", limite: int = None, reverificar: bool = Fa
             resumo["erros"] = contagens["erros"]
             resumo.update({k: contagens[k] for k in ("novos", "atualizados", "descartados")})
             resumo["preservados"] = contagens["identicos"]
+            resumo["novidades"] = [n for x in resultados for n in x.get("novidades", [])]
             db_writer.registrar_log_coleta(sb, execucao_id, source_id, contagens, empresa_id=empresa_id)
         finalizar("concluída")
     except Exception as e:

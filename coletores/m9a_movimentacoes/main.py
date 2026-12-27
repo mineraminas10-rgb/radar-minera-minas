@@ -45,6 +45,7 @@ import criticidade_db
 import criticidade_caso
 import recalcular_criticidade
 import carteira_config
+import novidades
 import regra_execucao
 from datetime import date
 
@@ -333,11 +334,21 @@ def processar_caso(sb, execucao_id: str, atos: list, empresa_id=None, fonte_id=N
         tempo_gasto_segundos=time.monotonic() - t0, empresa_id=empresa_id,
     )
 
+    if criado and regra_execucao.preservar_existentes():  # fato novo em processo antigo: relaciona, sem mexer no antigo
+        novidades.vincular_mesmo_processo(sb, empresa_id, event_id, campos_evento["processo"])
+
     return {"id_evento": id_evento, "processos": processos_envolvidos, "score": score,
             "faixa": faixa, "criado": criado, "grau_completude": grau,
             "prioridade": prioridade_final, "selecionavel_fila": elegivel_fila, "motivo_fila": motivo_fila,
             "criticidade": crit.nivel if crit is not None else None, "criticidade_gravacao": crit_gravacao,
             "checklist_respostas_finais": respostas_finais}
+
+
+def _acrescentar_novidades(sb, evento: dict, atos: list, empresa_id: str) -> list:
+    """Caso que já está no banco: só atos posteriores ao último marco conhecido entram, na linha do tempo do caso."""
+    return novidades.registrar(sb, empresa_id, evento, [novidades.Fato(
+        tipo="ato_anm", trecho=ato.texto_narrativo or ato.descricao, data=ato.data_evento,
+        tipo_marco=db_writer.mapear_tipo_marco(ato.descricao, ato.id_tipo_evento), orgao="ANM") for ato in atos])
 
 
 def _flags_caso(atos_do_caso, processo_ja_conhecido: bool = False) -> dict:
@@ -561,9 +572,20 @@ def run(caminho_microdados: str, ambiente: str = "piloto", limite_casos: int = N
         with etapas.etapa("processamento"):
             for atos_do_caso, crit_caso in zip(itens, crits_lista):
                 # O lote é escolhido como sempre; o caso que já está no banco só não é regravado.
-                if regra_execucao.deve_preservar(
-                        sb, empresa_id, gerar_id_evento(consolidacao.chave_caso_editorial(atos_do_caso[0]))):
-                    resumo["preservados"] = resumo.get("preservados", 0) + 1
+                antigo = (novidades.evento_existente(sb, empresa_id, gerar_id_evento(consolidacao.chave_caso_editorial(atos_do_caso[0])))
+                          if regra_execucao.preservar_existentes() else None)
+                if antigo:
+                    try:
+                        novas = _acrescentar_novidades(sb, antigo, atos_do_caso, empresa_id)
+                    except Exception as e:  # noqa: BLE001 - um caso com erro não impede os demais
+                        resumo["erros"] += 1
+                        resultados.append({"erro": f"novidade em {antigo['id_evento']}: {e}"})
+                        continue
+                    if novas:
+                        resumo["atualizados"] += 1
+                        resumo.setdefault("novidades", []).extend(novas)
+                    else:
+                        resumo["preservados"] = resumo.get("preservados", 0) + 1
                     continue
                 contador.registrar(_flags_caso(atos_do_caso))
                 try:

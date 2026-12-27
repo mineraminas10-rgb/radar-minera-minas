@@ -1,6 +1,8 @@
 """Adaptadores genéricos (JSON, CKAN, CSV): paginação, datas, formato e falha. Sem rede."""
+import io
 import json
 import unittest
+import zipfile
 from datetime import date
 from types import SimpleNamespace
 
@@ -65,6 +67,27 @@ class TestJson(unittest.TestCase):
         with self.assertRaises(acesso.BarreiraDeAcesso):
             ler("json-listagem", {"lista": ".", "campos": self.CAMPOS}, lambda p: (403, b""))
 
+    EXPANDIR = {"url": URL + "/{id}/pauta", "lista": "dados", "campos": {"item": "ordem"}}
+
+    def test_expandir_junta_item_e_detalhe_sem_repetir_consulta(self):
+        def r(p):
+            return {"dados": [{"ordem": 1}, {"ordem": 2}]} if p["url"].endswith("/7/pauta") else {"dados": [{"id": 7}, {"id": 7}]}
+        c, s = ler("json-listagem", {"lista": "dados", "campos": {"id": "id"}, "expandir": self.EXPANDIR}, r)
+        self.assertEqual([(x.campos["id"], x.campos["item"]) for x in c.registros], [(7, 1), (7, 2)] * 2)
+        self.assertEqual((c.completa, len(s.pedidos)), (True, 2))
+        self.assertTrue(c.registros[0].url_documento.endswith("/7/pauta"))
+
+    def test_detalhe_que_falha_nao_some_nem_vira_vazio(self):
+        def r(p):
+            return {"dados": [{"id": 1}, {"id": 2}, {"id": 3}]} if "pauta" not in p["url"] else {"dados": []} if "/1/" in p["url"] else (500, b"")
+        c, _ = ler("json-listagem", {"lista": "dados", "campos": {"id": "id"}, "expandir": {**self.EXPANDIR, "max_itens": 2}}, r)
+        self.assertEqual([x.campos for x in c.registros], [{"id": i, "item": None} for i in (1, 2, 3)])
+        self.assertFalse(c.completa)
+        self.assertEqual(len(c.avisos), 2)  # um que falhou e um acima do limite; o vazio respondido não é aviso
+        with self.assertRaises(acesso.BarreiraDeAcesso):
+            ler("json-listagem", {"lista": "dados", "campos": {"id": "id"}, "expandir": self.EXPANDIR},
+                lambda p: (403, b"") if "pauta" in p["url"] else {"dados": [{"id": 1}]})
+
     def test_datas_relativas(self):
         _, s = ler("json-listagem", {"lista": ".", "campos": self.CAMPOS, "parametros": {"ini": "{hoje-30}", "fim": "{hoje:%Y-%m-%d}"}},
                    lambda p: [])
@@ -106,6 +129,48 @@ class TestConfiguracao(unittest.TestCase):
         self.assertEqual({k for k, v in ad.CATALOGO.items() if v["tipo"] == "generico"}, set(ad._GENERICOS))
         for nome, mod in MODULOS.items():
             self.assertEqual(set(ad.CATALOGO[nome]["parametros"]), set(mod["parametros"]), nome)
+
+
+class TestZipDatasEPedidoDeJson(unittest.TestCase):
+    CAP = {"campos": {"id": "ID", "valor": "VALOR"}, "codificacao": "latin-1", "arquivo_zip": "Dados.csv"}
+
+    @staticmethod
+    def pacote(*nomes):
+        b = io.BytesIO()
+        with zipfile.ZipFile(b, "w") as z:
+            for n in nomes:
+                z.writestr(n, "ID;VALOR\n1;São João\n".encode("latin-1"))
+        return b.getvalue()
+
+    def test_csv_dentro_do_zip(self):
+        c, _ = ler("csv-tabela", self.CAP, lambda p: self.pacote("2030_Dados.csv", "Leiame.txt"))
+        self.assertEqual([r.campos for r in c.registros], [{"id": "1", "valor": "São João"}])
+        for corpo in (self.pacote("Outro.csv"), self.pacote("a_Dados.csv", "b_Dados.csv"), b"ID;VALOR"):
+            with self.assertRaises(ad.ErroAdaptador):
+                ler("csv-tabela", self.CAP, lambda p, corpo=corpo: corpo)
+
+    def test_data_no_endereco(self):
+        _, s = ler("json-listagem", {"url": URL + "/{hoje-1}/{hoje+7:%Y-%m}", "lista": ".", "campos": {"id": "id"}}, lambda p: [])
+        self.assertEqual(s.pedidos[0]["url"], URL + "/20261225/2027-01")
+
+    def test_mais_urls_le_cada_endereco_uma_vez(self):
+        cap = {"url": URL + "/{hoje:%Y%m}", "mais_urls": [URL + "/{hoje-3:%Y%m}", URL + "/{hoje-30:%Y%m}"], "lista": ".", "campos": {"id": "id"}}
+        c, s = ler("json-listagem", cap, lambda p: [{"id": p["url"][-6:]}])
+        self.assertEqual([r.campos["id"] for r in c.registros], ["202612", "202611"])
+        self.assertTrue(ad.erros_captura("json-listagem", {**cap, "mais_urls": ["http://x"]}))
+
+    def test_lista_ausente_so_e_zero_quando_o_formato_e_o_conhecido(self):
+        cap = {"lista": "Agenda.Sessoes.Sessao", "campos": {"id": "id"}, "lista_ausente": "vazio"}
+        c, _ = ler("json-listagem", cap, lambda p: {"Agenda": {"Metadados": {}}})
+        self.assertEqual((c.registros, c.completa), ([], True))
+        for captura, corpo in ((cap, {"erro": 1}), ({**cap, "lista_ausente": "erro"}, {"Agenda": {}})):
+            with self.assertRaises(ad.ErroAdaptador):
+                ler("json-listagem", captura, lambda p, corpo=corpo: corpo)
+
+    def test_pede_json_quando_o_adaptador_diz(self):
+        self.assertEqual(ad.CATALOGO["json-listagem"]["aceitar"], "application/json")
+        self.assertEqual(acesso.Acessador("X", aceitar="application/json").cabecalhos["Accept"], "application/json")
+        self.assertNotIn("Accept", acesso.Acessador("X").cabecalhos)
 
 
 if __name__ == "__main__":

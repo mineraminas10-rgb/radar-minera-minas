@@ -1,0 +1,924 @@
+{
+  "schema": "radar-sementes-regras/1",
+  "empresa": "minera-minas",
+  "lote": "20261227",
+  "nota": "Segundo lote. Regras com fonte oficial conferida em 27/12/2026 para temas que estavam sem coleta, e temas das 7 carteiras. Tudo entra como rascunho; filtros, pontos e temas dependem de validação editorial.",
+  "fontes_novas": {
+    "sigbm": {
+      "nome": "ANM: SIGBM, cadastro de barragens (arquivo aberto diário)",
+      "url_base": "https://dadosabertos.anm.gov.br/SIGBM/Barragens.csv",
+      "metodo_captura": "GET · CSV",
+      "categoria": "Barragens · dados abertos",
+      "escopo": "Nível de emergência, declarações de estabilidade e conformidade de cada barragem"
+    },
+    "cfem": {
+      "nome": "ANM: autuações da CFEM (arquivo aberto diário)",
+      "url_base": "https://dadosabertos.anm.gov.br/CFEM/CFEM_Autuacao.csv",
+      "metodo_captura": "GET · CSV",
+      "categoria": "CFEM · dados abertos",
+      "escopo": "Cobranças de CFEM publicadas, por titular, processo e município"
+    }
+  },
+  "regras": [
+    {
+      "carteira": "2 · Emergências e geotecnia",
+      "nome": "Barragens em alerta ou emergência",
+      "tipo_evento": "barragem_nivel_emergencia",
+      "config": {
+        "schema": "radar-regra/1",
+        "chave": "barragens-sigbm",
+        "adaptador": "csv-tabela",
+        "descricao": "Barragem de Minas em nível de alerta ou emergência, e qualquer mudança de nível ou de declaração, inclusive a volta ao normal.",
+        "temas": [
+          "barragens"
+        ],
+        "execucao": {
+          "dias_semana": [
+            "seg",
+            "ter",
+            "qua",
+            "qui",
+            "sex",
+            "sab",
+            "dom"
+          ],
+          "timeout_minutos": 15,
+          "ordem": 20,
+          "prioridade": 1,
+          "intervalo_maximo_horas": 48
+        },
+        "captura": {
+          "separador": ",",
+          "codificacao": "cp1252",
+          "campos": {
+            "id": "ID",
+            "nome": "Nome",
+            "empreendedor": "Empreendedor",
+            "cnpj": "CPF_CNPJ",
+            "mina": "Nome da mina",
+            "uf": "UF",
+            "municipio": "Município",
+            "nivel": "Nível de Emergência",
+            "dce_estabilidade": "Status DCE RISR",
+            "dce_revisao": "Status DCE RPSB",
+            "dco": "Status da DCO Atual",
+            "dano": "Dano Potencial Associado - DPA",
+            "risco": "Categoria de Risco - CRI",
+            "situacao": "Situação Operacional",
+            "populacao": "Existência de população a jusante",
+            "descaracterizacao": "Fase Atual do projeto de Descaracterização"
+          }
+        },
+        "identidade": {
+          "prefixo": "sigbm-barragem-",
+          "campos": [
+            "id"
+          ]
+        },
+        "filtros": {
+          "incluir": [
+            {
+              "nome": "minas_gerais",
+              "campo": "uf",
+              "igual": [
+                "MG"
+              ]
+            }
+          ],
+          "excluir": [
+            {
+              "nome": "sem_emergencia",
+              "campo": "nivel",
+              "igual": [
+                "Sem emergência",
+                "-"
+              ]
+            }
+          ]
+        },
+        "novidade": {
+          "vigiar": [
+            "nivel",
+            "dce_estabilidade",
+            "dce_revisao",
+            "dco",
+            "situacao",
+            "descaracterizacao"
+          ]
+        },
+        "evento": {
+          "tipo_evento": "barragem_nivel_emergencia",
+          "titulo": "Barragem {nome}, em {municipio}: {nivel}",
+          "mapa": {
+            "empresa": "empreendedor",
+            "cnpj": "cnpj",
+            "municipio": "municipio",
+            "estrutura": "nome",
+            "empreendimento": "mina",
+            "situacao_processual": "nivel"
+          },
+          "fixos": {},
+          "url": "https://sigbm.anm.gov.br/Publico"
+        },
+        "pontuacao": {
+          "base": 30,
+          "gatilhos": [
+            {
+              "nome": "emergencia_nivel_3",
+              "quando": {
+                "campo": "nivel",
+                "igual": [
+                  "Emergência Nivel 3"
+                ]
+              },
+              "pontos": 60
+            },
+            {
+              "nome": "emergencia_nivel_2",
+              "quando": {
+                "campo": "nivel",
+                "igual": [
+                  "Emergência Nivel 2"
+                ]
+              },
+              "pontos": 45
+            },
+            {
+              "nome": "emergencia_nivel_1",
+              "quando": {
+                "campo": "nivel",
+                "igual": [
+                  "Emergência Nivel 1"
+                ]
+              },
+              "pontos": 30
+            },
+            {
+              "nome": "estabilidade_nao_atestada",
+              "quando": {
+                "campos": [
+                  "dce_estabilidade",
+                  "dce_revisao",
+                  "dco"
+                ],
+                "termos": [
+                  "Não Atestado"
+                ]
+              },
+              "pontos": 10
+            },
+            {
+              "nome": "dano_potencial_alto",
+              "quando": {
+                "campo": "dano",
+                "igual": [
+                  "Alto"
+                ]
+              },
+              "pontos": 5
+            }
+          ],
+          "redutores": [],
+          "tetos": [],
+          "pisos": []
+        },
+        "encaminhamento": {
+          "status_inicial": "em_apuracao",
+          "revisao_inicial": "Pendente",
+          "prioridades_fila": [
+            "A",
+            "B"
+          ],
+          "ia": "clique_humano"
+        },
+        "enriquecimento": {
+          "trilhas": [
+            {
+              "chave": "cronologia",
+              "pergunta": "Quanto tempo separa os atos registrados?",
+              "etapa": "reanalise",
+              "operacao": "cronologia"
+            },
+            {
+              "chave": "mudancas",
+              "pergunta": "O que mudou entre as leituras da fonte?",
+              "etapa": "reanalise",
+              "operacao": "mudancas"
+            },
+            {
+              "chave": "recorrencia",
+              "pergunta": "Quem aparece aqui já apareceu em outros eventos do Radar?",
+              "etapa": "reanalise",
+              "operacao": "recorrencia"
+            },
+            {
+              "chave": "acidentes-da-empresa",
+              "pergunta": "A empresa teve acidente ambiental registrado?",
+              "etapa": "fontes_complementares",
+              "regras": [
+                "acidentes-semad"
+              ],
+              "por": "cnpj"
+            },
+            {
+              "chave": "cobranca-de-cfem",
+              "pergunta": "A empresa tem cobrança de CFEM publicada?",
+              "etapa": "fontes_complementares",
+              "regras": [
+                "cfem-autuacoes-mg"
+              ],
+              "por": "cnpj"
+            },
+            {
+              "chave": "direitos-da-empresa",
+              "pergunta": "Que atos da ANM envolvem a mesma empresa?",
+              "etapa": "fontes_complementares",
+              "regras": [
+                "movimentacoes-anm"
+              ],
+              "por": "cnpj"
+            },
+            {
+              "chave": "entorno",
+              "pergunta": "O que mais o Radar tem sobre o município?",
+              "etapa": "fontes_complementares",
+              "regras": [
+                "acidentes-semad",
+                "pautas-copam-cmi",
+                "tacs-mpmg-meio-ambiente"
+              ],
+              "por": "municipio"
+            },
+            {
+              "chave": "populacao-a-jusante",
+              "pergunta": "Quantas pessoas estão na zona de autossalvamento e o plano de emergência foi testado?",
+              "etapa": "fontes_complementares",
+              "fonte": "Plano de ação de emergência (PAEBM) e Defesa Civil do município"
+            }
+          ]
+        }
+      },
+      "fonte_nova": "sigbm"
+    },
+    {
+      "carteira": "5 · Fiscalização e justiça",
+      "nome": "Termos de ajustamento do MPMG em meio ambiente",
+      "tipo_evento": "tac_mpmg",
+      "config": {
+        "schema": "radar-regra/1",
+        "chave": "tacs-mpmg-meio-ambiente",
+        "adaptador": "json-listagem",
+        "descricao": "Termo de ajustamento de conduta de meio ambiente publicado nos últimos 30 dias. A fonte não diz o assunto: o vínculo com mineração precisa ser conferido no documento.",
+        "temas": [
+          "tacs"
+        ],
+        "execucao": {
+          "dias_semana": [
+            "ter",
+            "sex"
+          ],
+          "timeout_minutos": 15,
+          "ordem": 60,
+          "intervalo_maximo_horas": 120
+        },
+        "captura": {
+          "url": "https://transparencia.mpmg.mp.br/trino/api/atividade_fim/tacs",
+          "parametros": {
+            "id_area_atuacao": "5eea4e50266cee67449d9dbd",
+            "data_inicial": "{hoje-30:%d/%m/%Y}",
+            "data_final": "{hoje:%d/%m/%Y}",
+            "rows": 20
+          },
+          "lista": "rows",
+          "pagina": {
+            "campo": "page",
+            "inicio": 1,
+            "passo": 1,
+            "max_paginas": 10,
+            "total_paginas": "total"
+          },
+          "campos": {
+            "numero": "NUM_DOCUMENTO_FORMATADO",
+            "comarca": "COMARCA_MUNICIPIO",
+            "promotoria": "NOM_UNIDADE",
+            "area": "NOM_AREA_ATUACAO",
+            "data": "DATA_TAC_FORMATADO",
+            "encerramento": "DATA_ENCERRAMENTO",
+            "arquivo": "NOM_ARQ_TAC"
+          }
+        },
+        "identidade": {
+          "prefixo": "mpmg-tac-",
+          "campos": [
+            "numero",
+            "arquivo"
+          ]
+        },
+        "filtros": {
+          "incluir": [],
+          "excluir": []
+        },
+        "novidade": {
+          "vigiar": [
+            "encerramento",
+            "arquivo"
+          ]
+        },
+        "evento": {
+          "tipo_evento": "tac_mpmg",
+          "titulo": "MPMG firma termo de ajustamento em {comarca} ({numero})",
+          "mapa": {
+            "municipio": "comarca",
+            "processo": "numero",
+            "data_evento": "data",
+            "resumo_factual": "arquivo"
+          },
+          "fixos": {
+            "instrumento": "Termo de ajustamento de conduta"
+          },
+          "url": "https://transparencia.mpmg.mp.br/form/atividade_fim/tacs"
+        },
+        "pontuacao": {
+          "base": 20,
+          "gatilhos": [
+            {
+              "nome": "documento_cita_mineracao",
+              "quando": {
+                "campos": [
+                  "arquivo"
+                ],
+                "termos": [
+                  "minera",
+                  "barragem",
+                  "lavra",
+                  "pilha",
+                  "rejeito"
+                ]
+              },
+              "pontos": 45
+            }
+          ],
+          "redutores": [],
+          "tetos": [],
+          "pisos": []
+        },
+        "encaminhamento": {
+          "status_inicial": "em_apuracao",
+          "revisao_inicial": "Pendente",
+          "prioridades_fila": [
+            "A",
+            "B"
+          ],
+          "ia": "clique_humano"
+        },
+        "enriquecimento": {
+          "trilhas": [
+            {
+              "chave": "cronologia",
+              "pergunta": "Quanto tempo separa os atos registrados?",
+              "etapa": "reanalise",
+              "operacao": "cronologia"
+            },
+            {
+              "chave": "mudancas",
+              "pergunta": "O que mudou entre as leituras da fonte?",
+              "etapa": "reanalise",
+              "operacao": "mudancas"
+            },
+            {
+              "chave": "recorrencia",
+              "pergunta": "Quem aparece aqui já apareceu em outros eventos do Radar?",
+              "etapa": "reanalise",
+              "operacao": "recorrencia"
+            },
+            {
+              "chave": "assunto-do-termo",
+              "pergunta": "O termo trata de mineração? Quem assina, qual obrigação e qual prazo?",
+              "etapa": "fontes_complementares",
+              "fonte": "Documento do termo no portal do MPMG"
+            },
+            {
+              "chave": "entorno",
+              "pergunta": "O que mais o Radar tem sobre o município?",
+              "etapa": "fontes_complementares",
+              "regras": [
+                "acidentes-semad",
+                "pautas-copam-cmi",
+                "barragens-sigbm"
+              ],
+              "por": "municipio"
+            }
+          ]
+        }
+      },
+      "fonte": "860af48b-8524-4995-95c4-a28a58072a0e"
+    },
+    {
+      "carteira": "6 · Mercado e arrecadação",
+      "nome": "Cobranças de CFEM em Minas",
+      "tipo_evento": "cfem_autuacao",
+      "config": {
+        "schema": "radar-regra/1",
+        "chave": "cfem-autuacoes-mg",
+        "adaptador": "csv-tabela",
+        "descricao": "Cobrança de CFEM publicada em 2026 ou depois contra titular de Minas.",
+        "temas": [
+          "cfem"
+        ],
+        "execucao": {
+          "dias_semana": [
+            "seg",
+            "qui"
+          ],
+          "timeout_minutos": 15,
+          "ordem": 70,
+          "intervalo_maximo_horas": 120
+        },
+        "captura": {
+          "separador": ";",
+          "codificacao": "cp1252",
+          "campos": {
+            "cobranca": "ProcessoCobrança",
+            "auto": "NúmeroAuto",
+            "ano": "AnoPublicação",
+            "mes": "MêsPublicação",
+            "tipo_pessoa": "Tipo_PF_PJ",
+            "cnpj": "CPF_CNPJ",
+            "titular": "NomeTitular",
+            "processo": "ProcessoMinerário",
+            "substancia": "Substância",
+            "municipio": "Município",
+            "uf": "UF",
+            "valor": "Valor"
+          }
+        },
+        "identidade": {
+          "prefixo": "cfem-autuacao-",
+          "campos": [
+            "cobranca",
+            "auto",
+            "processo"
+          ]
+        },
+        "filtros": {
+          "incluir": [
+            {
+              "nome": "minas_gerais",
+              "campo": "uf",
+              "igual": [
+                "MG"
+              ]
+            },
+            {
+              "nome": "publicada_desde_2026",
+              "campo": "ano",
+              "minimo": 2026
+            },
+            {
+              "nome": "pessoa_juridica",
+              "campo": "tipo_pessoa",
+              "igual": [
+                "J"
+              ]
+            }
+          ],
+          "excluir": []
+        },
+        "novidade": {
+          "vigiar": [
+            "valor"
+          ]
+        },
+        "evento": {
+          "tipo_evento": "cfem_autuacao",
+          "titulo": "ANM cobra CFEM de {titular} em {municipio} (auto {auto})",
+          "mapa": {
+            "empresa": "titular",
+            "cnpj": "cnpj",
+            "municipio": "municipio",
+            "processo": "processo"
+          },
+          "fixos": {},
+          "url": "https://dadosabertos.anm.gov.br/CFEM/"
+        },
+        "pontuacao": {
+          "base": 20,
+          "gatilhos": [
+            {
+              "nome": "a_partir_de_1_milhao",
+              "quando": {
+                "campo": "valor",
+                "minimo": 1000000
+              },
+              "pontos": 35
+            },
+            {
+              "nome": "a_partir_de_10_milhoes",
+              "quando": {
+                "campo": "valor",
+                "minimo": 10000000
+              },
+              "pontos": 25
+            }
+          ],
+          "redutores": [],
+          "tetos": [],
+          "pisos": []
+        },
+        "encaminhamento": {
+          "status_inicial": "em_apuracao",
+          "revisao_inicial": "Pendente",
+          "prioridades_fila": [
+            "A",
+            "B"
+          ],
+          "ia": "clique_humano"
+        },
+        "enriquecimento": {
+          "trilhas": [
+            {
+              "chave": "cronologia",
+              "pergunta": "Quanto tempo separa os atos registrados?",
+              "etapa": "reanalise",
+              "operacao": "cronologia"
+            },
+            {
+              "chave": "mudancas",
+              "pergunta": "O que mudou entre as leituras da fonte?",
+              "etapa": "reanalise",
+              "operacao": "mudancas"
+            },
+            {
+              "chave": "recorrencia",
+              "pergunta": "Quem aparece aqui já apareceu em outros eventos do Radar?",
+              "etapa": "reanalise",
+              "operacao": "recorrencia"
+            },
+            {
+              "chave": "mesmo-processo",
+              "pergunta": "Que atos da ANM existem no mesmo processo minerário?",
+              "etapa": "fontes_complementares",
+              "regras": [
+                "movimentacoes-anm"
+              ],
+              "por": "processo"
+            },
+            {
+              "chave": "direitos-da-empresa",
+              "pergunta": "Que atos da ANM envolvem a mesma empresa?",
+              "etapa": "fontes_complementares",
+              "regras": [
+                "movimentacoes-anm"
+              ],
+              "por": "cnpj"
+            },
+            {
+              "chave": "barragens-da-empresa",
+              "pergunta": "A empresa tem barragem em alerta ou emergência?",
+              "etapa": "fontes_complementares",
+              "regras": [
+                "barragens-sigbm"
+              ],
+              "por": "cnpj"
+            },
+            {
+              "chave": "defesa",
+              "pergunta": "A empresa contestou a cobrança ou parcelou?",
+              "etapa": "fontes_complementares",
+              "fonte": "Processo de cobrança no SEI da ANM e posição da empresa"
+            }
+          ]
+        }
+      },
+      "fonte_nova": "cfem"
+    }
+  ],
+  "temas": [
+    {
+      "carteira": "1 · Descoberta (a triar)",
+      "chave": "diario-oficial-sem-tema",
+      "nome": "Diários oficiais sem tema definido",
+      "prioridade": 2,
+      "criterios": {
+        "termos": [
+          "mineração",
+          "mineradora",
+          "minério"
+        ]
+      },
+      "intervalo_maximo_horas": 48,
+      "descricao": "Itens dos diários que ainda não couberam em outra carteira"
+    },
+    {
+      "carteira": "1 · Descoberta (a triar)",
+      "chave": "normas-e-atos-de-governo",
+      "nome": "Normas e atos de governo",
+      "prioridade": 3,
+      "criterios": {
+        "termos": [
+          "decreto",
+          "resolução",
+          "portaria conjunta"
+        ]
+      },
+      "intervalo_maximo_horas": 48,
+      "pai": "diario-oficial-sem-tema"
+    },
+    {
+      "carteira": "2 · Emergências e geotecnia",
+      "chave": "acidentes-ambientais",
+      "nome": "Acidentes e emergências ambientais",
+      "prioridade": 1,
+      "criterios": {
+        "modulos": [
+          "M8"
+        ]
+      },
+      "intervalo_maximo_horas": 36
+    },
+    {
+      "carteira": "2 · Emergências e geotecnia",
+      "chave": "barragens",
+      "nome": "Barragens de mineração",
+      "prioridade": 1,
+      "criterios": {
+        "termos": [
+          "barragem",
+          "dique"
+        ],
+        "tipos_evento": [
+          "barragem_nivel_emergencia"
+        ]
+      },
+      "intervalo_maximo_horas": 48
+    },
+    {
+      "carteira": "2 · Emergências e geotecnia",
+      "chave": "descaracterizacao",
+      "nome": "Descaracterização de barragens",
+      "prioridade": 2,
+      "criterios": {
+        "termos": [
+          "descaracterização"
+        ]
+      },
+      "intervalo_maximo_horas": 168,
+      "pai": "barragens"
+    },
+    {
+      "carteira": "2 · Emergências e geotecnia",
+      "chave": "pilhas-e-cavas",
+      "nome": "Pilhas, cavas e taludes",
+      "prioridade": 2,
+      "criterios": {
+        "termos": [
+          "pilha de estéril",
+          "pilha de rejeito",
+          "talude",
+          "cava"
+        ]
+      },
+      "intervalo_maximo_horas": 168
+    },
+    {
+      "carteira": "3 · Direitos e regulação",
+      "chave": "atos-anm",
+      "nome": "Atos da ANM e títulos minerários",
+      "prioridade": 1,
+      "criterios": {
+        "modulos": [
+          "M9A"
+        ]
+      },
+      "intervalo_maximo_horas": 48
+    },
+    {
+      "carteira": "3 · Direitos e regulação",
+      "chave": "concessao-de-lavra",
+      "nome": "Concessão e portaria de lavra",
+      "prioridade": 1,
+      "criterios": {
+        "termos": [
+          "concessão de lavra",
+          "portaria de lavra"
+        ]
+      },
+      "intervalo_maximo_horas": 72,
+      "pai": "atos-anm"
+    },
+    {
+      "carteira": "3 · Direitos e regulação",
+      "chave": "caducidade-e-disponibilidade",
+      "nome": "Caducidade, disponibilidade e indeferimento",
+      "prioridade": 2,
+      "criterios": {
+        "termos": [
+          "caducidade",
+          "disponibilidade",
+          "indeferimento"
+        ]
+      },
+      "intervalo_maximo_horas": 72,
+      "pai": "atos-anm"
+    },
+    {
+      "carteira": "3 · Direitos e regulação",
+      "chave": "normas-minerarias",
+      "nome": "Normas do setor mineral",
+      "prioridade": 2,
+      "criterios": {
+        "termos": [
+          "resolução anm",
+          "instrução normativa"
+        ]
+      },
+      "intervalo_maximo_horas": 168
+    },
+    {
+      "carteira": "4 · Licenciamento e água",
+      "chave": "copam-cmi",
+      "nome": "Copam e Câmara de Atividades Minerárias",
+      "prioridade": 1,
+      "criterios": {
+        "modulos": [
+          "M7"
+        ]
+      },
+      "intervalo_maximo_horas": 72
+    },
+    {
+      "carteira": "4 · Licenciamento e água",
+      "chave": "outorgas-de-agua",
+      "nome": "Outorgas de água",
+      "prioridade": 2,
+      "criterios": {
+        "modulos": [
+          "M6"
+        ]
+      },
+      "intervalo_maximo_horas": 72
+    },
+    {
+      "carteira": "4 · Licenciamento e água",
+      "chave": "licencas-ambientais",
+      "nome": "Licenças ambientais",
+      "prioridade": 1,
+      "criterios": {
+        "termos": [
+          "licença prévia",
+          "licença de instalação",
+          "licença de operação",
+          "lac1",
+          "lac2",
+          "las"
+        ]
+      },
+      "intervalo_maximo_horas": 72
+    },
+    {
+      "carteira": "4 · Licenciamento e água",
+      "chave": "audiencias-publicas",
+      "nome": "Audiências públicas de licenciamento",
+      "prioridade": 2,
+      "criterios": {
+        "termos": [
+          "audiência pública"
+        ]
+      },
+      "intervalo_maximo_horas": 168
+    },
+    {
+      "carteira": "5 · Fiscalização e justiça",
+      "chave": "autos-de-infracao",
+      "nome": "Autos de infração e multas",
+      "prioridade": 1,
+      "criterios": {
+        "termos": [
+          "auto de infração",
+          "multa ambiental",
+          "embargo"
+        ]
+      },
+      "intervalo_maximo_horas": 168
+    },
+    {
+      "carteira": "5 · Fiscalização e justiça",
+      "chave": "tacs",
+      "nome": "Termos de ajustamento e de compromisso",
+      "prioridade": 1,
+      "criterios": {
+        "termos": [
+          "termo de ajustamento",
+          "termo de compromisso"
+        ],
+        "tipos_evento": [
+          "tac_mpmg"
+        ]
+      },
+      "intervalo_maximo_horas": 120
+    },
+    {
+      "carteira": "5 · Fiscalização e justiça",
+      "chave": "acoes-judiciais",
+      "nome": "Ações judiciais e acordos",
+      "prioridade": 2,
+      "criterios": {
+        "termos": [
+          "ação civil pública",
+          "acordo judicial",
+          "liminar"
+        ]
+      },
+      "intervalo_maximo_horas": 168
+    },
+    {
+      "carteira": "6 · Mercado e arrecadação",
+      "chave": "cfem",
+      "nome": "CFEM: arrecadação, distribuição e cobrança",
+      "prioridade": 1,
+      "criterios": {
+        "termos": [
+          "cfem"
+        ],
+        "tipos_evento": [
+          "cfem_autuacao"
+        ]
+      },
+      "intervalo_maximo_horas": 120
+    },
+    {
+      "carteira": "6 · Mercado e arrecadação",
+      "chave": "investimentos-e-negocios",
+      "nome": "Investimentos, fusões e aquisições",
+      "prioridade": 2,
+      "criterios": {
+        "termos": [
+          "investimento",
+          "aquisição",
+          "fusão"
+        ]
+      },
+      "intervalo_maximo_horas": 168
+    },
+    {
+      "carteira": "6 · Mercado e arrecadação",
+      "chave": "minerais-criticos",
+      "nome": "Minerais críticos e estratégicos",
+      "prioridade": 1,
+      "criterios": {
+        "termos": [
+          "lítio",
+          "terras raras",
+          "nióbio",
+          "grafita"
+        ]
+      },
+      "intervalo_maximo_horas": 168
+    },
+    {
+      "carteira": "7 · Território e patrimônio",
+      "chave": "comunidades",
+      "nome": "Comunidades atingidas e tradicionais",
+      "prioridade": 1,
+      "criterios": {
+        "termos": [
+          "quilombola",
+          "indígena",
+          "comunidade tradicional",
+          "atingidos"
+        ]
+      },
+      "intervalo_maximo_horas": 168
+    },
+    {
+      "carteira": "7 · Território e patrimônio",
+      "chave": "patrimonio",
+      "nome": "Patrimônio histórico e arqueológico",
+      "prioridade": 2,
+      "criterios": {
+        "termos": [
+          "patrimônio cultural",
+          "arqueológico",
+          "tombamento",
+          "iepha",
+          "iphan"
+        ]
+      },
+      "intervalo_maximo_horas": 168
+    },
+    {
+      "carteira": "7 · Território e patrimônio",
+      "chave": "cavernas",
+      "nome": "Cavernas e patrimônio espeleológico",
+      "prioridade": 2,
+      "criterios": {
+        "termos": [
+          "caverna",
+          "cavidade natural",
+          "espeleológic"
+        ]
+      },
+      "intervalo_maximo_horas": 168
+    }
+  ]
+}

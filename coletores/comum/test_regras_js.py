@@ -63,6 +63,15 @@ class TestParidadeJs(unittest.TestCase):
                                  (py.pontos, py.prioridade, py.componentes["elegibilidade_fila_editorial"]["selecionavel"]), (cfg["chave"], campos))
         self.assertEqual(situacoes, {"selecionado", "descartado", "pendencia"})
 
+    def test_palavra_inteira_com_hifen_e_barra(self):
+        """Termo como "BR-381" derrubava a simulação da tela (escape inválido na expressão)."""
+        cfg = next(copy.deepcopy(c) for c in sementes() if regras_config.CATALOGO[c["adaptador"]]["tipo"] == "generico" and c["captura"].get("campos"))
+        campo = sorted(motor_regras.campos_lidos(cfg))[0]
+        cfg["filtros"] = {"incluir": [{"campos": [campo], "termos": ["BR-381", "LP+LI/LO (LAC1)"], "palavra_inteira": True}], "excluir": []}
+        casos = [(cfg, {c: "1" for c in motor_regras.campos_lidos(cfg)} | {campo: v}) for v in ("obra na br-381.", "abr-3810", "lp+li/lo (lac1)")]
+        js = [a["situacao"] for a in self.rodar(casos, [])["avaliacoes"]]
+        self.assertEqual(js, [motor_regras.avaliar(c, r, BANDAS, date.fromisoformat(HOJE)).situacao for c, r in casos])
+
     def test_mesma_validacao(self):
         """Regra boa passa nos dois; regra estragada em qualquer seção é recusada nos dois."""
         configs = []

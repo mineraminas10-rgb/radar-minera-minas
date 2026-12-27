@@ -6,7 +6,7 @@ normalizados. Nenhum adaptador conhece empresa, carteira, filtro editorial, peso
 
     capturar(adaptador, captura, url_fonte, acessador) -> Captura(registros, completa, avisos)
 
-Valor de parâmetro ou de corpo aceita data relativa: "{hoje}" e "{hoje-30}" viram AAAAMMDD; outro formato vai depois
+Endereço, valor de parâmetro ou de corpo aceita data relativa: "{hoje}" e "{hoje-30}" viram AAAAMMDD; outro formato vai depois
 de dois-pontos ("{hoje-30:%Y-%m-%d}").
 
 `completa` é False quando a leitura parou antes do fim (limite de páginas): a ausência de um registro não pode ser
@@ -20,10 +20,11 @@ import json
 import os
 import re
 import sys
+import zipfile
 from dataclasses import dataclass, field
 from datetime import date, timedelta
 from typing import Any, Dict, List, Optional
-from urllib.parse import parse_qs, urlparse, urlunparse
+from urllib.parse import parse_qs, quote, urlparse, urlunparse
 
 AQUI = os.path.dirname(os.path.abspath(__file__))
 CAMINHO_CATALOGO = os.path.join(AQUI, "adaptadores.json")
@@ -44,6 +45,11 @@ def _carregar() -> Dict[str, dict]:
 
 
 CATALOGO: Dict[str, dict] = _carregar()
+
+_RE_CAMPO = re.compile(r"\{(\w+)\}")
+_RE_ENCHIMENTO = re.compile(r" {8,}")      # colunas de largura fixa: sem isto o recorte da prova seria só espaço
+MAX_EXPANDIR = 100
+MAX_CSV = 400_000_000
 
 _TIPOS = {"texto": str, "objeto": dict, "lista": list, "inteiro": int, "opcao": str}
 
@@ -83,9 +89,35 @@ def erros_captura(adaptador: str, captura: dict) -> List[str]:
     for k, d in aceitos.items():
         if d.get("obrigatorio") and not captura.get(k):
             erros.append(f"captura.{k}: obrigatório para {adaptador}")
+    for grupo in CATALOGO[adaptador].get("captura_um_de") or []:
+        if sum(bool(captura.get(k)) for k in grupo) != 1:
+            erros.append(f"captura: informe exatamente um entre {grupo}")
+    if any(not isinstance(u, str) or not u.startswith("https://") for u in captura.get("mais_urls") or [] if isinstance(captura["mais_urls"], list)):
+        erros.append("captura.mais_urls: endereços começando com https://")
     campos = captura.get("campos")
     if isinstance(campos, dict) and any(not isinstance(c, str) or not c for c in campos.values()):
         erros.append("captura.campos: cada campo precisa do caminho na resposta (texto)")
+    exp = captura.get("expandir")
+    if isinstance(exp, dict):
+        base = set(campos) if isinstance(campos, dict) else set()
+        novos = exp.get("campos")
+        if set(exp) - {"url", "lista", "campos", "max_itens", "vazio"}:
+            erros.append(f"captura.expandir: chaves desconhecidas {sorted(set(exp) - {'url', 'lista', 'campos', 'max_itens', 'vazio'})}")
+        if not isinstance(exp.get("url"), str) or not exp["url"].startswith("https://"):
+            erros.append("captura.expandir.url: endereço começando com https://")
+        elif not _RE_CAMPO.findall(exp["url"]) or set(_RE_CAMPO.findall(exp["url"])) - base:
+            erros.append("captura.expandir.url: use {campo} com um campo lido na lista")
+        if not isinstance(exp.get("lista"), str) or not exp["lista"]:
+            erros.append("captura.expandir.lista: obrigatório")
+        if not isinstance(novos, dict) or not novos or any(not isinstance(c, str) or not c for c in novos.values()):
+            erros.append("captura.expandir.campos: cada campo precisa do caminho na resposta (texto)")
+        elif set(novos) & base:
+            erros.append(f"captura.expandir.campos: nomes repetidos da lista {sorted(set(novos) & base)}")
+        m = exp.get("max_itens", 1)
+        if isinstance(m, bool) or not isinstance(m, int) or m < 1:
+            erros.append("captura.expandir.max_itens: inteiro a partir de 1")
+        if exp.get("vazio", "manter") not in ("manter", "descartar"):
+            erros.append("captura.expandir.vazio: manter ou descartar")
     pagina = captura.get("pagina")
     if isinstance(pagina, dict):
         desconhecidas = set(pagina) - {"onde", "campo", "inicio", "passo", "max_paginas", "total_paginas", "total_registros"}
@@ -113,11 +145,12 @@ def no_caminho(dado: Any, caminho: str) -> Any:
 
 
 def _campos(item: Any, mapa: Dict[str, str]) -> Dict[str, Any]:
-    return {nome: no_caminho(item, caminho) for nome, caminho in mapa.items()}
+    lidos = {nome: no_caminho(item, caminho) for nome, caminho in mapa.items()}
+    return {n: v.strip() if isinstance(v, str) else v for n, v in lidos.items()}   # há fonte que completa o texto com espaços
 
 
 def _trecho(item: Any) -> str:
-    return json.dumps(item, ensure_ascii=False, sort_keys=True)
+    return _RE_ENCHIMENTO.sub(" ", json.dumps(item, ensure_ascii=False, sort_keys=True))
 
 
 _RE_HOJE = re.compile(r"\{hoje(?:([+-])(\d{1,4}))?(?::([^}]+))?\}")
@@ -171,6 +204,8 @@ def _json_listagem(captura: dict, url_fonte: str, acessador) -> Captura:
         lista = [] if dado is None else no_caminho(dado, captura["lista"])
         if isinstance(lista, dict):
             lista = [lista]
+        if lista is None and captura.get("lista_ausente") == "vazio" and no_caminho(dado, captura["lista"].split(".")[0]) is not None:
+            lista = []  # a fonte respondeu no formato conhecido e não há itens: é zero, não falha
         if not isinstance(lista, list):
             raise ErroAdaptador(f"não há lista em {captura['lista']!r} na resposta de {url}: o formato da fonte mudou?")
         saida.paginas += 1
@@ -194,6 +229,62 @@ def _json_listagem(captura: dict, url_fonte: str, acessador) -> Captura:
     return saida
 
 
+def _listagem_expandida(captura: dict, url_fonte: str, acessador) -> Captura:
+    """Lista e, para cada item, uma segunda consulta (evento -> pauta, votação -> votos). O registro junta os dois.
+
+    Detalhe que não abre não some: o item sai com os campos do detalhe vazios, `completa` fica False e o motivo vai
+    para os avisos. Barreira de acesso interrompe a leitura toda, como sempre."""
+    base = Captura()
+    for url in dict.fromkeys([captura.get("url") or url_fonte, *(captura.get("mais_urls") or [])]):   # iguais só uma vez
+        parte = _json_listagem({**captura, "url": url}, url_fonte, acessador)
+        base.registros += parte.registros
+        base.avisos += parte.avisos
+        base.paginas += parte.paginas
+        base.completa = base.completa and parte.completa
+    exp = captura.get("expandir")
+    if not exp:
+        return base
+    import acesso
+    maximo, vazios = exp.get("max_itens", MAX_EXPANDIR), dict.fromkeys(exp["campos"])
+    saida = Captura(completa=base.completa, avisos=list(base.avisos), paginas=base.paginas)
+    vistos: Dict[str, Optional[list]] = {}
+    for reg in base.registros:
+        faltam = [c for c in _RE_CAMPO.findall(exp["url"]) if reg.campos.get(c) in (None, "")]
+        url = _RE_CAMPO.sub(lambda m: quote(str(reg.campos.get(m.group(1))), safe=""), exp["url"])
+        motivo, linhas, r = None, None, None
+        if faltam:
+            motivo = f"item sem {faltam}"
+        elif url not in vistos and len(vistos) >= maximo:
+            motivo = f"limite de {maximo} detalhes por leitura"
+        else:
+            if url not in vistos:
+                vistos[url] = None
+                try:
+                    r = acessador.get(url, metodo_acesso="regra_json_detalhe")
+                    lista = no_caminho(_json(r), exp["lista"])
+                    lista = [lista] if isinstance(lista, dict) else [] if lista is None and r.status == 204 else lista
+                    if not isinstance(lista, list):
+                        raise ErroAdaptador(f"não há lista em {exp['lista']!r}")
+                    vistos[url] = [(_campos(i, exp["campos"]), _trecho(i), r.registro.get("url_requisitada") or url, r.registro["hash"])
+                                   for i in lista]
+                except acesso.BarreiraDeAcesso:
+                    raise
+                except (acesso.AcessoInterrompido, ErroAdaptador) as e:
+                    motivo = str(e)
+            linhas = vistos[url]
+            if linhas is None and not motivo:
+                motivo = "o detalhe não abriu"
+        if motivo:
+            saida.completa = False
+            saida.avisos.append(f"detalhe não lido ({url if not faltam else 'sem endereço'}): {motivo}"[:300])
+            saida.registros.append(Registro({**reg.campos, **vazios}, reg.url_documento, reg.hash_documento, reg.trecho))
+        elif linhas:
+            saida.registros += [Registro({**reg.campos, **c}, doc, h, t) for c, t, doc, h in linhas]
+        elif exp.get("vazio", "manter") == "manter":  # a fonte respondeu e não há detalhe: isso também é informação
+            saida.registros.append(Registro({**reg.campos, **vazios}, reg.url_documento, reg.hash_documento, reg.trecho))
+    return saida
+
+
 def _ckan(captura: dict, url_fonte: str, acessador) -> Captura:
     url, params = _url_e_parametros(captura.get("url") or url_fonte)
     params.update(captura.get("parametros") or {})
@@ -212,30 +303,47 @@ def _ckan(captura: dict, url_fonte: str, acessador) -> Captura:
 
 def _csv(captura: dict, url_fonte: str, acessador) -> Captura:
     r = acessador.get(captura.get("url") or url_fonte, metodo_acesso="regra_csv")
-    texto = r.corpo.decode(captura.get("codificacao", "utf-8-sig"), "strict")
+    corpo, dentro = r.corpo, captura.get("arquivo_zip")
+    if dentro:
+        try:
+            with zipfile.ZipFile(io.BytesIO(corpo)) as z:
+                nomes = [n for n in z.namelist() if dentro.lower() in n.lower()]
+                if len(nomes) != 1:
+                    raise ErroAdaptador(f"captura.arquivo_zip {dentro!r} deveria indicar um arquivo só (no pacote há {z.namelist()[:20]})")
+                if z.getinfo(nomes[0]).file_size > MAX_CSV:
+                    raise ErroAdaptador(f"{nomes[0]} passa de {MAX_CSV} bytes")
+                corpo = z.read(nomes[0])
+        except zipfile.BadZipFile:
+            raise ErroAdaptador(f"a resposta de {r.url_final} não é um pacote zip") from None
+    try:
+        texto = corpo.decode(captura.get("codificacao", "utf-8-sig"), "strict")
+    except (UnicodeDecodeError, LookupError) as e:
+        raise ErroAdaptador(f"captura.codificacao não serve para este arquivo: {e}") from None
     leitor = csv.DictReader(io.StringIO(texto), delimiter=captura.get("separador", ";"))
     faltam = sorted(set(captura["campos"].values()) - set(leitor.fieldnames or []))
     if faltam:
         raise ErroAdaptador(f"colunas ausentes no arquivo: {faltam} (há {leitor.fieldnames})")
     doc = r.registro.get("url_requisitada") or r.url_final
-    return Captura([Registro({n: l.get(c) for n, c in captura["campos"].items()}, doc, r.registro["hash"], _trecho(l))
+    return Captura([Registro({n: (l.get(c) or "").strip() for n, c in captura["campos"].items()}, doc, r.registro["hash"], _trecho(l))
                     for l in leitor], paginas=1)
 
 
-def _almg_diario(captura: dict, url_fonte: str, acessador) -> Captura:
+def _almg_diario(captura: dict, url_fonte: str, acessador, hoje: Optional[date] = None) -> Captura:
     """Diário do Legislativo: usa a leitura e o reconhecimento do M11, uma linha por ato."""
     pasta = os.path.join(os.path.dirname(AQUI), "m11_legislativo_almg")
     if pasta not in sys.path:
         sys.path.append(pasta)
     import captura as m11_captura  # coletores/m11_legislativo_almg/captura.py
-    return m11_captura.capturar(captura)
+    return m11_captura.capturar(captura, url_fonte, acessador, hoje)
 
 
-_GENERICOS = {"json-listagem": _json_listagem, "ckan-datastore": _ckan, "csv-tabela": _csv, "almg-diario": _almg_diario}
+_GENERICOS = {"json-listagem": _listagem_expandida, "ckan-datastore": _ckan, "csv-tabela": _csv, "almg-diario": _almg_diario}
 
 
 def capturar(adaptador: str, captura: dict, url_fonte: str, acessador: Optional[Any], hoje: Optional[date] = None) -> Captura:
     if adaptador not in _GENERICOS:
         raise ErroAdaptador(f"{adaptador!r} não é um adaptador genérico (aceitos: {sorted(_GENERICOS)})")
-    datas = {k: com_datas(captura[k], hoje or date.today()) for k in ("parametros", "corpo") if captura.get(k)}
+    datas = {k: com_datas(captura[k], hoje or date.today()) for k in ("url", "mais_urls", "parametros", "corpo") if captura.get(k)}
+    if adaptador == "almg-diario":
+        return _almg_diario({**captura, **datas}, url_fonte, acessador, hoje)
     return _GENERICOS[adaptador]({**captura, **datas}, url_fonte, acessador)

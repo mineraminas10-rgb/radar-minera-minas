@@ -273,6 +273,113 @@
           "ia": "clique_humano"
         }
       }
+    },
+    {
+      "carteira": "Exemplo",
+      "fonte_nova": "exemplo",
+      "nome": "Sessões do órgão de exemplo",
+      "tipo_evento": "sessao_exemplo",
+      "config": {
+        "schema": "radar-regra/1",
+        "chave": "exemplo-sessoes",
+        "adaptador": "json-listagem",
+        "descricao": "Agenda e, para cada sessão, a pauta.",
+        "temas": [
+          "sessoes-e-votacoes"
+        ],
+        "execucao": {
+          "dias_semana": [
+            "seg",
+            "ter",
+            "qua",
+            "qui",
+            "sex"
+          ],
+          "timeout_minutos": 15,
+          "ordem": 10,
+          "horarios": [
+            "09:00",
+            "19:00"
+          ],
+          "janela": {
+            "inicio": "08:00",
+            "fim": "23:00"
+          },
+          "intervalo_minimo_horas": 2,
+          "intervalo_maximo_horas": 96,
+          "prioridade": 1
+        },
+        "captura": {
+          "lista": "dados",
+          "campos": {
+            "id": "id",
+            "inicio": "inicio",
+            "situacao": "situacao"
+          },
+          "expandir": {
+            "url": "https://dados.exemplo.gov.br/api/sessoes/{id}/pauta",
+            "lista": "dados",
+            "campos": {
+              "item": "ordem",
+              "proposicao": "proposicao.sigla"
+            },
+            "max_itens": 50,
+            "vazio": "manter"
+          },
+          "lista_ausente": "erro"
+        },
+        "identidade": {
+          "prefixo": "exemplo-sessao-",
+          "campos": [
+            "id"
+          ]
+        },
+        "filtros": {
+          "incluir": [],
+          "excluir": []
+        },
+        "novidade": {
+          "vigiar": [
+            "situacao",
+            "proposicao"
+          ]
+        },
+        "evento": {
+          "tipo_evento": "sessao_exemplo",
+          "titulo": "Sessão {id}: {proposicao}"
+        },
+        "pontuacao": {
+          "base": 40
+        },
+        "encaminhamento": {
+          "status_inicial": "em_apuracao",
+          "revisao_inicial": "Pendente",
+          "prioridades_fila": [
+            "A",
+            "B"
+          ],
+          "ia": "nunca"
+        },
+        "sessao": {
+          "chave": [
+            "id"
+          ],
+          "casa_fixa": "EX",
+          "inicio": "inicio",
+          "situacao": "situacao",
+          "situacoes": {
+            "prevista": [
+              "Convocada"
+            ],
+            "cancelada": [
+              "Cancelada"
+            ],
+            "realizada": [
+              "Encerrada"
+            ]
+          }
+        }
+      }
     }
   ]
 }

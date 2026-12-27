@@ -76,6 +76,14 @@ class _QueryBuilder:
         self.filtros.append(("<>", col, val))
         return self
 
+    def like(self, col, val):
+        self.filtros.append(("like", col, val))
+        return self
+
+    def gte(self, col, val):
+        self.filtros.append((">=", col, val))
+        return self
+
     def is_(self, col, val):
         # supabase-py usa is_(col, "null") para IS NULL
         self.filtros.append(("is", col, None if val == "null" else val))

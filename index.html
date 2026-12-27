@@ -458,6 +458,7 @@
 
 <script src="assets/regras-motor.js"></script>
 <script src="assets/regras-tela.js"></script>
+<script src="assets/carteira-gestao.js"></script>
 <script>
 // ============================================================================
 // CONFIGURAÇÃO — cole aqui os valores do SEU projeto Supabase
@@ -2291,6 +2292,11 @@ async function abrirDetalheCarteira(id){
       </div>
     </fieldset>
 
+    <fieldset id="gestaoFieldset" style="min-width:0">
+      <legend>Metas, temas e cobertura</legend>
+      <div id="gestaoCorpo"><p class="sub">Carregando…</p></div>
+    </fieldset>
+
     <fieldset id="regrasFieldset">
       <legend>Regras de coleta desta carteira</legend>
       <p class="muted" style="font-size:12px;margin-top:0;">O que o Radar procura para esta carteira, em qual fonte, com quais filtros e pontos. Regra nova entra desligada.</p>
@@ -2334,6 +2340,7 @@ async function abrirDetalheCarteira(id){
   document.getElementById('btnSalvarCarteira').addEventListener('click', ()=>salvarCarteira(id));
   document.getElementById('btnExcluirCarteira').addEventListener('click', ()=>excluirCarteira(id));
   aplicarModoLeituraCarteira(panel);
+  if(window.CarteiraGestao) CarteiraGestao.abrir(carteira, esc0);
   if(window.RegrasTela) RegrasTela.abrir(carteira, esc0);
   else document.getElementById('regrasCorpo').innerHTML = '<p class="sub">Não consegui carregar a tela de regras.</p>';
 }

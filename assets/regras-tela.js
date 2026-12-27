@@ -68,8 +68,8 @@ async function errosDaRegra(r) {
     if (!['coleta', 'ambos'].includes(f.finalidade)) erros.push('a fonte está na carteira só para validação; não pode iniciar coleta');
     if (f.ativa !== true) erros.push('a fonte está inativa no cadastro');
     if (item && item.url_fonte && item.url_fonte !== f.url_base) erros.push('este adaptador lê ' + item.url_fonte + ', outra fonte');
-    const url = item && item.tipo === 'generico' && (r.config_json.captura || {}).url;
-    if (url) { try { if (new URL(url).hostname !== new URL(f.url_base).hostname) erros.push('o endereço da captura não é do site da fonte'); } catch (e) { erros.push('endereço da captura inválido'); } }
+    const cap = (item && item.tipo === 'generico' && r.config_json.captura) || {}, urls = [cap.url, (cap.expandir || {}).url, ...(Array.isArray(cap.mais_urls) ? cap.mais_urls : [])].filter(Boolean);
+    for (const url of urls) { try { if (new URL(url).hostname !== new URL(f.url_base).hostname) erros.push('o endereço da captura não é do site da fonte'); } catch (e) { erros.push('endereço da captura inválido'); } }
   }
   if (r.config_json.usa_filtro && !estado.filtros.some(x => x.chave === r.config_json.usa_filtro)) erros.push('não há regra de filtro com a chave ' + r.config_json.usa_filtro + ' nesta empresa');
   return erros;
@@ -177,7 +177,7 @@ function modelo(adaptador) {
   if (tipo === 'modulo') { c.herda = 'carta-base'; c.modulos = { [adaptador]: {} }; if (catalogo[adaptador].filtro) c.usa_filtro = (estado.filtros[0] || {}).chave || ''; }
   if (tipo === 'filtro') c.filtro = clonar(bases[catalogo[adaptador].tema].filtro);
   if (tipo === 'generico') Object.assign(c, {
-    captura: adaptador === 'json-listagem' ? { lista: '.', campos: {} } : adaptador === 'almg-diario' ? { pasta_pdfs: '', atos: {} } : { campos: {} },
+    captura: adaptador === 'json-listagem' ? { lista: '.', campos: {} } : adaptador === 'almg-diario' ? { janela_dias: 5, atos: {} } : { campos: {} },
     identidade: { prefixo: '', campos: [] }, filtros: { incluir: [], excluir: [] }, novidade: { vigiar: [] }, evento: { tipo_evento: '', titulo: '', mapa: {}, fixos: {} },
     pontuacao: { base: 0, gatilhos: [], redutores: [], tetos: [], pisos: [] },
     encaminhamento: { status_inicial: 'em_apuracao', revisao_inicial: 'Pendente', prioridades_fila: ['A', 'B'], ia: 'clique_humano' } });
@@ -226,7 +226,11 @@ async function formulario(onde, r) {
     <div class="field"><label>Fonte (só as autorizadas nesta carteira e compatíveis com o componente)</label><select data-c="fonte">${fontes.map(f => `<option value="${f.id}" ${r && r.fonte_id === f.id ? 'selected' : ''}>${esc((f.id_fonte ? f.id_fonte + ' · ' : '') + f.nome + (f.ativa ? '' : ' (inativa)'))}</option>`).join('') || '<option value="">nenhuma fonte compatível: autorize em Fontes de consulta</option>'}</select></div>
     ${area('descricao', 'Para que serve', cfg.descricao || '')}
     ${item.tipo === 'filtro' ? '' : `<div class="field"><label>Dias da coleta</label>${M.DIAS.map(d => `<label style="display:inline-flex;gap:4px;margin-right:10px"><input type="checkbox" data-dia="${d}" ${(ex.dias_semana || []).includes(d) ? 'checked' : ''}>${NOME_DIA[d]}</label>`).join('')}</div>
-    <div class="row3">${campoTxt('timeout', 'Tempo máximo (minutos)', ex.timeout_minutos)}${campoTxt('ordem', 'Ordem na rodada', ex.ordem === undefined ? 100 : ex.ordem)}</div>`}
+    <div class="row3">${campoTxt('timeout', 'Tempo máximo (minutos)', ex.timeout_minutos)}${campoTxt('ordem', 'Ordem na rodada', ex.ordem === undefined ? 100 : ex.ordem)}${campoTxt('prioridade', 'Prioridade (1 a 5)', ex.prioridade, 'vazio = 3')}</div>
+    <div class="row3">${campoTxt('horarios', 'Rondas (HH:MM; HH:MM)', (ex.horarios || []).join('; '), 'horário de Brasília; vazio = uma vez no dia')}${campoTxt('int_min', 'Intervalo mínimo (horas)', ex.intervalo_minimo_horas)}${campoTxt('int_max', 'Alertar se passar de (horas)', ex.intervalo_maximo_horas)}</div>
+    ${campoTxt('temas', 'Temas que a regra monitora (chaves, separadas por ;)', (cfg.temas || []).join('; '), 'mede cobertura; não filtra nada')}`}
+    ${g ? area('sessao', 'Acompanhar sessões até o resultado (JSON, opcional)', cfg.sessao ? bonito(cfg.sessao) : '', 'Confere no fechamento, em D+1 e em D+3.') : ''}
+    ${item.tipo === 'filtro' ? '' : area('enriquecimento', 'Perguntas do enriquecimento (JSON, opcional)', cfg.enriquecimento ? bonito(cfg.enriquecimento) : '', 'Vazio = cronologia, mudanças e recorrência.')}
     ${item.tipo === 'modulo' ? (item.filtro ? campoTxt('usa_filtro', 'Regra de filtro usada (chave)', cfg.usa_filtro) : '')
       + area('parametros', 'Parâmetros da coleta (JSON). Aceitos: ' + esc((item.parametros || []).join(', ')), bonito(ex.parametros || {}))
       + `<label class="sub"><input type="checkbox" data-c="herda" ${cfg.herda ? 'checked' : ''}> Completar com a carta-base o que não estiver escrito abaixo</label>`
@@ -254,6 +258,13 @@ async function formulario(onde, r) {
   const montar = () => {
     const n = { ...cfg, chave: c('chave').value.trim(), descricao: c('descricao').value.trim() };
     if (item.tipo !== 'filtro') n.execucao = { ...ex, dias_semana: M.DIAS.filter(d => form.querySelector(`[data-dia="${d}"]`).checked), timeout_minutos: inteiro(c('timeout').value), ordem: inteiro(c('ordem').value) };
+    if (item.tipo !== 'filtro') {
+      [['prioridade', 'prioridade'], ['int_min', 'intervalo_minimo_horas'], ['int_max', 'intervalo_maximo_horas']].forEach(([k, d]) => { if (c(k).value.trim()) n.execucao[d] = inteiro(c(k).value); else delete n.execucao[d]; });
+      const h = linhas(c('horarios').value), t = linhas(c('temas').value);
+      if (h.length) n.execucao.horarios = h; else delete n.execucao.horarios;
+      if (t.length) n.temas = t; else delete n.temas;
+      [['sessao', 'Sessões'], ['enriquecimento', 'Enriquecimento']].forEach(([k, d]) => { if (!c(k)) return; if (c(k).value.trim()) n[k] = jsonDe(k, d); else delete n[k]; });
+    }
     if (item.tipo === 'modulo') {
       n.modulos = jsonDe('modulos', 'Configuração do módulo'); n.execucao.parametros = jsonDe('parametros', 'Parâmetros');
       if (c('herda').checked) n.herda = 'carta-base'; else delete n.herda;

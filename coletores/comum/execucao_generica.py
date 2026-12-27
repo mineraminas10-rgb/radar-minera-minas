@@ -18,7 +18,9 @@ import acesso
 import adaptadores
 import log_busca
 import motor_regras
+import novidades
 import regra_execucao
+import sessoes
 from regras_config import Grupo, Regra
 
 VERSAO_COLETOR = "regras-v0.1"
@@ -35,12 +37,22 @@ def hosts_da_fonte(regra: Regra) -> set:
     return {urlparse(str(regra.fonte.get(c) or "")).hostname for c in ("url_base", "url_secundaria")} - {None}
 
 
+def hosts_do_adaptador(regra: Regra) -> set:
+    """Servidores de arquivo do mesmo órgão, usados só quando a fonte da regra é desse órgão."""
+    item = adaptadores.CATALOGO.get(regra.adaptador) or {}
+    dominio = item.get("dominio")
+    da_casa = dominio and any(h == dominio or h.endswith("." + dominio) for h in hosts_da_fonte(regra))
+    return set(item.get("hosts") or []) if da_casa else set()
+
+
 def conferir_endereco(regra: Regra) -> None:
     """A regra pode detalhar o endereço da fonte, nunca apontar para outro site."""
-    url = regra.config["captura"].get("url")
-    if url and urlparse(url).hostname not in hosts_da_fonte(regra):
-        raise ErroExecucao(f"captura.url aponta para {urlparse(url).hostname!r}, que não é o site da fonte "
-                           f"{regra.fonte.get('nome')!r}; cadastre a fonte antes")
+    captura = regra.config["captura"]
+    for nome, url in (("captura.url", captura.get("url")), ("captura.expandir.url", (captura.get("expandir") or {}).get("url")),
+                      *(("captura.mais_urls", u) for u in captura.get("mais_urls") or [])):
+        if url and urlparse(url).hostname not in hosts_da_fonte(regra):
+            raise ErroExecucao(f"{nome} aponta para {urlparse(url).hostname!r}, que não é o site da fonte "
+                               f"{regra.fonte.get('nome')!r}; cadastre a fonte antes")
 
 
 def bandas(regra: Regra) -> Dict[str, float]:
@@ -52,7 +64,8 @@ def ler(grupo: Grupo, hoje: date, sessao=None, sink=None) -> adaptadores.Captura
         conferir_endereco(r)
     p = grupo.principal
     acessador = acesso.Acessador("REGRAS", source_id=p.fonte["id"], sink=sink, session=sessao,
-                                 hosts_autorizados=tuple(sorted(hosts_da_fonte(p))))
+                                 hosts_autorizados=tuple(sorted(hosts_da_fonte(p) | hosts_do_adaptador(p))),
+                                 aceitar=(adaptadores.CATALOGO.get(p.adaptador) or {}).get("aceitar"))
     return adaptadores.capturar(p.adaptador, p.config["captura"], p.fonte.get("url_base") or "", acessador, hoje)
 
 
@@ -110,10 +123,37 @@ def _provar(sb, regra: Regra, event_id: str, reg, a: motor_regras.Avaliacao) -> 
                json.dumps(a.vigiados, ensure_ascii=False, sort_keys=True, default=str), a.hash_novidade)
 
 
-def _gravar_selecionado(sb, regra: Regra, execucao_id: str, reg, a: motor_regras.Avaliacao) -> str:
+def _acompanhar(sb, regra: Regra, ev: dict, reg, a: motor_regras.Avaliacao, mudancas: List[dict], hoje: date) -> str:
+    """Evento que a regra já criou: acrescenta prova só quando um campo vigiado mudou desde a última leitura."""
+    vistas = (sb.table("evidencias").select("hash_evidencia").eq("event_id", ev["id"])
+              .eq("campo_sustentado", CAMPO_VIGIADO).order("created_at", desc=True).limit(1).execute())
+    if vistas.data and vistas.data[0]["hash_evidencia"] == a.hash_novidade:
+        return "identicos"
+    _provar(sb, regra, ev["id"], reg, a)
+    mudancas.append(novidades.resumo(ev, "campos_vigiados", hoje.isoformat(),
+                                     json.dumps(a.vigiados, ensure_ascii=False, sort_keys=True, default=str), None))
+    return "atualizados"
+
+
+def _eventos_da_regra(sb, regra: Regra) -> Dict[str, dict]:
+    """Eventos desta carteira criados por regra com este prefixo de identidade: {id_evento: evento}."""
+    saida, inicio, prefixo = {}, 0, regra.config["identidade"]["prefixo"]
+    while True:
+        r = (sb.table("events").select("id, id_evento, status_editorial, regra_evento_id").eq("empresa_id", regra.empresa["id"])
+             .eq("carteira_id", regra.carteira["id"]).like("id_evento", prefixo + "%").order("id_evento")
+             .range(inicio, inicio + 999).execute())
+        lote = r.data or []
+        saida.update({e["id_evento"]: e for e in lote if e.get("regra_evento_id")})
+        if len(lote) < 1000:
+            return saida
+        inicio += 1000
+
+
+def _gravar_selecionado(sb, regra: Regra, execucao_id: str, reg, a: motor_regras.Avaliacao, mudancas: List[dict],
+                        hoje: date) -> str:
     """Devolve a contagem em que o registro entra: novos, atualizados, identicos ou duplicatas_bloqueadas."""
     emp, cart = regra.empresa["id"], regra.carteira["id"]
-    r = (sb.table("events").select("id, carteira_id, regra_evento_id").eq("empresa_id", emp)
+    r = (sb.table("events").select("id, id_evento, status_editorial, carteira_id, regra_evento_id").eq("empresa_id", emp)
          .eq("id_evento", a.id_evento).limit(1).execute())
     if r.data:
         ev = r.data[0]
@@ -122,12 +162,7 @@ def _gravar_selecionado(sb, regra: Regra, execucao_id: str, reg, a: motor_regras
         if ev.get("carteira_id") != cart:
             regra_execucao.vincular_carteiras(sb, ev["id"], [{"carteira_id": cart}])
             return "duplicatas_bloqueadas"
-        vistas = (sb.table("evidencias").select("hash_evidencia").eq("event_id", ev["id"])
-                  .eq("campo_sustentado", CAMPO_VIGIADO).order("created_at", desc=True).limit(1).execute())
-        if vistas.data and vistas.data[0]["hash_evidencia"] == a.hash_novidade:
-            return "identicos"
-        _provar(sb, regra, ev["id"], reg, a)
-        return "atualizados"
+        return _acompanhar(sb, regra, ev, reg, a, mudancas, hoje)
     ids = {"regra_evento_id": regra.id, "regra_evento_versao": regra.versao}
     event_id = sb.table("events").insert({
         "id_evento": a.id_evento, "modulo": None, "execucao_criacao_id": execucao_id, "empresa_id": emp, "carteira_id": cart,
@@ -140,15 +175,26 @@ def _gravar_selecionado(sb, regra: Regra, execucao_id: str, reg, a: motor_regras
         "gatilhos_aplicados": m["gatilhos"], "redutores_aplicados": m["redutores"],
         "teto_aplicado": min(m["tetos"].values(), default=None), "piso_aplicado": max(m["pisos"].values(), default=None),
         "estagio": "preliminar", "vigente": True, **ids}).execute()
+    novidades.vincular_mesmo_processo(sb, emp, event_id, a.campos_evento.get("processo"), so_o_primeiro=True)
     return "novos"
 
 
 def _aplicar(sb, regra: Regra, execucao_id: str, captura: adaptadores.Captura, hoje: date) -> dict:
     n = dict.fromkeys(CONTAGENS, 0)
     motivos: Dict[str, int] = {}
-    pendencias, erros, selecionados = [], [], 0
-    for reg, a in avaliar_registros(regra, captura, hoje):
-        if a.situacao == "descartado":
+    pendencias, erros, mudancas, selecionados = [], [], [], 0
+    avaliados = avaliar_registros(regra, captura, hoje)
+    seguidos = _eventos_da_regra(sb, regra) if any(a.situacao == "descartado" and a.id_evento for _, a in avaliados) else {}
+    for reg, a in avaliados:
+        if a.situacao == "descartado" and a.id_evento in seguidos:
+            # O registro saiu do filtro (a barragem voltou ao normal, o contrato foi encerrado): o evento já existe e a
+            # mudança interessa. Registra como novidade; nota, status e campos do evento ficam como estão.
+            a.vigiados, a.hash_novidade = motor_regras.vigiar(regra.config, reg.campos)
+            try:
+                n[_acompanhar(sb, regra, seguidos[a.id_evento], reg, a, mudancas, hoje)] += 1
+            except Exception as e:  # noqa: BLE001
+                erros.append({"id_evento": a.id_evento, "erro": f"{type(e).__name__}: {e}"[:300]})
+        elif a.situacao == "descartado":
             n["descartados"] += 1
             motivos[a.motivo] = motivos.get(a.motivo, 0) + 1
         elif a.situacao == "duplicata":
@@ -158,7 +204,7 @@ def _aplicar(sb, regra: Regra, execucao_id: str, captura: adaptadores.Captura, h
         else:
             selecionados += 1
             try:
-                n[_gravar_selecionado(sb, regra, execucao_id, reg, a)] += 1
+                n[_gravar_selecionado(sb, regra, execucao_id, reg, a, mudancas, hoje)] += 1
             except Exception as e:  # noqa: BLE001 - um registro com erro não impede os demais
                 erros.append({"id_evento": a.id_evento, "erro": f"{type(e).__name__}: {e}"[:300]})
     sb.table("log_coleta").insert({
@@ -166,7 +212,15 @@ def _aplicar(sb, regra: Regra, execucao_id: str, captura: adaptadores.Captura, h
         "brutos": len(captura.registros), "filtrados": selecionados, "analisados": sum(n.values()),
         "erros": len(erros), **n}).execute()
     return {**n, "brutos": len(captura.registros), "selecionados": selecionados, "descartes_por_motivo": motivos,
-            "pendencias": pendencias, "erros": erros}
+            "pendencias": pendencias, "erros": erros, "novidades": mudancas}
+
+
+def _sessoes_anteriores(sb, regra: Regra) -> List[dict]:
+    try:
+        return sessoes.anteriores(sb, regra.empresa["id"], regra.carteira["id"], regra.chave)
+    except Exception as e:  # noqa: BLE001 - sem o retrato anterior a leitura ainda vale; só não há comparação
+        print(f"[regras] aviso: sessões anteriores não lidas ({e})")
+        return []
 
 
 def executar(sb, grupo: Grupo, ambiente: str, id_manifesto: str, hoje: date, sessao=None) -> List[dict]:
@@ -188,7 +242,8 @@ def executar(sb, grupo: Grupo, ambiente: str, id_manifesto: str, hoje: date, ses
     except Exception as e:  # noqa: BLE001 - a falha é registrada em cada regra que dependia da leitura
         falha = f"{type(e).__name__}: {e}"[:500]
         for r, eid in execs:
-            _finalizar(sb, eid, {**base, "regra": {"id": r.id, "versao": r.versao}, "falha": falha}, "falha", inicio)
+            extra = {"sessoes": sessoes.fonte_fora(_sessoes_anteriores(sb, r), falha)} if r.config.get("sessao") else {}
+            _finalizar(sb, eid, {**base, "regra": {"id": r.id, "versao": r.versao}, "falha": falha, **extra}, "falha", inicio)
             saida.append({"regra": r.rotulo, "execucao_id": eid, "status": "falha", "falha": falha})
         return saida
     for r, eid in execs:
@@ -196,6 +251,9 @@ def executar(sb, grupo: Grupo, ambiente: str, id_manifesto: str, hoje: date, ses
                   "avisos": captura.avisos}
         try:
             totais.update(_aplicar(sb, r, eid, captura, hoje))
+            if r.config.get("sessao"):
+                totais["sessoes"] = sessoes.conferir(r.config["sessao"], [x.campos for x in captura.registros],
+                                                     _sessoes_anteriores(sb, r), hoje, captura.completa)
             status = "parcial" if totais["erros"] or totais["pendencias"] or not captura.completa else "concluída"
         except Exception as e:  # noqa: BLE001 - a falha de uma regra não impede as outras
             totais["falha"], status = f"{type(e).__name__}: {e}"[:500], "falha"
