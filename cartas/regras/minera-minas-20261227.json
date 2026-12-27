@@ -108,7 +108,7 @@
         },
         "evento": {
           "tipo_evento": "barragem_nivel_emergencia",
-          "titulo": "Barragem {nome}, em {municipio}: {nivel}",
+          "titulo": "SIGBM: {nome}, em {municipio}, {nivel}",
           "mapa": {
             "empresa": "empreendedor",
             "cnpj": "cnpj",
@@ -456,7 +456,6 @@
           "prefixo": "cfem-autuacao-",
           "campos": [
             "cobranca",
-            "auto",
             "processo"
           ]
         },
@@ -470,9 +469,15 @@
               ]
             },
             {
-              "nome": "publicada_desde_2026",
-              "campo": "ano",
-              "minimo": 2026
+              "nome": "cobranca_aberta_desde_2026",
+              "campos": [
+                "cobranca"
+              ],
+              "termos": [
+                "/2026",
+                "/2027",
+                "/2028"
+              ]
             },
             {
               "nome": "pessoa_juridica",
