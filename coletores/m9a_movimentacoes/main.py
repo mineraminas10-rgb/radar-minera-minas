@@ -103,6 +103,12 @@ def _preclassificar_carteira(atos: list, config: dict) -> dict:
             "pesos_nao_aplicados": pesos_externos_nao_aplicados}
 
 
+def _entra_por_porte(crit) -> bool:
+    """CRIT-V1.4: alvará ou servidão já concedidos a empresa grande entram na fila mesmo abaixo das bandas A/B da
+    carteira. Sem isso o caso novo nasceria arquivado e a criticidade MEDIA não teria efeito na seleção."""
+    return crit is not None and crit.selecionavel and any(x.startswith("empresa_grande_porte_piso_") for x in crit.motivos)
+
+
 def processar_caso(sb, execucao_id: str, atos: list, empresa_id=None, fonte_id=None,
                     universo_atos: Optional[list] = None, crit=None, config_carteira=None) -> dict:
     t0 = time.monotonic()
@@ -168,12 +174,15 @@ def processar_caso(sb, execucao_id: str, atos: list, empresa_id=None, fonte_id=N
     }
     criterio_ok, criterios_pendentes = carteira_config.criterios_atendidos(contexto_carteira, config_carteira)
     ato_titularidade_sem_impacto = signals.titularidade_sem_impacto_publico(atos)
-    elegivel_fila = prioridade_carteira in scoring.PRIORIDADES_FILA and criterio_ok and not pesos_nao_aplicados and not ato_titularidade_sem_impacto
+    na_banda = prioridade_carteira in scoring.PRIORIDADES_FILA
+    elegivel_fila = (na_banda or _entra_por_porte(crit)) and criterio_ok and not pesos_nao_aplicados and not ato_titularidade_sem_impacto
     if not criterio_ok or ato_titularidade_sem_impacto:
         motivo_fila = ("ato_de_titularidade_sem_impacto_publico_explicito" if ato_titularidade_sem_impacto else "criterio_da_carteira_nao_atendido:" + ",".join(criterios_pendentes))
     elif pesos_nao_aplicados:
         motivo_fila = "score_ponderado_pendente:" + ",".join(pesos_nao_aplicados)
-    elif prioridade_carteira not in scoring.PRIORIDADES_FILA:
+    elif not na_banda and elegivel_fila:
+        motivo_fila = "ato_concedido_a_empresa_de_grande_porte"
+    elif not na_banda:
         motivo_fila = "abaixo_das_bandas_A_B_da_carteira"
     else:
         motivo_fila = "prioridade_A_B_pelas_bandas_da_carteira"
@@ -281,7 +290,7 @@ def processar_caso(sb, execucao_id: str, atos: list, empresa_id=None, fonte_id=N
         piso_aplicado=memoria["piso_aplicado"],
         teto_aplicado=memoria["teto_aplicado"],
     )
-    # Régua de criticidade CRIT-V1.0: NOVA versão de score (a linha legada acima NÃO é apagada; só deixa de
+    # Régua de criticidade CRIT: NOVA versão de score (a linha legada acima NÃO é apagada; só deixa de
     # ser a vigente). A prioridade A-D passa a ser derivada da criticidade.
     crit_gravacao = None
     if crit is not None:
@@ -506,8 +515,15 @@ def run(caminho_microdados: str, ambiente: str = "piloto", limite_casos: int = N
             if aplica_regua:
                 # Ordem determinística ANTES do limite: criticidade (maior primeiro) > ato mais recente >
                 # primeira chave do caso (estável). Sem isso, --limite-casos pegaria os casos na ordem do arquivo.
+                # Caso que já existe é reclassificado na versão em que nasceu; a versão vigente vale só para caso novo.
+                versoes = db_writer.listar_versoes_criticidade_m9a(sb, empresa_id)
+                par_acervo = crit_mod.parametros_do_evento(None, par)
+                resumo["casos_na_regua_do_acervo"] = 0
                 for i, a_caso in enumerate(itens):
-                    crits[i] = criticidade_caso.criticidade_do_caso(a_caso, par, referencia)
+                    id_caso = gerar_id_evento(consolidacao.chave_caso_editorial(a_caso[0]))
+                    do_acervo = id_caso in versoes and versoes[id_caso] != par["versao_regra"]
+                    resumo["casos_na_regua_do_acervo"] += do_acervo
+                    crits[i] = criticidade_caso.criticidade_do_caso(a_caso, par_acervo if do_acervo else par, referencia)
                 ordem = sorted(range(len(itens)), key=lambda i: (
                     -(par["niveis"].index(crits[i].nivel) if crits[i].nivel in par["niveis"] else -1), -crits[i].pontuacao,
                     (crits[i].idade_dias if crits[i].idade_dias is not None else 10 ** 9),

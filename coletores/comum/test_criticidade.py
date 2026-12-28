@@ -1,4 +1,4 @@
-"""Testes da régua CRIT-V1.3 (comum/criticidade.py). Todos os tipos SCM abaixo existem na base real."""
+"""Testes da régua CRIT-V1.4 (comum/criticidade.py). Todos os tipos SCM abaixo existem na base real."""
 import copy
 import json
 import unittest
@@ -12,6 +12,7 @@ import criticidade as c
 
 HOJE = date(2026, 10, 14)
 PAR = c.carregar_parametros()
+PAR_ACERVO = c.parametros_do_evento("CRIT-V1.3", PAR)
 
 
 def m9a(tipo, data="2026-08-01", titular="Empresa Qualquer Ltda", subst="GRANITO", area=100, mun=1, ev=True, par=PAR):
@@ -121,7 +122,7 @@ def test_limites_vem_dos_parametros_nao_do_codigo():
     antigo = m9a(base, data="2026-03-01")                        # 227 d: ALTA com V1.0
     novo = m9a(base, data="2026-03-01", par=par2)                # com limites maiores: CRITICO
     assert antigo.nivel == "ALTA" and novo.nivel == "CRITICO"
-    assert novo.versao_parametros == "CRIT-PARAMS-V9.9" and antigo.versao_parametros == "CRIT-PARAMS-V1.3"
+    assert novo.versao_parametros == "CRIT-PARAMS-V9.9" and antigo.versao_parametros == "CRIT-PARAMS-V1.4"
 
 
 def test_limiar_de_area_e_listas_sao_parametros():
@@ -227,7 +228,7 @@ def test_nao_avaliavel_nunca_e_selecionado():
 
 # ---------------------------------------------------------------- parâmetros
 def test_parametros_v1_consistentes():
-    assert PAR["versao_regra"] == c.VERSAO_REGRA == "CRIT-V1.3"
+    assert PAR["versao_regra"] == c.VERSAO_REGRA == "CRIT-V1.4"
     assert PAR["prioridade_derivada"] == {"CRITICO": "A", "ALTA": "B", "MEDIA": "C", "BAIXA": "D", "ROTINA": "D", "NAO_AVALIAVEL": None,
                                           "POTENCIAL_CRITICO_PENDENTE_EVIDENCIA": None, "POTENCIAL_ALTA_PENDENTE_EVIDENCIA": None}
     assert PAR["m8"]["atualidade_dias"] == {"CRITICO": 15, "ALTA": 30, "MEDIA": 90}
@@ -267,9 +268,8 @@ class TestGravacaoCriticidade(unittest.TestCase):
         def __init__(self, rows): self.rows = rows
         def table(self, n): return TestGravacaoCriticidade._Q(self, n)
 
-    def _res(self, tipo="Portaria de lavra", data="2026-09-01"):
+    def _res(self, tipo="Portaria de lavra", data="2026-09-01", par=PAR):
         import criticidade_db  # noqa: F401
-        par = c.carregar_parametros()
         return c.classificar_m9a({"tipo_scm": tipo, "data_ato": data, "titular": "Vale S.A.", "substancia": "ferro",
                                   "area_ha": 800, "n_municipios": 1, "tem_evidencia": True}, par, date(2026, 10, 14))
 
@@ -285,7 +285,7 @@ class TestGravacaoCriticidade(unittest.TestCase):
         self.assertEqual(sb.rows[0]["prioridade"], "A")
         novo = sb.rows[1]
         self.assertTrue(novo["vigente"])
-        self.assertEqual(novo["versao_score"], "CRIT-V1.3")
+        self.assertEqual(novo["versao_score"], "CRIT-V1.4")
         self.assertEqual(novo["prioridade"], res.prioridade)
         self.assertEqual(db.gravar_criticidade(sb, "E1", res), "inalterado")     # reexecução não empilha
         self.assertEqual(len(sb.rows), 2)
@@ -296,9 +296,68 @@ class TestGravacaoCriticidade(unittest.TestCase):
         antiga = {"id": 2, "event_id": "E1", "versao_score": "CRIT-V1.2", "vigente": True, "componentes": {"criticidade": "BAIXA"}}
         outro = {"id": 3, "event_id": "E2", "versao_score": "CRIT-V1.2", "vigente": True, "componentes": {}}
         sb = self._SB([score, antiga, outro])
-        self.assertEqual(db.gravar_criticidade(sb, "E1", self._res()), "gravado")
+        self.assertEqual(db.gravar_criticidade(sb, "E1", self._res(par=PAR_ACERVO)), "gravado")
         self.assertEqual([x["vigente"] for x in sb.rows], [True, False, True, True])
         self.assertEqual(sb.rows[1]["componentes"], {"criticidade": "BAIXA"})     # histórico preservado
+
+    def test_evento_m9a_do_acervo_nao_migra_para_a_versao_vigente(self):
+        import criticidade_db as db
+        alvara = "AUT PESQ/ALVARÁ DE PESQUISA 03 ANOS PUBL"
+        for versao in ("CRIT-V1.2", "CRIT-V1.3"):
+            sb = self._SB([{"id": 1, "event_id": "E1", "versao_score": versao, "vigente": True, "componentes": {"criticidade": "BAIXA"}}])
+            antes = copy.deepcopy(sb.rows)
+            self.assertEqual(db.gravar_criticidade(sb, "E1", self._res(tipo=alvara)), "preservado")
+            self.assertEqual(sb.rows, antes)
+
+    def test_evento_m8_com_resultado_igual_nao_ganha_linha_so_pela_versao(self):
+        import criticidade_db as db
+        entrada = {"status_processamento": "processado", "faixa_vinculo": "confirmado", "data_ocorrencia": "2026-10-04",
+                   "confirmados": {}, "sinais_textuais": {}, "score_gravidade": 5, "tem_evidencia": True}
+        sb = self._SB([])
+        self.assertEqual(db.gravar_criticidade(sb, "E1", c.classificar_m8(entrada, PAR_ACERVO, HOJE)), "gravado")
+        self.assertEqual(db.gravar_criticidade(sb, "E1", c.classificar_m8(entrada, PAR, HOJE)), "inalterado")
+        self.assertEqual([x["versao_score"] for x in sb.rows], ["CRIT-V1.3"])
+        mudou = c.classificar_m8({**entrada, "confirmados": {"atingiu_curso_agua": True}}, PAR, HOJE)
+        self.assertEqual(db.gravar_criticidade(sb, "E1", mudou), "gravado")       # fato novo continua reclassificando
+
+
+class TestPisoEmpresaGrandePorte(unittest.TestCase):
+    """CRIT-V1.4: alvará e servidão já concedidos a empresa da lista ficam no mínimo em MEDIA."""
+    ALVARA = "AUT PESQ/ALVARÁ DE PESQUISA 03 ANOS PUBL"
+    SERVIDAO = "CONC LAV/ÁREA SERVIDÃO CONCEDIDA PUBL"
+
+    def test_concedido_a_empresa_grande_vira_media_e_entra_na_selecao(self):
+        for tipo in (self.ALVARA, self.SERVIDAO):
+            r = m9a(tipo, titular="NEXA RECURSOS MINERAIS")
+            self.assertEqual((r.nivel, r.prioridade, r.selecionavel, r.pontuacao), ("MEDIA", "C", True, 70.0))
+            self.assertIn("empresa_grande_porte_piso_MEDIA", r.motivos)
+
+    def test_acervo_continua_como_estava(self):
+        for tipo in (self.ALVARA, self.SERVIDAO):
+            r = m9a(tipo, titular="NEXA RECURSOS MINERAIS", par=PAR_ACERVO)
+            self.assertEqual((r.nivel, r.prioridade, r.selecionavel, r.versao_regra), ("BAIXA", "D", False, "CRIT-V1.3"))
+
+    def test_o_que_nao_muda(self):
+        for tipo, titular, data in (
+                (self.ALVARA, "Empresa Qualquer Ltda", "2026-08-01"),                              # empresa fora da lista
+                ("REQ PESQ/REQUERIMENTO DE ALVARÁ DE PESQUISA PROTOC", "NEXA", "2026-08-01"),        # pedido
+                ("AUT PESQ/ALVARÁ DE PESQUISA CANCELADO PUBL", "NEXA", "2026-08-01"),                # negativa
+                ("AUT PESQ/ALVARÁ DE PESQUISA", "NEXA", "2026-08-01"),                               # fase indefinida
+                ("AUT PESQ/RELATORIO APROVADO PUBL", "NEXA", "2026-08-01"),                          # outro tipo de ato
+                (self.ALVARA, "NEXA", "2022-01-01"),                                                 # ato antigo
+                (self.ALVARA, "NEXA", None)):                                                        # sem data
+            r, antes = m9a(tipo, titular=titular, data=data), m9a(tipo, titular=titular, data=data, par=PAR_ACERVO)
+            self.assertEqual((r.nivel, r.pontuacao), ("BAIXA", antes.pontuacao), tipo)
+
+    def test_so_o_piso_diferencia_as_duas_versoes(self):
+        novo, velho = copy.deepcopy(PAR), copy.deepcopy(PAR_ACERVO)
+        self.assertEqual(novo["m9a"].pop("piso_empresa_grande_porte"),
+                         {"objetos": ["alvara_outorga", "servidao"], "fase": "efetiva", "nivel": "MEDIA"})
+        for p in (novo, velho):
+            for k in ("versao_parametros", "versao_regra", "descricao"):
+                p.pop(k)
+            p["m8"].pop("observacao_score")
+        self.assertEqual(novo, velho)
 
 
 # ---------------------------------------------------------------- revisão de 14/10/2026 (CRIT-V1.1)
@@ -438,7 +497,7 @@ def test_recalculo_quando_a_evidencia_chega_vira_nivel_definitivo():
     sem = m9a("CONC LAV/DECAIMENTO CONCESSÃO LAVRA INSTAURADO PUBL", data="2026-05-05", ev=False)
     com = m9a("CONC LAV/DECAIMENTO CONCESSÃO LAVRA INSTAURADO PUBL", data="2026-05-05", ev=True)
     assert sem.nivel == c.ESTADO_POTENCIAL_CRITICO and com.nivel == "CRITICO" and com.selecionavel and com.prioridade == "A"
-    assert sem.versao_regra == com.versao_regra == "CRIT-V1.3"
+    assert sem.versao_regra == com.versao_regra == "CRIT-V1.4"
 
 
 def test_curado_nunca_e_definitivo_nem_com_evidencia_mas_sobe_do_pendente():

@@ -1852,7 +1852,7 @@ function cardHTML(item){
 
   const explicacaoScore = [
     item.versaoScore ? `<div class="sub"><strong>Versão:</strong> ${esc(item.versaoScore)}</div>` : '',
-    item.versaoScore === 'CRIT-V1.3' ? `<div class="sub" style="margin-top:6px;"><strong>Regra CRIT-V1.3:</strong> ${esc(item.componentes?.score_incidente ?? 0)}/80 pelo incidente e impacto + ${esc(item.componentes?.bonus_empresa ?? 0)}/20 pelo porte da empresa. A empresa só acrescenta pontos quando há um fato pontuável.</div>` : '',
+    ['CRIT-V1.3', 'CRIT-V1.4'].includes(item.versaoScore) ? `<div class="sub" style="margin-top:6px;"><strong>Regra ${esc(item.versaoScore)}:</strong> ${esc(item.componentes?.score_incidente ?? 0)}/80 pelo incidente e impacto + ${esc(item.componentes?.bonus_empresa ?? 0)}/20 pelo porte da empresa. A empresa só acrescenta pontos quando há um fato pontuável.${item.versaoScore === 'CRIT-V1.4' ? ' Alvará de pesquisa ou servidão já concedidos a empresa grande ficam no mínimo em criticidade média.' : ''}</div>` : '',
     item.justificativaScore ? `<div class="resumo" style="margin-top:8px;"><strong>Justificativa do score:</strong> ${esc(item.justificativaScore)}</div>` : '',
     e.justificativa_editorial ? `<div class="resumo" style="margin-top:8px;"><strong>Justificativa editorial:</strong> ${esc(e.justificativa_editorial)}</div>` : ''
   ].join('');

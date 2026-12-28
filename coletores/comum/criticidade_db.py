@@ -1,5 +1,5 @@
 """
-Gravação da criticidade no banco como NOVA VERSÃO de score (event_scores.versao_score = 'CRIT-V1.3').
+Gravação da criticidade no banco como NOVA VERSÃO de score (event_scores.versao_score = 'CRIT-V1.4').
 
 Não existe segunda arquitetura: reaproveita event_scores. A linha antiga (SCORE-M9A-V0.2 / SCORE-M8-V1.0 /
 notas manuais) NÃO é apagada nem alterada; apenas deixa de ser a vigente (vigente=false) — o índice único
@@ -10,10 +10,14 @@ POTENCIAL_*_PENDENTE_EVIDENCIA ficam com prioridade nula (sem prioridade definit
 Reclassificação automática: gravar_criticidade compara a nova classificação com a vigente (nível, objeto, fase,
 motivos, provisória, suficiência de evidência). Quando a evidência/tipo oficial entra e o resultado muda, a linha
 antiga é preservada (vigente=false) e a nova passa a vigente; o histórico nunca é apagado.
+
+Troca de versão da régua não mexe no acervo: evento M9A pontuado em outra versão não recebe a vigente (o chamador
+reclassifica com criticidade.parametros_do_evento), e no M8, cuja regra é a mesma na V1.3 e na V1.4, resultado igual
+não gera linha nova.
 """
 from typing import Optional
 
-from criticidade import ResultadoCriticidade
+from criticidade import VERSAO_ACERVO, VERSAO_REGRA, ResultadoCriticidade
 
 
 def estagio_da_classificacao(res: ResultadoCriticidade) -> str:
@@ -43,13 +47,13 @@ def linha_score(event_id: str, res: ResultadoCriticidade, empresa_id: Optional[s
     }
 
 
-def _mesma_classificacao(comp: Optional[dict], res: ResultadoCriticidade) -> bool:
+def _mesma_classificacao(comp: Optional[dict], res: ResultadoCriticidade, comparar_versao: bool = True) -> bool:
     """Reexecutar o coletor com o mesmo resultado não deve empilhar linhas idênticas no histórico (a idade em
     dias muda todo dia, por isso não entra na comparação)."""
     if not comp:
         return False
     return (comp.get("criticidade") == res.nivel and comp.get("objeto") == res.objeto and comp.get("fase") == res.fase
-            and comp.get("motivos") == res.motivos and comp.get("versao_parametros") == res.versao_parametros
+            and comp.get("motivos") == res.motivos and (not comparar_versao or comp.get("versao_parametros") == res.versao_parametros)
             and bool(comp.get("provisoria")) == bool(res.provisoria)
             and comp.get("evidencia_suficiente", True) == res.evidencia_suficiente
             and comp.get("nivel_potencial") == res.nivel_potencial
@@ -60,13 +64,20 @@ def _mesma_classificacao(comp: Optional[dict], res: ResultadoCriticidade) -> boo
 
 def gravar_criticidade(sb, event_id: str, res: ResultadoCriticidade, empresa_id: Optional[str] = None,
                        estagio: Optional[str] = None) -> str:
-    """Devolve 'gravado' ou 'inalterado'."""
+    """Devolve 'gravado', 'inalterado' ou 'preservado' (evento M9A do acervo, que não migra para a versão vigente)."""
     estagio = estagio or estagio_da_classificacao(res)
     atual = (sb.table("event_scores").select("id,versao_score,componentes,estagio")
              .eq("event_id", event_id).eq("vigente", True).like("versao_score", "CRIT-%").execute().data or [])
     if (len(atual) == 1 and atual[0].get("versao_score") == res.versao_regra
             and _mesma_classificacao(atual[0].get("componentes"), res)
             and atual[0].get("estagio") == estagio):
+        return "inalterado"
+    do_acervo = res.versao_regra == VERSAO_REGRA and any(a.get("versao_score") != VERSAO_REGRA for a in atual)
+    if do_acervo and res.modulo == "M9A":
+        return "preservado"
+    if (do_acervo and len(atual) == 1 and atual[0].get("versao_score") == VERSAO_ACERVO
+            and atual[0].get("estagio") == estagio
+            and _mesma_classificacao(atual[0].get("componentes"), res, comparar_versao=False)):
         return "inalterado"
     if atual:
         sb.table("event_scores").update({"vigente": False}).eq("event_id", event_id).eq("vigente", True) \
