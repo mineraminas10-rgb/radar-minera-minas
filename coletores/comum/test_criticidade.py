@@ -322,6 +322,24 @@ class TestGravacaoCriticidade(unittest.TestCase):
         mudou = c.classificar_m8({**entrada, "confirmados": {"atingiu_curso_agua": True}}, PAR, HOJE)
         self.assertEqual(db.gravar_criticidade(sb, "E1", mudou), "gravado")       # fato novo continua reclassificando
 
+    def test_versao_desconhecida_ou_de_carteira_nunca_e_refeita_por_outra_versao(self):
+        import criticidade_db as db
+        entrada = {"status_processamento": "processado", "faixa_vinculo": "confirmado", "data_ocorrencia": "2026-10-04",
+                   "confirmados": {"atingiu_curso_agua": True}, "sinais_textuais": {}, "score_gravidade": 5, "tem_evidencia": True}
+        par_carteira = {**copy.deepcopy(PAR), "versao_regra": "CRIT-V2.0", "versao_parametros": "crit-v2.0"}
+        m8 = lambda par: c.classificar_m8(entrada, par, HOJE)
+        casos = [(m8(PAR), v) for v in ("CRIT-V2.0", "CRIT-V9.9")]                                    # rodada diária
+        casos += [(m8(par_carteira), v) for v in ("CRIT-V1.0", "CRIT-V1.2", "CRIT-V1.3", "CRIT-V1.4", "CRIT-V9.9")]
+        casos += [(self._res(par=p), "CRIT-V9.9") for p in (PAR_ACERVO, PAR, par_carteira)]
+        casos += [(self._res(par=par_carteira), v) for v in ("CRIT-V1.2", "CRIT-V1.3", "CRIT-V1.4")]
+        for res, gravada in casos:
+            with self.subTest(modulo=res.modulo, nova=res.versao_regra, gravada=gravada):
+                sb = self._SB([{"id": 1, "event_id": "E1", "versao_score": gravada, "vigente": True, "prioridade": "D",
+                                "estagio": "final", "componentes": {"criticidade": "BAIXA"}}])
+                antes = copy.deepcopy(sb.rows)
+                self.assertEqual(db.gravar_criticidade(sb, "E1", res), "preservado")
+                self.assertEqual(sb.rows, antes)
+
 
 class TestPisoEmpresaGrandePorte(unittest.TestCase):
     """CRIT-V1.4: alvará e servidão já concedidos a empresa da lista ficam no mínimo em MEDIA se a matéria for relevante."""

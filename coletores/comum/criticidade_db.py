@@ -13,11 +13,12 @@ antiga é preservada (vigente=false) e a nova passa a vigente; o histórico nunc
 
 Troca de versão da régua não mexe no acervo: evento M9A só é regravado na versão em que nasceu (o chamador
 reclassifica com criticidade.parametros_do_evento), e no M8, cuja regra é a mesma desde a V1.3, resultado igual não gera
-linha nova.
+linha nova. Nota feita com a régua de uma carteira, ou em versão que este código não conhece, só é refeita na própria
+versão, e a régua de uma carteira nunca refaz nota de outra versão, em nenhum módulo.
 """
 from typing import Optional
 
-from criticidade import ANTERIORES_AO_ACERVO, VERSAO_ACERVO, ResultadoCriticidade
+from criticidade import ANTERIORES_AO_ACERVO, VERSAO_ACERVO, VERSOES_DE_ARQUIVO, ResultadoCriticidade
 
 
 def estagio_da_classificacao(res: ResultadoCriticidade) -> str:
@@ -64,7 +65,7 @@ def _mesma_classificacao(comp: Optional[dict], res: ResultadoCriticidade, compar
 
 def gravar_criticidade(sb, event_id: str, res: ResultadoCriticidade, empresa_id: Optional[str] = None,
                        estagio: Optional[str] = None) -> str:
-    """Devolve 'gravado', 'inalterado' ou 'preservado' (evento M9A pontuado em outra versão da régua)."""
+    """Devolve 'gravado', 'inalterado' ou 'preservado' (evento pontuado em outra versão da régua, que não é refeita)."""
     estagio = estagio or estagio_da_classificacao(res)
     atual = (sb.table("event_scores").select("id,versao_score,componentes,estagio")
              .eq("event_id", event_id).eq("vigente", True).like("versao_score", "CRIT-%").execute().data or [])
@@ -75,6 +76,8 @@ def gravar_criticidade(sb, event_id: str, res: ResultadoCriticidade, empresa_id:
     outras = [a.get("versao_score") for a in atual if a.get("versao_score") != res.versao_regra]
     sobe_para_o_acervo = res.versao_regra == VERSAO_ACERVO and all(v in ANTERIORES_AO_ACERVO for v in outras)
     if outras and res.modulo == "M9A" and not sobe_para_o_acervo:
+        return "preservado"
+    if outras and not all(v in (*ANTERIORES_AO_ACERVO, *VERSOES_DE_ARQUIVO) for v in (res.versao_regra, *outras)):
         return "preservado"
     if (outras and len(atual) == 1 and outras[0] not in ANTERIORES_AO_ACERVO
             and atual[0].get("estagio") == estagio
