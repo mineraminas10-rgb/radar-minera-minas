@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 from dataclasses import dataclass, field
 from datetime import date, datetime, timezone
 from typing import Dict, List, Optional
@@ -32,6 +33,7 @@ from regras_config import Grupo, Regra
 VERSAO_COLETOR = "regras-v0.1"
 CAMPO_VIGIADO = "campos_vigiados"
 MAX_TRECHO = 4000
+_RE_CPF = re.compile(r"(?<!\d)\d{3}\.(\d{3})\.(\d{3})-\d{2}(?!\d)")
 CONTAGENS = ("novos", "atualizados", "identicos", "duplicatas_bloqueadas", "descartados")
 
 
@@ -168,31 +170,42 @@ def _evidencia(sb, regra: Regra, event_id: str, doc_id: str, campo: str, trecho:
         "data_hora_consulta": datetime.now(timezone.utc).isoformat(), "empresa_id": regra.empresa["id"]}).execute()
 
 
-def _trechos(membros: List[adaptadores.Registro]) -> List[tuple]:
+def _trechos(regra: Regra, membros: List[adaptadores.Registro]) -> List[tuple]:
     """[(registro, trecho)]: os registros do grupo em blocos por documento, sem cortar registro no meio."""
     saida: List[list] = []
     for m in membros:
         igual = saida and (saida[-1][0].url_documento, saida[-1][0].hash_documento) == (m.url_documento, m.hash_documento)
-        if igual and len(saida[-1][1]) + 1 + len(m.trecho) <= MAX_TRECHO:
-            saida[-1][1] += "\n" + m.trecho
+        trecho = sem_cpf(m.trecho, regra, m.campos)
+        if igual and len(saida[-1][1]) + 1 + len(trecho) <= MAX_TRECHO:
+            saida[-1][1] += "\n" + trecho
         else:
-            saida.append([m, m.trecho])
+            saida.append([m, trecho])
     return [tuple(x) for x in saida]
+
+
+def sem_cpf(texto: str, regra: Regra, campos: dict) -> str:
+    """Esconde CPF completo no trecho guardado como prova. Sem pontuação, só o campo de documento da regra é reconhecido:
+    onze dígitos soltos podem ser número de processo."""
+    texto = _RE_CPF.sub(r"***.\1.\2-**", texto)
+    documento = str(campos.get((regra.config["evento"].get("mapa") or {}).get("cnpj")) or "").strip()
+    if re.fullmatch(r"\d{11}", documento):
+        texto = re.sub(rf"(?<!\d){documento}(?!\d)", f"***{documento[3:9]}**", texto)
+    return texto
 
 
 def _provar(sb, regra: Regra, event_id: str, reg, a: motor_regras.Avaliacao, ja_gravadas: frozenset = frozenset()) -> None:
     """`ja_gravadas`: {(campo, hash)} das evidências que uma tentativa interrompida chegou a gravar."""
     doc = _documento(sb, regra, event_id, reg)
     if isinstance(reg, RegistroAgrupado):
-        for m, trecho in _trechos(reg.membros):
+        for m, trecho in _trechos(regra, reg.membros):
             impressao = hashlib.sha256(trecho.encode("utf-8")).hexdigest()
             if ("registro_da_fonte", impressao) not in ja_gravadas:
                 _evidencia(sb, regra, event_id, _documento(sb, regra, event_id, m), "registro_da_fonte", trecho, impressao)
     elif ("registro_da_fonte", reg.hash_documento) not in ja_gravadas:
-        _evidencia(sb, regra, event_id, doc, "registro_da_fonte", reg.trecho, reg.hash_documento)
+        _evidencia(sb, regra, event_id, doc, "registro_da_fonte", sem_cpf(reg.trecho, regra, reg.campos), reg.hash_documento)
     if (CAMPO_VIGIADO, a.hash_novidade) not in ja_gravadas:
         _evidencia(sb, regra, event_id, doc, CAMPO_VIGIADO,
-                   json.dumps(a.vigiados, ensure_ascii=False, sort_keys=True, default=str), a.hash_novidade)
+                   sem_cpf(json.dumps(a.vigiados, ensure_ascii=False, sort_keys=True, default=str), regra, reg.campos), a.hash_novidade)
 
 
 def _acompanhar(sb, regra: Regra, ev: dict, reg, a: motor_regras.Avaliacao, mudancas: List[dict], hoje: date,
@@ -204,7 +217,7 @@ def _acompanhar(sb, regra: Regra, ev: dict, reg, a: motor_regras.Avaliacao, muda
         return "identicos"
     _provar(sb, regra, ev["id"], reg, a, ja_gravadas)
     mudancas.append(novidades.resumo(ev, "campos_vigiados", hoje.isoformat(),
-                                     json.dumps(a.vigiados, ensure_ascii=False, sort_keys=True, default=str), None))
+                                     sem_cpf(json.dumps(a.vigiados, ensure_ascii=False, sort_keys=True, default=str), regra, reg.campos), None))
     return "atualizados"
 
 
