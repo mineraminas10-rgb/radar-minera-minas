@@ -6,6 +6,7 @@ from datetime import date
 
 import acesso
 import adaptadores
+import execucao_generica
 import gerar_sementes_regras
 import motor_regras
 import regras_config
@@ -48,6 +49,14 @@ class TestAjustes(unittest.TestCase):
         with self.assertRaises(adaptadores.ErroAdaptador):
             rodar(SOPLE["config"], SOPLE_URL, [corpo])
         self.assertEqual(rodar(V2["areas-arrematadas-anm"], SOPLE_URL, [corpo]), ["selecionado"])
+
+    def test_nome_de_quem_ficou_fora_nao_vai_para_o_registro_publico(self):
+        areas, pilhas = V2["areas-arrematadas-anm"], V2["licencas-pilhas-semad"]
+        a = execucao_generica._id_no_registro(areas, "sople-arremate-1-fulano-de-tal")
+        self.assertRegex(a, r"^sople-arremate-[0-9a-f]{10}$")
+        self.assertNotEqual(a, execucao_generica._id_no_registro(areas, "sople-arremate-2-fulano-de-tal"))
+        self.assertIsNone(execucao_generica._id_no_registro(areas, None))
+        self.assertEqual(execucao_generica._id_no_registro(pilhas, "semad-pilha-1"), "semad-pilha-1")
 
     def test_pilhas_sem_unidade_de_tratamento(self):
         paginas = [tabela(
