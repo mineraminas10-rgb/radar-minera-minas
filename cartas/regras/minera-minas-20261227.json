@@ -421,7 +421,7 @@
         "schema": "radar-regra/1",
         "chave": "cfem-autuacoes-mg",
         "adaptador": "csv-tabela",
-        "descricao": "Cobrança de CFEM publicada em 2026 ou depois contra titular de Minas.",
+        "descricao": "Cobranças de CFEM abertas em 2026 ou depois contra titular de Minas, somadas por empresa.",
         "temas": [
           "cfem"
         ],
@@ -453,10 +453,9 @@
           }
         },
         "identidade": {
-          "prefixo": "cfem-autuacao-",
+          "prefixo": "cfem-empresa-",
           "campos": [
-            "cobranca",
-            "processo"
+            "cnpj"
           ]
         },
         "filtros": {
@@ -489,19 +488,27 @@
           ],
           "excluir": []
         },
+        "agrupar": {
+          "somar": [
+            "valor"
+          ],
+          "juntar": [
+            "municipio"
+          ]
+        },
         "novidade": {
           "vigiar": [
+            "quantidade",
             "valor"
           ]
         },
         "evento": {
           "tipo_evento": "cfem_autuacao",
-          "titulo": "ANM cobra CFEM de {titular} em {municipio} (auto {auto})",
+          "titulo": "ANM cobra R$ {valor} de CFEM de {titular} (cobranças: {quantidade})",
           "mapa": {
             "empresa": "titular",
             "cnpj": "cnpj",
-            "municipio": "municipio",
-            "processo": "processo"
+            "municipio": "municipio"
           },
           "fixos": {},
           "url": "https://dadosabertos.anm.gov.br/CFEM/"
@@ -558,15 +565,6 @@
               "pergunta": "Quem aparece aqui já apareceu em outros eventos do Radar?",
               "etapa": "reanalise",
               "operacao": "recorrencia"
-            },
-            {
-              "chave": "mesmo-processo",
-              "pergunta": "Que atos da ANM existem no mesmo processo minerário?",
-              "etapa": "fontes_complementares",
-              "regras": [
-                "movimentacoes-anm"
-              ],
-              "por": "processo"
             },
             {
               "chave": "direitos-da-empresa",

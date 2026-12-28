@@ -1641,7 +1641,7 @@ function preencherSelect(id, valores, rotulo){
 function preencherOpcoesFiltros(){
   const itens = itensDaCarteiraSelecionada();
   preencherSelect('fEmpresa', itens.map(i=>i.event.empresa), 'Todas');
-  preencherSelect('fMunicipio', itens.map(i=>i.event.municipio), 'Todos');
+  preencherSelect('fMunicipio', itens.flatMap(i=>(i.event.municipio||'').split('; ')), 'Todos');
 }
 
 function limparFiltros(){
@@ -1706,7 +1706,7 @@ function passaFiltro(item){
   const dataFim = document.getElementById('fDataFim').value;
 
   if(empresa && e.empresa !== empresa) return false;
-  if(municipio && e.municipio !== municipio) return false;
+  if(municipio && !(e.municipio||'').split('; ').includes(municipio)) return false;
   if(status && e.status_editorial !== status) return false;
   if(prioridade && item.prioridadeEditorial.codigo !== prioridade) return false;
 
