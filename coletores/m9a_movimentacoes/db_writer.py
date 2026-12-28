@@ -18,6 +18,7 @@ from typing import Optional
 from supabase import create_client, Client
 import classificacao_scm as clsf
 import cartas_config  # classificacao_scm já colocou coletores/comum no caminho
+import dados_pessoais
 import regra_execucao
 
 MODULO = "M9A_anm_movimentacoes"
@@ -323,7 +324,7 @@ def gravar_ato_na_timeline(sb: Client, event_id: str, tipo_marco: str, data_marc
         "event_id": event_id,
         "tipo_marco": tipo_marco,
         "data_marco": data_marco,
-        "trecho_literal": trecho_literal,
+        "trecho_literal": dados_pessoais.sem_cpf(trecho_literal),
         "url_documento": url_documento,
         "evidencia_id": evidencia_id,
         "confianca": None,  # mesma política do resto deste arquivo — nunca inventar
@@ -409,7 +410,7 @@ def gravar_evidencias_caso(sb: Client, event_id: str, evidencias: list,
         r = sb.table("evidencias").insert({
             "event_id": event_id,
             "documento_id": None,
-            "trecho_literal": str(ev["trecho_literal"])[:2000],
+            "trecho_literal": dados_pessoais.sem_cpf(str(ev["trecho_literal"]))[:2000],
             "campo_sustentado": ev["campo"],
             "tipo_afirmacao": "fato",
             "metodo_extracao": "planilha_scm",

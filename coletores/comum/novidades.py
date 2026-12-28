@@ -17,6 +17,8 @@ import re
 from dataclasses import dataclass
 from typing import List, Optional
 
+from dados_pessoais import sem_cpf
+
 CAMPO = "novidade_material"
 MAX_TRECHO = 2000
 PAGINA = 1000
@@ -69,8 +71,8 @@ def conhecido(sb, evento: dict) -> dict:
     com_marco = {t.get("evidencia_id") for t in tl}
     datas = [str(d)[:10] for d in [evento.get("data_evento")] + [t.get("data_marco") for t in tl] if d]
     # o mesmo texto ("relatório anual entregue") em outra data é outro ato: o marco compara texto e data
-    trechos = {(_normal(t["trecho_literal"]), str(t.get("data_marco") or "")[:10] or None) for t in tl if t.get("trecho_literal")}
-    trechos |= {(_normal(x["trecho_literal"]), None) for x in ev if x.get("trecho_literal") and x["id"] not in com_marco}
+    trechos = {(_normal(sem_cpf(t["trecho_literal"])), str(t.get("data_marco") or "")[:10] or None) for t in tl if t.get("trecho_literal")}
+    trechos |= {(_normal(sem_cpf(x["trecho_literal"])), None) for x in ev if x.get("trecho_literal") and x["id"] not in com_marco}
     return {"trechos": trechos,
             "impressoes": {x["hash_evidencia"] for x in ev if x.get("campo_sustentado") == CAMPO and x.get("hash_evidencia")},
             "ultima_data": max(datas, default=None), "criado_em": str(evento.get("created_at") or "")[:10] or None}
@@ -80,7 +82,7 @@ def _ja_registrado(fato: Fato, trechos: set) -> bool:
     """Os coletores cortam o trecho em tamanhos diferentes: o recorte guardado pode ser o começo do que foi lido agora."""
     if fato.identidade:
         return False
-    t = _normal(fato.trecho)
+    t = _normal(sem_cpf(fato.trecho))
     return any((d is None or fato.data is None or d == fato.data)
                and (t == c or (len(c) >= 80 and t.startswith(c)) or (len(t) >= 80 and c.startswith(t))) for c, d in trechos)
 
@@ -123,11 +125,11 @@ def registrar(sb, empresa_id: str, evento: dict, fatos: List[Fato]) -> List[dict
     for f in separados["novos"]:
         ev = sb.table("evidencias").insert({
             "event_id": evento["id"], "documento_id": _documento(sb, evento, f, empresa_id),
-            "trecho_literal": f.trecho[:MAX_TRECHO], "campo_sustentado": CAMPO, "hash_evidencia": impressao(evento["id"], f),
+            "trecho_literal": sem_cpf(f.trecho)[:MAX_TRECHO], "campo_sustentado": CAMPO, "hash_evidencia": impressao(evento["id"], f),
             "tipo_afirmacao": "fato", "metodo_extracao": "nativo", "confianca": None, "empresa_id": empresa_id,
         }).execute().data[0]["id"]
         sb.table("timeline_processual").insert({
-            "event_id": evento["id"], "tipo_marco": f.tipo_marco, "data_marco": f.data, "trecho_literal": f.trecho[:MAX_TRECHO],
+            "event_id": evento["id"], "tipo_marco": f.tipo_marco, "data_marco": f.data, "trecho_literal": sem_cpf(f.trecho)[:MAX_TRECHO],
             "url_documento": f.url, "evidencia_id": ev, "confianca": None, "empresa_id": empresa_id}).execute()
         saida.append(resumo(evento, f.tipo, f.data, f.trecho, ev))
     return saida
@@ -136,7 +138,7 @@ def registrar(sb, empresa_id: str, evento: dict, fatos: List[Fato]) -> List[dict
 def resumo(evento: dict, tipo: str, data: Optional[str], trecho: str, evidencia_id: Optional[str]) -> dict:
     """Formato único de totais.novidades, lido pelos indicadores da carteira."""
     return {"event_id": evento["id"], "id_evento": evento["id_evento"], "tipo": tipo, "data": data,
-            "trecho": trecho[:200], "evidencia_id": evidencia_id, "status_editorial": evento.get("status_editorial")}
+            "trecho": sem_cpf(trecho)[:200], "evidencia_id": evidencia_id, "status_editorial": evento.get("status_editorial")}
 
 
 def vincular_mesmo_processo(sb, empresa_id: str, event_id: str, processo: Optional[str], so_o_primeiro: bool = False) -> int:

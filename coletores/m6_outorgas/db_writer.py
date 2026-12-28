@@ -36,6 +36,7 @@ _COMUM = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "comum")
 if _COMUM not in sys.path:
     sys.path.insert(0, _COMUM)
 import cartas_config  # noqa: E402
+import dados_pessoais  # noqa: E402
 import regra_execucao  # noqa: E402
 
 MODULO = "M6_outorgas"
@@ -201,7 +202,7 @@ def gravar_evidencia(sb: Client, event_id: str, documento_id: Optional[str], tre
     r = sb.table("evidencias").insert({
         "event_id": event_id,
         "documento_id": documento_id,
-        "trecho_literal": trecho_literal,
+        "trecho_literal": dados_pessoais.sem_cpf(trecho_literal),
         "campo_sustentado": campo_sustentado,
         "pagina_secao": pagina_secao,
         "metodo_extracao": metodo_extracao,

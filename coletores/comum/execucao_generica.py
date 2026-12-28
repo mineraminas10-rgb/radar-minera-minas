@@ -22,6 +22,7 @@ from urllib.parse import urlparse
 
 import acesso
 import adaptadores
+import dados_pessoais
 import log_busca
 import motor_regras
 import novidades
@@ -33,7 +34,6 @@ from regras_config import Grupo, Regra
 VERSAO_COLETOR = "regras-v0.1"
 CAMPO_VIGIADO = "campos_vigiados"
 MAX_TRECHO = 4000
-_RE_CPF = re.compile(r"(?<!\d)\d{3}\.(\d{3})\.(\d{3})-\d{2}(?!\d)")
 CONTAGENS = ("novos", "atualizados", "identicos", "duplicatas_bloqueadas", "descartados")
 
 
@@ -186,7 +186,7 @@ def _trechos(regra: Regra, membros: List[adaptadores.Registro]) -> List[tuple]:
 def sem_cpf(texto: str, regra: Regra, campos: dict) -> str:
     """Esconde CPF completo no trecho guardado como prova. Sem pontuação, só o campo de documento da regra é reconhecido:
     onze dígitos soltos podem ser número de processo."""
-    texto = _RE_CPF.sub(r"***.\1.\2-**", texto)
+    texto = dados_pessoais.sem_cpf(texto)
     documento = str(campos.get((regra.config["evento"].get("mapa") or {}).get("cnpj")) or "").strip()
     if re.fullmatch(r"\d{11}", documento):
         texto = re.sub(rf"(?<!\d){documento}(?!\d)", f"***{documento[3:9]}**", texto)

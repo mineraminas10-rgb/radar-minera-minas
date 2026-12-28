@@ -28,6 +28,7 @@ from typing import Optional
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "comum"))
 
 import acesso
+import dados_pessoais
 import diagnostico
 import log_busca
 import pre_ia
@@ -351,7 +352,7 @@ def processar_item(sb, execucao_id: str, source_id: str, item: discovery.ItemInv
         if resultado_extracao.texto:
             evidencias.append({
                 "campo": "descricao_literal",
-                "trecho_literal": resultado_extracao.texto[:800],
+                "trecho_literal": dados_pessoais.sem_cpf(resultado_extracao.texto)[:800],
                 "palavra_gatilho": None,
             })
         gravadas = db_writer.gravar_evidencias_campo(sb, event_id, documento_id, evidencias,
@@ -373,7 +374,7 @@ def processar_item(sb, execucao_id: str, source_id: str, item: discovery.ItemInv
             if data_marco:
                 db_writer.gravar_marco_timeline(
                     sb, event_id, tipo_marco="documento", data_marco=data_marco,
-                    trecho_literal=(resultado_extracao.texto[:500] if resultado_extracao.texto else None),
+                    trecho_literal=(dados_pessoais.sem_cpf(resultado_extracao.texto)[:500] if resultado_extracao.texto else None),
                     evidencia_id=evidencia_padrao_id, empresa_id=empresa_id,
                 )
 
