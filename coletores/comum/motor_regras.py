@@ -10,6 +10,8 @@ Seções da regra (config_json):
                  "tetos": [{"nome", "quando": cond, "maximo"}], "pisos": [{"nome", "quando": cond, "minimo"}]}
   encaminhamento {"status_inicial": "em_apuracao", "revisao_inicial": "Pendente",
                   "prioridades_fila": ["A", "B"], "ia": "nunca|clique_humano"}
+  recuperacao   {"conferir": [cond], "minimo_registros": 1}                 opcional: o que prova que o ato é o procurado e
+                                                                            quantos registros a busca traz no mínimo (recuperacao.py)
 
 Condição (cond), uma destas formas sobre `campos` (basta um campo atender) ou `campo`:
   {"campos": [...], "termos": [...], "modo": "qualquer|todos", "palavra_inteira": false}   texto, sem acento nem caixa
@@ -206,6 +208,15 @@ def erros_regra_generica(config: dict) -> List[str]:
             erros += [f"evento.{nome}.{k}: não é campo de evento" for k in bloco if k not in CAMPOS_EVENTO]
         if isinstance(ev.get("mapa"), dict):
             erros += [f"evento.mapa.{k}: campo {c!r} não é lido na captura" for k, c in ev["mapa"].items() if c not in campos]
+    rec = secao("recuperacao", {"conferir", "minimo_registros"}) if "recuperacao" in config else {}
+    if not isinstance(rec.get("conferir", []), list):
+        erros.append("recuperacao.conferir: precisa ser uma lista")
+    else:
+        for i, cond in enumerate(rec.get("conferir", [])):
+            erros += _erros_cond(f"recuperacao.conferir[{i}]", cond, campos)
+    minimo = rec.get("minimo_registros", 1)
+    if isinstance(minimo, bool) or not isinstance(minimo, int) or minimo < 1:
+        erros.append("recuperacao.minimo_registros: inteiro a partir de 1")
     pon = secao("pontuacao", {"base", "gatilhos", "redutores", "tetos", "pisos"})
     if pon:
         b = pon.get("base", 0)
@@ -319,6 +330,9 @@ def avaliar(config: dict, campos: Mapping[str, Any], bandas: Mapping[str, float]
             return Avaliacao("descartado", f"fora_da_janela:{d.isoformat()}", ide)
         elif d > hoje and not jan.get("incluir_futuro", True):
             return Avaliacao("descartado", f"data_futura:{d.isoformat()}", ide)
+    for cond in (config.get("recuperacao") or {}).get("conferir", []):   # é o ato procurado? sem isso não vira evento
+        if not atende(cond, campos):
+            return Avaliacao("pendencia", "conferencia:" + _descrever(cond), ide)
     pontos, memoria = pontuar(config, campos)
     prioridade = _prioridade(pontos, bandas)
     enc, ev = config["encaminhamento"], config["evento"]

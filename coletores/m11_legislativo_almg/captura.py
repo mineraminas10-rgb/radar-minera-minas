@@ -52,9 +52,10 @@ def _da_rede(captura: dict, url_lista: str, acessador, hoje: date) -> Captura:
         saida.avisos.append(f"a listagem oficial não tem edição nos últimos {captura['janela_dias']} dias")
     for e in edicoes:
         for url, errata in [(e.url, False)] + [(u, True) for u in e.erratas]:
-            nome = os.path.basename(urlparse(url).path)
+            nome, r = os.path.basename(urlparse(url).path), None
             try:
-                corpo = acessador.get(url, metodo_acesso="diario_pdf").corpo
+                r = acessador.get(url, metodo_acesso="diario_pdf")
+                corpo = r.corpo
                 if not corpo.startswith(b"%PDF"):
                     raise ValueError("o arquivo recebido não é PDF")
                 _acrescentar(saida, diario.ler_bytes(corpo, e.data, nome), captura["atos"], url, errata)
@@ -62,10 +63,13 @@ def _da_rede(captura: dict, url_lista: str, acessador, hoje: date) -> Captura:
                 raise
             except Exception as erro:  # noqa: BLE001 - uma edição com defeito não apaga as outras, mas fica registrada
                 saida.completa = False
+                saida.falhas.append((url, erro, r.registro if r is not None else None))
                 tipo = "errata" if errata else "edição"
                 saida.avisos.append(f"{tipo} de {e.data} não lida ({url}): {type(erro).__name__}: {erro}"[:300])
     if edicoes and not saida.paginas:
-        raise ErroAdaptador("nenhuma edição da janela pôde ser lida: " + " | ".join(saida.avisos)[:400])
+        erro = ErroAdaptador("nenhuma edição da janela pôde ser lida: " + " | ".join(saida.avisos)[:400])
+        erro.falhas = saida.falhas
+        raise erro
     return saida
 
 

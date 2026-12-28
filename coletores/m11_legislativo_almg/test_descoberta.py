@@ -41,7 +41,7 @@ class Falso:
         corpo = self.pdfs[url]
         if isinstance(corpo, Exception):
             raise corpo
-        return SimpleNamespace(corpo=corpo)
+        return SimpleNamespace(corpo=corpo, registro={"url_requisitada": url, "hash": str(len(corpo))})
 
 
 def _ler_bytes(corpo, data, arquivo):
@@ -90,6 +90,8 @@ class TestCapturaPelaRede(unittest.TestCase):
         c = self._capturar({**pdfs, PDF.format("20261222"): b"<html>", ERRATA: acesso.AcessoInterrompido("erro_http", "HTTP 404", {})})
         self.assertFalse(c.completa)
         self.assertEqual((len(c.registros), len(c.avisos)), (3, 2))
+        # a errata não foi entregue; a edição foi entregue e não abriu: são etapas diferentes da recuperação
+        self.assertEqual({url: bool(lido) for url, _, lido in c.falhas}, {PDF.format("20261222"): True, ERRATA: False})
 
     def test_barreira_interrompe_e_tudo_fora_do_ar_e_falha(self):
         todas = [PDF.format(d) for d in ("20261217", "20261218", "20261219", "20261222")] + [ERRATA]

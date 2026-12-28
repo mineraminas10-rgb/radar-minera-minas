@@ -229,7 +229,8 @@ async function formulario(onde, r) {
     <div class="row3">${campoTxt('timeout', 'Tempo máximo (minutos)', ex.timeout_minutos)}${campoTxt('ordem', 'Ordem na rodada', ex.ordem === undefined ? 100 : ex.ordem)}${campoTxt('prioridade', 'Prioridade (1 a 5)', ex.prioridade, 'vazio = 3')}</div>
     <div class="row3">${campoTxt('horarios', 'Rondas (HH:MM; HH:MM)', (ex.horarios || []).join('; '), 'horário de Brasília; vazio = uma vez no dia')}${campoTxt('int_min', 'Intervalo mínimo (horas)', ex.intervalo_minimo_horas)}${campoTxt('int_max', 'Alertar se passar de (horas)', ex.intervalo_maximo_horas)}</div>
     ${campoTxt('temas', 'Temas que a regra monitora (chaves, separadas por ;)', (cfg.temas || []).join('; '), 'mede cobertura; não filtra nada')}`}
-    ${g ? area('sessao', 'Acompanhar sessões até o resultado (JSON, opcional)', cfg.sessao ? bonito(cfg.sessao) : '', 'Confere no fechamento, em D+1 e em D+3.') : ''}
+    ${g ? area('sessao', 'Acompanhar sessões até o resultado (JSON, opcional)', cfg.sessao ? bonito(cfg.sessao) : '', 'Confere no fechamento, em D+1 e em D+3.')
+      + area('recuperacao', 'Conferência da recuperação (JSON, opcional)', cfg.recuperacao ? bonito(cfg.recuperacao) : '', 'conferir = critérios que provam que o ato é o procurado; minimo_registros = menos que isso é busca vazia, não zero.') : ''}
     ${item.tipo === 'filtro' ? '' : area('enriquecimento', 'Perguntas do enriquecimento (JSON, opcional)', cfg.enriquecimento ? bonito(cfg.enriquecimento) : '', 'Vazio = cronologia, mudanças e recorrência.')}
     ${item.tipo === 'modulo' ? (item.filtro ? campoTxt('usa_filtro', 'Regra de filtro usada (chave)', cfg.usa_filtro) : '')
       + area('parametros', 'Parâmetros da coleta (JSON). Aceitos: ' + esc((item.parametros || []).join(', ')), bonito(ex.parametros || {}))
@@ -263,7 +264,7 @@ async function formulario(onde, r) {
       const h = linhas(c('horarios').value), t = linhas(c('temas').value);
       if (h.length) n.execucao.horarios = h; else delete n.execucao.horarios;
       if (t.length) n.temas = t; else delete n.temas;
-      [['sessao', 'Sessões'], ['enriquecimento', 'Enriquecimento']].forEach(([k, d]) => { if (!c(k)) return; if (c(k).value.trim()) n[k] = jsonDe(k, d); else delete n[k]; });
+      [['sessao', 'Sessões'], ['recuperacao', 'Conferência da recuperação'], ['enriquecimento', 'Enriquecimento']].forEach(([k, d]) => { if (!c(k)) return; if (c(k).value.trim()) n[k] = jsonDe(k, d); else delete n[k]; });
     }
     if (item.tipo === 'modulo') {
       n.modulos = jsonDe('modulos', 'Configuração do módulo'); n.execucao.parametros = jsonDe('parametros', 'Parâmetros');
