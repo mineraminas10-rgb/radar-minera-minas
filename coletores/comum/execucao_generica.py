@@ -12,7 +12,9 @@ a fonte já entregou e completa só o que falta.
 """
 from __future__ import annotations
 
+import hashlib
 import json
+from dataclasses import dataclass, field
 from datetime import date, datetime, timezone
 from typing import Dict, List, Optional
 from urllib.parse import urlparse
@@ -79,6 +81,8 @@ def ler(grupo: Grupo, hoje: date, acessador: acesso.Acessador) -> adaptadores.Ca
 
 def avaliar_registros(regra: Regra, captura: adaptadores.Captura, hoje: date) -> List[tuple]:
     """[(registro, avaliação)]. Registro repetido na mesma leitura sai como 'duplicata'."""
+    if regra.config.get("agrupar") is not None:
+        return _avaliar_grupos(regra, captura, hoje)
     vistos, saida = set(), []
     for reg in captura.registros:
         a = motor_regras.avaliar(regra.config, reg.campos, bandas(regra), hoje)
@@ -89,6 +93,46 @@ def avaliar_registros(regra: Regra, captura: adaptadores.Captura, hoje: date) ->
                 vistos.add(a.id_evento)
         saida.append((reg, a))
     return saida
+
+
+@dataclass
+class RegistroAgrupado(adaptadores.Registro):
+    membros: List[adaptadores.Registro] = field(default_factory=list)
+
+
+def _agrupado(primeiro: adaptadores.Registro, campos: dict, membros: list) -> RegistroAgrupado:
+    return RegistroAgrupado(campos, primeiro.url_documento, primeiro.hash_documento, "", membros)
+
+
+def _avaliar_grupos(regra: Regra, captura: adaptadores.Captura, hoje: date) -> List[tuple]:
+    """Um evento por identidade. O primeiro registro do grupo leva a avaliação do conjunto; os demais saem 'agrupado'.
+
+    Registro fora do filtro não fala pelo grupo: perde a identidade. Se nenhum registro do grupo passa mais no filtro,
+    um deles leva o conjunto zerado, para que o evento já criado registre a mudança."""
+    cfg, faixas = regra.config, bandas(regra)
+    avaliados = [(reg, motor_regras.avaliar(cfg, reg.campos, faixas, hoje)) for reg in captura.registros]
+    grupos: Dict[str, List[int]] = {}
+    for i, (_, a) in enumerate(avaliados):
+        if a.id_evento:
+            grupos.setdefault(a.id_evento, []).append(i)
+    for ide, indices in grupos.items():
+        dentro = [i for i in indices if avaliados[i][1].situacao == "selecionado"]
+        for i in indices:
+            if avaliados[i][1].situacao == "descartado":
+                avaliados[i][1].id_evento = None
+        if dentro:
+            membros = [avaliados[i][0] for i in dentro]
+            campos, ilegivel = motor_regras.combinar(cfg, [m.campos for m in membros])
+            motivo = "leitura_incompleta" if not captura.completa else f"soma_ilegivel:{ilegivel}" if ilegivel else None
+            a = motor_regras.Avaliacao("pendencia", motivo, ide) if motivo else motor_regras.montar(cfg, ide, campos, faixas)
+            for i in dentro[1:]:
+                avaliados[i] = (avaliados[i][0], motor_regras.Avaliacao("agrupado", "somado_ao_grupo", ide))
+            avaliados[dentro[0]] = (_agrupado(membros[0], campos, membros), a)
+        elif captura.completa and all(avaliados[i][1].situacao == "descartado" for i in indices):
+            reg, a = avaliados[indices[0]]
+            a.id_evento = ide
+            avaliados[indices[0]] = (_agrupado(reg, motor_regras.combinar(cfg, [])[0], []), a)
+    return avaliados
 
 
 # -- gravação ----------------------------------------------------------------------------------------------
@@ -124,10 +168,27 @@ def _evidencia(sb, regra: Regra, event_id: str, doc_id: str, campo: str, trecho:
         "data_hora_consulta": datetime.now(timezone.utc).isoformat(), "empresa_id": regra.empresa["id"]}).execute()
 
 
+def _trechos(membros: List[adaptadores.Registro]) -> List[tuple]:
+    """[(registro, trecho)]: os registros do grupo em blocos por documento, sem cortar registro no meio."""
+    saida: List[list] = []
+    for m in membros:
+        igual = saida and (saida[-1][0].url_documento, saida[-1][0].hash_documento) == (m.url_documento, m.hash_documento)
+        if igual and len(saida[-1][1]) + 1 + len(m.trecho) <= MAX_TRECHO:
+            saida[-1][1] += "\n" + m.trecho
+        else:
+            saida.append([m, m.trecho])
+    return [tuple(x) for x in saida]
+
+
 def _provar(sb, regra: Regra, event_id: str, reg, a: motor_regras.Avaliacao, ja_gravadas: frozenset = frozenset()) -> None:
     """`ja_gravadas`: {(campo, hash)} das evidências que uma tentativa interrompida chegou a gravar."""
     doc = _documento(sb, regra, event_id, reg)
-    if ("registro_da_fonte", reg.hash_documento) not in ja_gravadas:
+    if isinstance(reg, RegistroAgrupado):
+        for m, trecho in _trechos(reg.membros):
+            impressao = hashlib.sha256(trecho.encode("utf-8")).hexdigest()
+            if ("registro_da_fonte", impressao) not in ja_gravadas:
+                _evidencia(sb, regra, event_id, _documento(sb, regra, event_id, m), "registro_da_fonte", trecho, impressao)
+    elif ("registro_da_fonte", reg.hash_documento) not in ja_gravadas:
         _evidencia(sb, regra, event_id, doc, "registro_da_fonte", reg.trecho, reg.hash_documento)
     if (CAMPO_VIGIADO, a.hash_novidade) not in ja_gravadas:
         _evidencia(sb, regra, event_id, doc, CAMPO_VIGIADO,
@@ -219,7 +280,7 @@ def _aplicar(sb, regra: Regra, execucao_id: str, captura: adaptadores.Captura, h
     """`incompletos`: id_evento dos registros cuja gravação falhou antes e ainda não terminou."""
     n = dict.fromkeys(CONTAGENS, 0)
     motivos: Dict[str, int] = {}
-    pendencias, erros, mudancas, selecionados = [], [], [], 0
+    pendencias, erros, mudancas, selecionados, agrupados = [], [], [], 0, 0
     sem_nota = set()      # parou no meio e agora está fora do filtro: a regra não tem mais como dar a nota
     avaliados = avaliar_registros(regra, captura, hoje)
     seguidos = _eventos_da_regra(sb, regra) if any(a.situacao == "descartado" and a.id_evento for _, a in avaliados) else {}
@@ -239,6 +300,8 @@ def _aplicar(sb, regra: Regra, execucao_id: str, captura: adaptadores.Captura, h
             motivos[a.motivo] = motivos.get(a.motivo, 0) + 1
         elif a.situacao == "duplicata":
             n["duplicatas_bloqueadas"] += 1
+        elif a.situacao == "agrupado":
+            agrupados += 1
         elif a.situacao == "pendencia":
             pendencias.append({"id_evento": a.id_evento, "motivo": a.motivo})
         else:
@@ -250,9 +313,10 @@ def _aplicar(sb, regra: Regra, execucao_id: str, captura: adaptadores.Captura, h
     lidos = {a.id_evento for _, a in avaliados}
     sb.table("log_coleta").insert({
         "execucao_id": execucao_id, "source_id": regra.fonte["id"], "empresa_id": regra.empresa["id"],
-        "brutos": len(captura.registros), "filtrados": selecionados, "analisados": sum(n.values()),
+        "brutos": len(captura.registros), "filtrados": selecionados, "analisados": sum(n.values()) + agrupados,
         "erros": len(erros), **n}).execute()
-    return {**n, "brutos": len(captura.registros), "selecionados": selecionados, "descartes_por_motivo": motivos,
+    return {**n, "brutos": len(captura.registros), "selecionados": selecionados, "agrupados": agrupados,
+            "descartes_por_motivo": motivos,
             "pendencias": pendencias, "erros": erros, "novidades": mudancas,
             "gravacao_pendente": sorted({e["id_evento"] for e in erros} | (set(incompletos) - lidos) | sem_nota)}
 

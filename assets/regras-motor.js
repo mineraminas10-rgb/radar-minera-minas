@@ -8,6 +8,7 @@ const CAMPOS_EVENTO = ['titulo_fato', 'resumo_factual', 'empresa', 'cnpj', 'muni
   'processo', 'data_evento', 'data_publicacao', 'situacao_processual', 'instrumento', 'empreendimento', 'estrutura', 'palavras_chave'];
 const CAMPOS_ALMG = ['chave_ato', 'proposicao', 'rotulo', 'tipo_proposicao', 'numero', 'ano', 'tipo_ato', 'data', 'pagina', 'trecho', 'vinculo', 'arquivo', 'errata', 'url_pdf'];
 const DIAS = ['seg', 'ter', 'qua', 'qui', 'sex', 'sab', 'dom'], FORMAS = ['termos', 'igual', 'minimo', 'maximo', 'preenchido'];
+const QUANTIDADE = 'quantidade';   // criado pelo agrupamento
 const obj = v => v !== null && typeof v === 'object' && !Array.isArray(v), num = v => typeof v === 'number';
 const extras = (o, aceitas) => Object.keys(o).filter(k => !aceitas.includes(k)).sort();
 const moldes = s => [...String(s || '').matchAll(/\{([\p{L}\p{N}_]+)\}/gu)].map(m => m[1]);
@@ -120,7 +121,7 @@ function errosCaptura(item, nome, captura) {
   return erros;
 }
 function errosRegraGenerica(cfg) {
-  const erros = [], campos = camposLidos(cfg);
+  const erros = []; let campos = camposLidos(cfg);
   const secao = (nome, aceitas) => {
     const s = cfg[nome];
     if (!obj(s)) { erros.push(nome + ': ausente ou não é um objeto'); return null; }
@@ -136,6 +137,12 @@ function errosRegraGenerica(cfg) {
     if (typeof ident.prefixo !== 'string' || !/^[a-z0-9][a-z0-9-]{2,40}-$/.test(ident.prefixo)) erros.push('identidade.prefixo: minúsculas, números e hífen, terminando em hífen');
     conhecidos('identidade.campos', ident.campos);
   }
+  const agr = cfg.agrupar === undefined || cfg.agrupar === null ? {} : secao('agrupar', ['somar', 'juntar']) || {};
+  const listas = ['somar', 'juntar'].filter(k => k in agr), usados = listas.flatMap(k => Array.isArray(agr[k]) ? agr[k] : []);
+  listas.forEach(k => conhecidos('agrupar.' + k, agr[k]));
+  const daIdentidade = ident && Array.isArray(ident.campos) ? ident.campos : [];
+  if (new Set(usados.map(String)).size !== usados.length || usados.some(c => daIdentidade.includes(c))) erros.push('agrupar: cada campo em uma lista só, e nenhum da identidade');
+  if ('agrupar' in cfg && campos.includes(QUANTIDADE)) erros.push('agrupar: ' + QUANTIDADE + ' é criado pelo agrupamento; dê outro nome ao campo da captura');
   const fil = secao('filtros', ['incluir', 'excluir', 'janela']) || {};
   ['incluir', 'excluir'].forEach(lado => {
     const l = fil[lado] === undefined ? [] : fil[lado];
@@ -149,6 +156,7 @@ function errosRegraGenerica(cfg) {
       || typeof (j.incluir_futuro === undefined ? true : j.incluir_futuro) !== 'boolean' || extras(j, ['campo', 'dias_atras', 'incluir_futuro', 'sem_data']).length)
       erros.push('filtros.janela: dias_atras inteiro, incluir_futuro true/false, sem_data pendencia|descartar|aceitar');
   }
+  if (obj(cfg.agrupar)) campos = campos.concat(QUANTIDADE);   // existe só depois dos filtros
   const nov = secao('novidade', ['vigiar']); if (nov) conhecidos('novidade.vigiar', nov.vigiar);
   const ev = secao('evento', ['tipo_evento', 'titulo', 'mapa', 'fixos', 'url']);
   if (ev) {
@@ -255,7 +263,7 @@ function errosConfig(cfg, catalogo, base) {
   const item = catalogo[cfg.adaptador];
   if (!item) return erros.concat('adaptador ' + cfg.adaptador + ' não existe');
   const porTipo = { modulo: ['modulos', 'herda', 'usa_filtro'], filtro: ['filtro'],
-    generico: ['captura', 'identidade', 'filtros', 'novidade', 'evento', 'pontuacao', 'encaminhamento', 'sessao', 'recuperacao'] }[item.tipo];
+    generico: ['captura', 'identidade', 'filtros', 'novidade', 'evento', 'pontuacao', 'encaminhamento', 'agrupar', 'sessao', 'recuperacao'] }[item.tipo];
   const d = extras(cfg, ['schema', 'chave', 'adaptador', 'descricao', 'execucao', 'temas', 'enriquecimento'].concat(porTipo));
   if (d.length) erros.push('seções que não valem para ' + cfg.adaptador + ': ' + d.join(', '));
   const temas = cfg.temas === undefined ? [] : cfg.temas;
@@ -351,6 +359,23 @@ function pontuar(cfg, campos) {
   if (Object.keys(pisos).length) n = Math.max(n, ...Object.values(pisos));  // o piso prevalece sobre o teto
   return { pontos: Math.max(0, Math.min(100, n)), gatilhos, redutores, tetos, pisos };
 }
+function reais(n) {
+  const c = Math.floor((n + 50) / 100), v = Math.abs(c);
+  return (c < 0 ? '-' : '') + String(Math.floor(v / 100)).replace(/\B(?=(\d{3})+$)/g, '.') + ',' + String(v % 100).padStart(2, '0');
+}
+function combinar(cfg, registros) {
+  const { somar = [], juntar = [] } = cfg.agrupar, saida = {};
+  for (const c of camposLidos(cfg).slice().sort()) {
+    const valores = [...new Set(registros.map(r => r[c]).filter(v => v !== null && v !== undefined && String(v).trim()).map(v => String(v).trim()))].sort();
+    if (somar.includes(c)) {
+      const n = registros.map(r => numero(r[c]));
+      if (n.some(x => x === null || !Number.isFinite(x))) return { ilegivel: c };
+      saida[c] = reais(n.reduce((a, x) => a + Math.floor(x * 10000 + 0.5), 0));
+    } else saida[c] = juntar.includes(c) ? valores.join('; ') : valores.length === 1 ? valores[0] : null;
+  }
+  saida[QUANTIDADE] = registros.length;
+  return { campos: saida };
+}
 async function avaliar(cfg, campos, bandas, hoje) {
   const id = await idEvento(cfg, campos), fora = (situacao, motivo) => ({ situacao, motivo, id_evento: id });
   if (id === null) return fora('pendencia', 'sem_identidade:' + cfg.identidade.campos.join(','));
@@ -365,19 +390,36 @@ async function avaliar(cfg, campos, bandas, hoje) {
     else if (d > hoje && j.incluir_futuro === false) return fora('descartado', 'data_futura:' + d);
   }
   for (const c of (cfg.recuperacao || {}).conferir || []) if (!atende(c, campos)) return fora('pendencia', 'conferencia:' + descrever(c));
+  return montar(cfg, id, campos, bandas);
+}
+function montar(cfg, id, campos, bandas) {
   const s = pontuar(cfg, campos), prioridade = ['A', 'B', 'C'].find(l => s.pontos >= bandas[l]) || 'D';
   return { situacao: 'selecionado', motivo: 'selecionado_pela_regra', id_evento: id, titulo: preencher(cfg.evento.titulo, campos), pontos: s.pontos, prioridade,
     na_fila: cfg.encaminhamento.prioridades_fila.includes(prioridade), memoria: s };
 }
-async function simular(cfg, texto, bandas, hoje) {
+/* Um evento por identidade, como execucao_generica._avaliar_grupos. */
+async function avaliarGrupos(cfg, registros, bandas, hoje) {
+  const saida = [], grupos = new Map();
+  for (const campos of registros) saida.push(await avaliar(cfg, campos, bandas, hoje));
+  saida.forEach((a, i) => { if (a.situacao === 'selecionado') grupos.set(a.id_evento, (grupos.get(a.id_evento) || []).concat(i)); });
+  grupos.forEach((dentro, id) => {
+    const { campos, ilegivel } = combinar(cfg, dentro.map(i => registros[i]));
+    dentro.forEach(i => { saida[i] = { situacao: 'agrupado', motivo: 'somado_ao_grupo', id_evento: id }; });
+    saida[dentro[0]] = ilegivel ? { situacao: 'pendencia', motivo: 'soma_ilegivel:' + ilegivel, id_evento: id } : montar(cfg, id, campos, bandas);
+  });
+  return saida;
+}
+const simular = (cfg, texto, bandas, hoje) => avaliarTodos(cfg, lerAmostra(cfg, texto), bandas, hoje);
+async function avaliarTodos(cfg, registros, bandas, hoje) {
+  if (cfg.agrupar) return avaliarGrupos(cfg, registros, bandas, hoje);
   const vistos = new Set(), saida = [];
-  for (const campos of lerAmostra(cfg, texto)) {
+  for (const campos of registros) {
     let a = await avaliar(cfg, campos, bandas, hoje);
     if (a.situacao === 'selecionado') { if (vistos.has(a.id_evento)) a = { situacao: 'duplicata', motivo: 'repetido_na_mesma_leitura', id_evento: a.id_evento }; else vistos.add(a.id_evento); }
     saida.push(a);
   }
   return saida;
 }
-const api = { errosConfig, simular, avaliar, camposLidos, numero, data, DIAS, FORMAS };
+const api = { errosConfig, simular, avaliar, avaliarTodos, camposLidos, numero, data, DIAS, FORMAS };
 if (typeof module !== 'undefined' && module.exports) module.exports = api; else raiz.RegrasMotor = api;
 })(typeof window === 'undefined' ? globalThis : window);

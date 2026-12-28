@@ -5,6 +5,7 @@ from datetime import date, timedelta
 from types import SimpleNamespace
 
 import execucao_generica as eg
+import motor_regras
 from banco_falso import Banco
 from regras_config import Grupo, Regra
 
@@ -83,6 +84,53 @@ class TestExecucao(unittest.TestCase):
         self.assertEqual((i["estado"], sorted(i["conferencias"])), ("realizada_documentos_pendentes", ["D+1", "fechamento"]))
         r4 = rodar(sb, [item(7, "Encerrada")], dia=HOJE + timedelta(days=0), sessao=sessao, filtros=filtros)
         self.assertIn("D+3", r4["sessoes"]["itens"][0]["conferencias"])
+
+    def test_um_evento_por_empresa_soma_so_o_que_passa_no_filtro(self):
+        def cobranca(i, cnpj, valor, uf="MG", cidade="ITABIRA"):
+            return {"id": i, "cnpj": cnpj, "valor": valor, "uf": uf, "cidade": cidade}
+        campos = {c: c for c in ("id", "cnpj", "valor", "uf", "cidade")}
+        cfg = {"captura": {"lista": "itens", "campos": campos}, "identidade": {"prefixo": "cfem-empresa-", "campos": ["cnpj"]},
+               "agrupar": {"somar": ["valor"], "juntar": ["cidade"]},
+               "filtros": {"incluir": [{"campo": "uf", "igual": ["MG"]}], "excluir": []}, "novidade": {"vigiar": ["quantidade", "valor"]},
+               "evento": {"tipo_evento": "cfem_teste", "titulo": "R$ {valor} em {quantidade}", "mapa": {"municipio": "cidade", "cnpj": "cnpj"}},
+               "pontuacao": {"base": 20, "gatilhos": [{"nome": "milhao", "quando": {"campo": "valor", "minimo": 1000000}, "pontos": 60}]}}
+        self.assertEqual(motor_regras.erros_regra_generica({**CONFIG, **cfg}), [])
+        a, b = "11.111.111/0001-11", "22.222.222/0001-22"
+        itens = [cobranca(1, a, "600000,0050", cidade="NAZARENO"), cobranca(2, a, "600000,0050"), cobranca(3, a, "9", uf="PA"),
+                 cobranca(4, b, "10,00"), cobranca(5, "33", "5", uf="PA")]
+        sb = Banco()
+        r = rodar(sb, itens, **cfg)
+        self.assertEqual((r["novos"], r["agrupados"], r["descartados"], r["erros"]), (2, 1, 2, []))
+        ev = {e["id_evento"]: e for e in sb.linhas("events")}
+        grande = ev["cfem-empresa-11-111-111-0001-11"]
+        self.assertEqual((grande["titulo_fato"], grande["municipio"]), ("R$ 1.200.000,01 em 2", "ITABIRA; NAZARENO"))
+        self.assertEqual([s["prioridade"] for s in sb.linhas("event_scores")], ["A", "D"])
+        prova = next(x["trecho_literal"] for x in sb.linhas("evidencias") if x["event_id"] == grande["id"] and x["campo_sustentado"] == "registro_da_fonte")
+        self.assertEqual([json.loads(x)["id"] for x in prova.split("\n")], [1, 2])          # a cobrança do Pará não entra
+        r = rodar(sb, itens[::-1], **cfg)                                                    # a ordem da fonte não é novidade
+        self.assertEqual((r["identicos"], r["atualizados"], r["novidades"]), (2, 0, []))
+        r = rodar(sb, itens + [cobranca(6, a, "1,00")], **cfg)
+        self.assertEqual((r["identicos"], r["atualizados"], r["novidades"][0]["id_evento"]), (1, 1, grande["id_evento"]))
+        r = rodar(sb, itens + [cobranca(6, a, "a definir")], **cfg)                           # parcela ilegível não vira total menor
+        self.assertEqual([p["motivo"] for p in r["pendencias"]], ["soma_ilegivel:valor"])
+        r = rodar(sb, itens[2:], **cfg)                                                       # a empresa ficou sem cobrança em Minas
+        self.assertEqual((r["atualizados"], r["descartados"]), (1, 1))
+        zerado = json.loads([x for x in sb.linhas("evidencias") if x["event_id"] == grande["id"]][-1]["trecho_literal"])
+        self.assertEqual(zerado, {"quantidade": 0, "valor": "0,00"})
+        self.assertEqual((len(sb.linhas("events")), ev[grande["id_evento"]]["titulo_fato"]), (2, "R$ 1.200.000,01 em 2"))
+
+    def test_leitura_incompleta_nao_vira_total(self):
+        r = Regra(id="regra", versao=1, nome="R", tipo_evento="t", empresa=EMP, carteira=CART, fonte=FONTE,
+                  config={**CONFIG, "agrupar": {"juntar": ["processo"]}})
+        reg = eg.adaptadores.Registro({"id": 1, "nivel": "Nível 1", "processo": "P", "data": ""}, "u", "h", "{}")
+        a = eg.avaliar_registros(r, eg.adaptadores.Captura([reg], completa=False), HOJE)[0][1]
+        self.assertEqual((a.situacao, a.motivo), ("pendencia", "leitura_incompleta"))
+
+    def test_prova_do_grupo_nao_corta_registro(self):
+        membros = [eg.adaptadores.Registro({}, "u", "h", str(i % 10) * 1500) for i in range(5)]
+        partes = [t for _, t in eg._trechos(membros)]
+        self.assertEqual([len(p) for p in partes], [3001, 3001, 1500])
+        self.assertEqual("\n".join(partes).split("\n"), [m.trecho for m in membros])
 
 
 if __name__ == "__main__":

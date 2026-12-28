@@ -5,6 +5,9 @@ Seções da regra (config_json):
   filtros       {"incluir": [cond], "excluir": [cond],                      todas de incluir; nenhuma de excluir
                  "janela": {"campo", "dias_atras", "incluir_futuro", "sem_data": "pendencia|descartar|aceitar"}}
   novidade      {"vigiar": ["situacao", "valor"]}                           mudança nesses campos = atualização
+  agrupar       opcional: {"somar": ["valor"], "juntar": ["municipio"]}     um evento por identidade, não por registro
+                Os filtros valem para cada registro. Pontos, novidade e evento usam o conjunto: `somar` vira o total,
+                `juntar` vira a lista sem repetição, `quantidade` conta os registros e campo que diverge fica vazio.
   evento        {"tipo_evento", "titulo": "Processo {numero}", "mapa": {"municipio": "campo"}, "fixos": {}, "url": "..."}
   pontuacao     {"base": 0, "gatilhos": [{"nome", "quando": cond, "pontos"}], "redutores": [...],
                  "tetos": [{"nome", "quando": cond, "maximo"}], "pisos": [{"nome", "quando": cond, "minimo"}]}
@@ -22,6 +25,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 import re
 import unicodedata
 from dataclasses import dataclass, field
@@ -33,6 +37,7 @@ IA_ACEITA = ("nunca", "clique_humano")                  # chamada paga automáti
 CAMPOS_EVENTO = ("titulo_fato", "resumo_factual", "empresa", "cnpj", "municipio", "atividade", "decisao", "modalidade",
                  "classe", "processo", "data_evento", "data_publicacao", "situacao_processual", "instrumento",
                  "empreendimento", "estrutura", "palavras_chave")
+CAMPO_QUANTIDADE = "quantidade"                          # criado pelo agrupamento
 CAMPOS_DATA = ("data_evento", "data_publicacao")
 _RE_MOLDE = re.compile(r"\{(\w+)\}")
 
@@ -170,6 +175,16 @@ def erros_regra_generica(config: dict) -> List[str]:
         if not isinstance(ident.get("prefixo"), str) or not re.fullmatch(r"[a-z0-9][a-z0-9-]{2,40}-", ident["prefixo"]):
             erros.append("identidade.prefixo: minúsculas, números e hífen, terminando em hífen")
         conhecidos("identidade.campos", ident.get("campos"))
+    agr = secao("agrupar", {"somar", "juntar"}, obrigatoria=False)
+    listas = {k: agr[k] for k in ("somar", "juntar") if k in agr}
+    for nome, lista in listas.items():
+        conhecidos(f"agrupar.{nome}", lista)
+    usados = [c for lista in listas.values() if isinstance(lista, list) for c in lista]
+    da_identidade = ident.get("campos") if isinstance(ident.get("campos"), list) else []
+    if len(usados) != len({str(c) for c in usados}) or any(c in da_identidade for c in usados):
+        erros.append("agrupar: cada campo em uma lista só, e nenhum da identidade")
+    if "agrupar" in config and CAMPO_QUANTIDADE in campos:
+        erros.append(f"agrupar: {CAMPO_QUANTIDADE!r} é criado pelo agrupamento; dê outro nome ao campo da captura")
     fil = secao("filtros", {"incluir", "excluir", "janela"})
     for lado in ("incluir", "excluir"):
         conds = fil.get(lado, [])
@@ -187,6 +202,8 @@ def erros_regra_generica(config: dict) -> List[str]:
               or not isinstance(jan.get("incluir_futuro", True), bool)
               or set(jan) - {"campo", "dias_atras", "incluir_futuro", "sem_data"}):
             erros.append("filtros.janela: dias_atras inteiro, incluir_futuro true/false, sem_data pendencia|descartar|aceitar")
+    if isinstance(config.get("agrupar"), dict):    # existe só depois dos filtros
+        campos = campos | {CAMPO_QUANTIDADE}
     nov = secao("novidade", {"vigiar"})
     if nov:
         conhecidos("novidade.vigiar", nov.get("vigiar"))
@@ -252,7 +269,7 @@ def erros_regra_generica(config: dict) -> List[str]:
 # -- avaliação ---------------------------------------------------------------------------------------------
 @dataclass
 class Avaliacao:
-    situacao: str                        # selecionado | descartado | pendencia
+    situacao: str                        # selecionado | descartado | pendencia (duplicata e agrupado: execucao_generica)
     motivo: str
     id_evento: Optional[str] = None
     campos_evento: Dict[str, Any] = field(default_factory=dict)
@@ -308,6 +325,30 @@ def vigiar(config: dict, campos: Mapping[str, Any]) -> tuple:
     return v, hashlib.sha256(json.dumps(v, ensure_ascii=False, sort_keys=True, default=str).encode("utf-8")).hexdigest()
 
 
+def _reais(milesimos: int) -> str:
+    """Soma em décimos de milésimo vira "1.234,56". Conta inteira, igual à da tela."""
+    c = (milesimos + 50) // 100
+    return f"{'-' if c < 0 else ''}{abs(c) // 100:,}".replace(",", ".") + f",{abs(c) % 100:02d}"
+
+
+def combinar(config: dict, registros: List[Mapping[str, Any]]) -> tuple:
+    """(campos do conjunto, campo de soma ilegível ou None). Sem registros, o conjunto é zero."""
+    agr, saida = config["agrupar"], {}
+    for c in sorted(campos_lidos(config)):
+        valores = sorted({str(r[c]).strip() for r in registros if r.get(c) is not None and str(r[c]).strip()})
+        if c in agr.get("somar", []):
+            numeros = [numero(r.get(c)) for r in registros]
+            if any(n is None or not math.isfinite(n) for n in numeros):
+                return {}, c                       # total que ignora uma parcela seria número errado
+            saida[c] = _reais(sum(math.floor(n * 10000 + 0.5) for n in numeros))
+        elif c in agr.get("juntar", []):
+            saida[c] = "; ".join(valores)
+        else:
+            saida[c] = valores[0] if len(valores) == 1 else None
+    saida[CAMPO_QUANTIDADE] = len(registros)
+    return saida, None
+
+
 def avaliar(config: dict, campos: Mapping[str, Any], bandas: Mapping[str, float], hoje: date) -> Avaliacao:
     ide = id_evento(config, campos)
     if ide is None:
@@ -333,6 +374,11 @@ def avaliar(config: dict, campos: Mapping[str, Any], bandas: Mapping[str, float]
     for cond in (config.get("recuperacao") or {}).get("conferir", []):   # é o ato procurado? sem isso não vira evento
         if not atende(cond, campos):
             return Avaliacao("pendencia", "conferencia:" + _descrever(cond), ide)
+    return montar(config, ide, campos, bandas)
+
+
+def montar(config: dict, ide: str, campos: Mapping[str, Any], bandas: Mapping[str, float]) -> Avaliacao:
+    """Pontos, novidade e evento de quem já passou nos filtros."""
     pontos, memoria = pontuar(config, campos)
     prioridade = _prioridade(pontos, bandas)
     enc, ev = config["encaminhamento"], config["evento"]

@@ -9,6 +9,7 @@ import unittest
 from datetime import date
 
 import adaptadores
+import execucao_generica
 import gerar_sementes_regras
 import motor_regras
 import regras_config
@@ -18,8 +19,9 @@ BANDAS = {"A": 85.0, "B": 65.0, "C": 45.0}
 HOJE = "2026-12-26"
 _NODE = """
 const m = require(process.argv[1]); let t = ''; process.stdin.on('data', d => t += d).on('end', async () => {
-  const e = JSON.parse(t), s = { avaliacoes: [], erros: [] };
+  const e = JSON.parse(t), s = { avaliacoes: [], erros: [], grupos: [] };
   for (const [c, r] of e.avaliacoes) s.avaliacoes.push(await m.avaliar(c, r, e.bandas, e.hoje));
+  for (const [c, l] of e.grupos) s.grupos.push(await m.avaliarTodos(c, l, e.bandas, e.hoje));
   for (const [c, b] of e.configs) s.erros.push(m.errosConfig(c, e.catalogo, e.bases[b]));
   console.log(JSON.stringify(s)); });
 """
@@ -34,9 +36,9 @@ def sementes():
 
 @unittest.skipUnless(shutil.which("node"), "sem node")
 class TestParidadeJs(unittest.TestCase):
-    def rodar(self, avaliacoes, configs):
+    def rodar(self, avaliacoes, configs, grupos=()):
         temas = {i["tema"] for i in adaptadores.CATALOGO.values() if i["tipo"] != "generico"}
-        entrada = {"avaliacoes": avaliacoes, "configs": configs, "bandas": BANDAS, "hoje": HOJE, "catalogo": adaptadores.CATALOGO,
+        entrada = {"avaliacoes": avaliacoes, "configs": configs, "grupos": grupos, "bandas": BANDAS, "hoje": HOJE, "catalogo": adaptadores.CATALOGO,
                    "bases": {t: regras_config.carta_base(t) for t in temas}}
         r = subprocess.run(["node", "-e", _NODE, os.path.abspath(os.path.join(RAIZ, "assets", "regras-motor.js"))],
                            input=json.dumps(entrada), capture_output=True, text=True, timeout=60)
@@ -62,6 +64,26 @@ class TestParidadeJs(unittest.TestCase):
                 self.assertEqual((js["pontos"], js["prioridade"], js["na_fila"]),
                                  (py.pontos, py.prioridade, py.componentes["elegibilidade_fila_editorial"]["selecionavel"]), (cfg["chave"], campos))
         self.assertEqual(situacoes, {"selecionado", "descartado", "pendencia"})
+
+    def test_mesmos_grupos(self):
+        sorteio, casos = random.Random(28), []
+        cfg = next(c for c in sementes() if c.get("agrupar"))
+        for _ in range(200):
+            casos.append((cfg, [{**dict.fromkeys(motor_regras.campos_lidos(cfg), "x"), "uf": sorteio.choice(["MG", "MG", "MG", "PA"]), "tipo_pessoa": "J",
+                                 "cobranca": sorteio.choice(["1/2026", "2/2026", "3/2019"]), "cnpj": sorteio.choice(["11", "22", ""]),
+                                 "titular": sorteio.choice(["Vale", "Vale ", "AMG", ""]), "municipio": sorteio.choice(["ITABIRA", "SÃO TIAGO", "Ouro Preto", ""]),
+                                 "valor": sorteio.choice(["6619,7732", "5015,0226", "0,005", "1.371.000.000,99", "-12,3456", "7"] * 5 + ["a definir"])}
+                                for _ in range(sorteio.randint(1, 12))]))
+        vistas = set()
+        for (cfg, registros), js in zip(casos, self.rodar([], [], casos)["grupos"]):
+            regra = regras_config.Regra(id="r", versao=1, nome="R", tipo_evento="t", config=cfg, empresa={}, fonte={},
+                                        carteira={f"banda_{k.lower()}_min": v for k, v in BANDAS.items()})
+            captura = adaptadores.Captura([adaptadores.Registro(r, "u", "h", "") for r in registros])
+            py = [a for _, a in execucao_generica.avaliar_registros(regra, captura, date.fromisoformat(HOJE))]
+            vistas |= {a.situacao for a in py}
+            self.assertEqual([(a["situacao"], a.get("titulo"), a.get("pontos"), a.get("prioridade")) for a in js],
+                             [(a.situacao, a.campos_evento.get("titulo_fato"), a.pontos, a.prioridade) for a in py], registros)
+        self.assertEqual(vistas, {"selecionado", "agrupado", "descartado", "pendencia"})
 
     def test_palavra_inteira_com_hifen_e_barra(self):
         """Termo como "BR-381" derrubava a simulação da tela (escape inválido na expressão)."""

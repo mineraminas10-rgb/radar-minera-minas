@@ -231,6 +231,7 @@ async function formulario(onde, r) {
     ${campoTxt('temas', 'Temas que a regra monitora (chaves, separadas por ;)', (cfg.temas || []).join('; '), 'mede cobertura; não filtra nada')}`}
     ${g ? area('sessao', 'Acompanhar sessões até o resultado (JSON, opcional)', cfg.sessao ? bonito(cfg.sessao) : '', 'Confere no fechamento, em D+1 e em D+3.')
       + area('recuperacao', 'Conferência da recuperação (JSON, opcional)', cfg.recuperacao ? bonito(cfg.recuperacao) : '', 'conferir = critérios que provam que o ato é o procurado; minimo_registros = menos que isso é busca vazia, não zero.') : ''}
+    ${g ? `<div class="row3">${campoTxt('somar', 'Um evento por identidade: campos somados', ((cfg.agrupar || {}).somar || []).join('; '), 'vazio aqui e ao lado = um evento por registro')}${campoTxt('juntar', 'Um evento por identidade: campos em lista', ((cfg.agrupar || {}).juntar || []).join('; '), 'ex.: municipio. {quantidade} conta os registros')}</div>` : ''}
     ${item.tipo === 'filtro' ? '' : area('enriquecimento', 'Perguntas do enriquecimento (JSON, opcional)', cfg.enriquecimento ? bonito(cfg.enriquecimento) : '', 'Vazio = cronologia, mudanças e recorrência.')}
     ${item.tipo === 'modulo' ? (item.filtro ? campoTxt('usa_filtro', 'Regra de filtro usada (chave)', cfg.usa_filtro) : '')
       + area('parametros', 'Parâmetros da coleta (JSON). Aceitos: ' + esc((item.parametros || []).join(', ')), bonito(ex.parametros || {}))
@@ -275,6 +276,8 @@ async function formulario(onde, r) {
     if (g) {
       n.captura = { ...jsonDe('captura', 'Como ler a fonte'), ...(c('campos') ? { campos: paresDe('campos', 'Campos lidos') } : {}) };
       n.identidade = { prefixo: c('prefixo').value.trim(), campos: linhas(c('identidade').value) }; n.novidade = { vigiar: linhas(c('vigiar').value) };
+      const agrupar = Object.fromEntries([['somar', linhas(c('somar').value)], ['juntar', linhas(c('juntar').value)]].filter(([, l]) => l.length));
+      if (Object.keys(agrupar).length) n.agrupar = agrupar; else delete n.agrupar;
       const lista = k => [...form.querySelectorAll(`[data-lista="${k}"]`)].map(l => lerCond(l, LISTAS.find(x => x[0] === k)[2]));
       n.filtros = { incluir: lista('incluir'), excluir: lista('excluir') };
       if (c('janela_campo').value.trim()) n.filtros.janela = { incluir_futuro: true, ...(j || {}), campo: c('janela_campo').value.trim(), dias_atras: inteiro(c('janela_dias').value), sem_data: c('janela_sem').value };
@@ -337,13 +340,13 @@ function painelSimulacao(onde, cfg) {
     try {
       const hoje = new Date().toLocaleDateString('sv-SE', { timeZone: 'America/Sao_Paulo' });
       const s = await M.simular(cfg, q('[data-am]').value, { A: +k.banda_a_min, B: +k.banda_b_min, C: +k.banda_c_min }, hoje);
-      const n = t => s.filter(x => x.situacao === t).length, ord = { selecionado: 0, pendencia: 1, duplicata: 2, descartado: 3 };
+      const n = t => s.filter(x => x.situacao === t).length, ord = { selecionado: 0, pendencia: 1, agrupado: 2, duplicata: 2, descartado: 3 };
       const ids = s.filter(x => x.situacao === 'selecionado').map(x => x.id_evento), ja = new Set();
       for (let i = 0; i < ids.length; i += 100) {
         const r = await sb.from('events').select('id_evento').eq('empresa_id', clienteSelecionado).in('id_evento', ids.slice(i, i + 100));
         if (r.error) throw r.error; r.data.forEach(e => ja.add(e.id_evento));
       }
-      res.innerHTML = `<p><strong>${s.length}</strong> lidos · <strong>${n('selecionado')}</strong> selecionados (${ids.length - ja.size} ainda não estão no Radar, ${s.filter(x => x.na_fila).length} iriam para a fila) · ${n('descartado')} descartados · ${n('duplicata')} repetidos · ${n('pendencia')} pendências</p>
+      res.innerHTML = `<p><strong>${s.length}</strong> lidos · <strong>${n('selecionado')}</strong> selecionados (${ids.length - ja.size} ainda não estão no Radar, ${s.filter(x => x.na_fila).length} iriam para a fila) · ${n('descartado')} descartados · ${n('agrupado') ? n('agrupado') + ' somados a outro da mesma identidade · ' : ''}${n('duplicata')} repetidos · ${n('pendencia')} pendências</p>
         <div style="overflow-x:auto"><table class="miniTable"><thead><tr><th>Decisão</th><th>Evento</th><th>Nota</th><th>Prioridade</th><th>Por quê</th></tr></thead><tbody>${s.slice().sort((a, b) => ord[a.situacao] - ord[b.situacao] || (b.pontos || 0) - (a.pontos || 0)).slice(0, 200).map(x => `<tr><td>${esc(x.situacao)}${ja.has(x.id_evento) ? ' (já no Radar)' : ''}</td><td title="${esc(x.titulo || '')}">${esc(String(x.titulo || x.id_evento || '').slice(0, 160))}</td><td>${x.pontos === undefined ? '' : x.pontos}</td><td>${esc(x.prioridade || '')}</td><td>${esc(x.memoria ? Object.keys({ ...x.memoria.gatilhos, ...x.memoria.redutores, ...x.memoria.tetos, ...x.memoria.pisos }).join(', ') || 'só a base' : x.motivo)}</td></tr>`).join('')}</tbody></table></div>${s.length > 200 ? '<p class="sub">Mostrando 200 de ' + s.length + '.</p>' : ''}`;
     } catch (e) { res.innerHTML = '<div class="regraErro">' + esc(e.message || String(e)) + '</div>'; }
   };
