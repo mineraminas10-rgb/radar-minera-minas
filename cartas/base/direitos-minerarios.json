@@ -47,10 +47,10 @@
         ]
       },
       "criticidade": {
-        "arquivo": "coletores/comum/criticidade_parametros_v1_3.json",
-        "versao_regra": "CRIT-V1.3",
-        "versao_parametros": "CRIT-PARAMS-V1.3",
-        "sha256": "dddddc5ab113cea23a601157e56b3b3089bf08947e3717cd717e451f9ae5a89a",
+        "arquivo": "coletores/comum/criticidade_parametros_v1_4.json",
+        "versao_regra": "CRIT-V1.4",
+        "versao_parametros": "CRIT-PARAMS-V1.4",
+        "sha256": "60e1fac2236e8d24b4e402f3676d240886d14b0c954f275f2d87b7176ca8e3f1",
         "nota": "A carta-base referencia o arquivo de parâmetros de criticidade em vez de copiá-lo; o sha256 garante que é o mesmo arquivo."
       },
       "watchlist": {

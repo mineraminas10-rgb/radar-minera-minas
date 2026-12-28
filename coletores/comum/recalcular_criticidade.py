@@ -1,5 +1,5 @@
 """
-Recálculo automático da criticidade M9A: provisórios/pendentes e eventos ainda sem CRIT-V1.3.
+Recálculo automático da criticidade M9A: provisórios/pendentes e eventos sem criticidade ou anteriores à CRIT-V1.3.
 
 Quando entra evidência estruturada (linhas em `evidencias`) e/ou o tipo oficial do SCM
 (`evidencias.campo_sustentado = 'descricao_tipo_evento'`), o evento é reclassificado pela MESMA régua e a nova linha de
@@ -7,6 +7,8 @@ score é gravada como nova versão (gravar_criticidade): a linha anterior é pre
 
 - Sem tipo oficial: continua classificado pelo texto livre curado, `provisoria=true` (nunca selecionável).
 - Com tipo oficial: classifica pelo tipo SCM (como o coletor), `provisoria=false`, origem `tipo_oficial`.
+- Cada evento é reclassificado na versão em que nasceu: o acervo segue na CRIT-V1.3 e só evento criado com a versão
+  vigente usa a vigente (criticidade.parametros_do_evento).
 - Com mais de um tipo oficial no evento (caso consolidado), vale o MELHOR ato (maior nível; empate: mais reforços).
 
 Este módulo NÃO é agendado nem chamado por nenhum cron; é uma função/CLI de uso manual ou de um coletor. Nenhuma IA.
@@ -81,11 +83,11 @@ class FonteSupabase:
             comp = l.get("componentes") or {}
             if comp.get("modulo") != "M9A":
                 continue
-            versao_antiga = l.get("versao_score") != c.VERSAO_REGRA
+            versao_antiga = l.get("versao_score") not in (c.VERSAO_REGRA, c.VERSAO_ACERVO)
             pendente = (comp.get("provisoria") or str(comp.get("criticidade", "")).startswith("POTENCIAL_")
                         or comp.get("evidencia_suficiente") is False)
             if versao_antiga or pendente:
-                out.append({"event_id": l["event_id"]})
+                out.append({"event_id": l["event_id"], "versao_score": l.get("versao_score")})
         # M9A que NUNCA teve criticidade vigente (o índice antigo de event_scores a recusava; corrigido em 14/12/2026)
         com_crit = {l["event_id"] for l in linhas}
         vistos = {o["event_id"] for o in out}
@@ -123,7 +125,8 @@ def recalcular_pendentes(sb, par: Optional[dict] = None, hoje: Optional[date] = 
         resumo["examinados"] += 1
         try:
             ev = fonte.evento(item["event_id"])
-            res = reclassificar_m9a(ev, fonte.evidencias(item["event_id"]), par, referencia)
+            res = reclassificar_m9a(ev, fonte.evidencias(item["event_id"]),
+                                    c.parametros_do_evento(item.get("versao_score"), par), referencia)
             r = gravar(sb, item["event_id"], res, empresa_id=ev.get("empresa_id"))
             resumo["gravados" if r == "gravado" else "inalterados"] += 1
             if r == "gravado":
@@ -135,7 +138,7 @@ def recalcular_pendentes(sb, par: Optional[dict] = None, hoje: Optional[date] = 
 
 
 def main():
-    """Backfill manual da versão vigente, sem coleta, IA ou alteração de status editorial."""
+    """Backfill manual do acervo até a CRIT-V1.3, sem coleta, IA ou alteração de status editorial."""
     import argparse
     from pathlib import Path
 

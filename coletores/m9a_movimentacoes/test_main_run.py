@@ -33,8 +33,9 @@ REG_OK = {"url_original": "https://dadosabertos.anm.gov.br/SCM/microdados/microd
 
 class TestRodadaM9A(unittest.TestCase):
     def setUp(self):
-        self.o = {k: getattr(db_writer, k) for k in ("buscar_fonte", "criar_execucao", "finalizar_execucao", "registrar_log_coleta", "listar_ids_evento_m9a", "listar_processos_eventos_m9a")}
+        self.o = {k: getattr(db_writer, k) for k in ("buscar_fonte", "criar_execucao", "finalizar_execucao", "registrar_log_coleta", "listar_ids_evento_m9a", "listar_processos_eventos_m9a", "listar_versoes_criticidade_m9a")}
         self.final = {}
+        db_writer.listar_versoes_criticidade_m9a = lambda sb, empresa_id, pagina=1000: {}
         db_writer.buscar_fonte = lambda sb, empresa_id=None, carteira_id=None: {"id": "SRC", "empresa_id": "EMP", "carteira_id": "CART"}
         
         self.config_loader_original = m.carteira_config.carregar
@@ -97,6 +98,77 @@ class TestRodadaM9A(unittest.TestCase):
         self.assertEqual(r["ignorados_por_nao_existirem"], r["casos_consolidados"] - 2)
         self.assertEqual(r["chamadas_ia"], 0)
 
+    def test_caso_existente_fica_na_regua_do_acervo_e_so_o_novo_usa_a_vigente(self):
+        import consolidacao
+        crits = {}
+        m.processar_caso = lambda sb, ex, atos, crit=None, **k: crits.__setitem__(
+            m.gerar_id_evento(consolidacao.chave_caso_editorial(atos[0])), crit.versao_regra) or {"criado": True, "processos": []}
+
+        def rodar():
+            crits.clear()
+            with tempfile.TemporaryDirectory() as d:
+                dump_sintetico(d)
+                return m.run(d, sb=SB(), env=ENV_OK, tamanho_bloco=9, piso_criticidade=None, janela_dias=0,
+                             registro_download=REG_OK, recalcular_pendentes=False)["resumo"]
+        self.assertEqual(rodar()["casos_na_regua_do_acervo"], 0)
+        self.assertEqual(set(crits.values()), {"CRIT-V1.4"})
+        a, b, c = sorted(crits)[:3]
+        db_writer.listar_versoes_criticidade_m9a = lambda sb, empresa_id, pagina=1000: {a: "CRIT-V1.3", b: None, c: "CRIT-V1.4"}
+        self.assertEqual(rodar()["casos_na_regua_do_acervo"], 2)
+        self.assertEqual({i for i, v in crits.items() if v == "CRIT-V1.3"}, {a, b})
+
+    def test_empresa_grande_so_entra_na_fila_com_materia_relevante(self):
+        from datetime import date
+        vigente = m.crit_mod.carregar_parametros()
+        acervo = m.crit_mod.parametros_do_evento("CRIT-V1.3", vigente)
+        config = {"nome": "Carteira", "bandas": {"A": 80.0, "B": 60.0, "C": 35.0}, "pesos": [], "criterios": {}}
+        trocas = {k: getattr(db_writer, k) for k in (
+            "upsert_caso_editorial", "gravar_evidencias_caso", "gravar_timeline", "gravar_score", "buscar_antecedentes_m9a",
+            "gravar_checklist_editorial", "gravar_job_enriquecimento", "upsert_m9a_estado", "buscar_regra_evento") if hasattr(db_writer, k)}
+        gravar = m.criticidade_db.gravar_criticidade
+
+        def status(tipo, titular, par, criterios=None, area=835):
+            gravados = []
+            db_writer.upsert_caso_editorial = lambda sb, i, campos, *a, **k: gravados.append(campos.get("status_editorial")) or ("E", True)
+            ato = m.consolidacao.Ato(processo="830.1/2026", descricao=tipo, data_evento="2026-09-01", empresa=titular,
+                                     substancia="MINÉRIO DE ZINCO", municipio="Paracatu", area_ha=area, texto_narrativo=tipo)
+            crit = m.criticidade_caso.criticidade_do_caso([ato], par, date(2026, 10, 14))
+            r = self.op(SB(), "EXEC", [ato], empresa_id="EMP", crit=crit, config_carteira={**config, "criterios": criterios or {}})
+            return ("arquivado" in gravados), r["motivo_fila"]
+        try:
+            for k in trocas:
+                setattr(db_writer, k, lambda *a, **kw: [])
+            m.criticidade_db.gravar_criticidade = lambda *a, **k: "gravado"
+            alvara, servidao = "AUT PESQ/ALVARÁ DE PESQUISA 03 ANOS PUBL", "CONC LAV/ÁREA SERVIDÃO CONCEDIDA PUBL"
+            for tipo in (alvara, servidao):
+                self.assertEqual(status(tipo, "NEXA RECURSOS MINERAIS", vigente), (False, "empresa_de_grande_porte_com_materia_relevante"))
+                self.assertEqual(status(tipo, "VALE S.A.", vigente, area=100), (True, "abaixo_das_bandas_A_B_da_carteira"))   # só o porte
+                self.assertEqual(status(tipo, "NEXA RECURSOS MINERAIS", acervo), (True, "abaixo_das_bandas_A_B_da_carteira"))
+                self.assertEqual(status(tipo, "Empresa Qualquer Ltda", vigente), (True, "abaixo_das_bandas_A_B_da_carteira"))
+            self.assertTrue(status(alvara, "NEXA RECURSOS MINERAIS", vigente, {"municipio": "Itabira"})[0])   # critério da carteira vale
+        finally:
+            m.criticidade_db.gravar_criticidade = gravar
+            for k, v in trocas.items():
+                setattr(db_writer, k, v)
+
+    def test_listar_versoes_criticidade_m9a_cruza_evento_e_nota_em_paginas(self):
+        tabelas = {"events": [{"id": i, "id_evento": f"anm-{i}"} for i in range(5)],
+                   "event_scores": [{"id": i, "event_id": i, "versao_score": "CRIT-V1.3"} for i in range(4)]}
+
+        class Q:
+            def __init__(s, linhas): s.l = linhas
+            def select(s, *a): return s
+            eq = like = order = select
+            def range(s, a, b): s.a, s.b = a, b; return s
+            def execute(s): return type("R", (), {"data": s.l[s.a:s.b + 1]})()
+
+        class Banco:
+            def table(s, n): return Q(tabelas[n])
+        self.assertEqual(self.o["listar_versoes_criticidade_m9a"](Banco(), "EMP", pagina=2),
+                         {"anm-0": "CRIT-V1.3", "anm-1": "CRIT-V1.3", "anm-2": "CRIT-V1.3", "anm-3": "CRIT-V1.3", "anm-4": None})
+        with self.assertRaises(RuntimeError):
+            self.o["listar_versoes_criticidade_m9a"](Banco(), None)
+
     def test_listar_ids_evento_m9a_le_em_paginas(self):
         class Q:
             def __init__(s, linhas): s.l, s.a, s.b = linhas, 0, 0
@@ -142,7 +214,7 @@ class TestRodadaM9A(unittest.TestCase):
         return True
 
     def test_regua_de_criticidade_filtra_por_data_e_piso_e_ordena_antes_do_limite(self):
-        """CRIT-V1.3 no coletor: janela de data (não lê atos velhos), piso (BAIXA/ROTINA ficam fora) e a ordem
+        """CRIT-V1.4 no coletor: janela de data (não lê atos velhos), piso (BAIXA/ROTINA ficam fora) e a ordem
         criticidade > pontuação > atualidade vale ANTES de --limite-casos."""
         from datetime import date
         reg = {"url_original": "https://dadosabertos.anm.gov.br/SCM/microdados/microdados-scm.zip",
@@ -160,7 +232,7 @@ class TestRodadaM9A(unittest.TestCase):
         self.assertEqual(dispensados, 0)
         self.assertTrue(set(padrao["dispensados_por_criticidade"]) <= {"BAIXA", "ROTINA", "NAO_AVALIAVEL"})
         self.assertEqual(padrao["novos"] + padrao["atualizados"], 41 - dispensados)
-        self.assertEqual(padrao["versao_regra_criticidade"], "CRIT-V1.3")
+        self.assertEqual(padrao["versao_regra_criticidade"], "CRIT-V1.4")
         self.assertEqual(velho["dentro_recorte"], 0)
         self.assertEqual(velho["ingestao"]["fora_por_data"] + velho["ingestao"]["fora_de_mg"] + velho["ingestao"]["fora_por_familia"], velho["brutos"])
         self.assertEqual(limitado["novos"] + limitado["atualizados"], 3)

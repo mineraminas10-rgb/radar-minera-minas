@@ -1,4 +1,4 @@
-"""Recálculo automático (CRIT-V1.3): evidência/tipo oficial entram -> mesma régua -> nova versão, histórico preservado."""
+"""Recálculo automático (CRIT-V1.4): evidência/tipo oficial entram -> mesma régua -> nova versão, histórico preservado."""
 import json
 import os
 import re
@@ -42,7 +42,7 @@ class TestReclassificacao(unittest.TestCase):
         r = rc.reclassificar_m9a(ANGLO, evid, PAR, HOJE)
         self.assertEqual((r.nivel, r.prioridade, r.provisoria, r.origem_classificacao), ("CRITICO", "A", False, "tipo_oficial"))
         self.assertTrue(r.selecionavel)
-        self.assertEqual(r.versao_regra, "CRIT-V1.3")
+        self.assertEqual(r.versao_regra, "CRIT-V1.4")
 
     def test_evidencia_superseded_nao_conta(self):
         r = rc.reclassificar_m9a(ANGLO, [ev("titular", "X", sup=True)], PAR, HOJE)
@@ -178,3 +178,27 @@ class TestPendentesIncluiM9ASemCriticidade(unittest.TestCase):
         })
         ids = [p["event_id"] for p in rc.FonteSupabase(sb).pendentes()]
         self.assertEqual(ids, ["SEM"])
+
+    def test_acervo_na_v1_3_nao_vira_pendente_e_versao_anterior_continua_pendente(self):
+        def nota(evento, versao, **comp):
+            return {"event_id": evento, "vigente": True, "versao_score": versao,
+                    "componentes": {"modulo": "M9A", "provisoria": False, "evidencia_suficiente": True, **comp}}
+        sb = _SBFonte({"event_scores": [nota("V13", "CRIT-V1.3"), nota("V12", "CRIT-V1.2"), nota("PROV", "CRIT-V1.3", provisoria=True)]})
+        self.assertEqual(rc.FonteSupabase(sb).pendentes(), [{"event_id": "V12", "versao_score": "CRIT-V1.2"},
+                                                            {"event_id": "PROV", "versao_score": "CRIT-V1.3"}])
+
+    def test_cada_evento_e_recalculado_na_versao_em_que_nasceu(self):
+        nexa = dict(ANGLO, empresa="NEXA RECURSOS MINERAIS", data_evento="2026-09-01")
+        evid = [ev("descricao_tipo_evento", "AUT PESQ/ALVARÁ DE PESQUISA 03 ANOS PUBL"), ev("titular", "NEXA RECURSOS MINERAIS"),
+                ev("substancia", "MINÉRIO DE ZINCO"), ev("area_ha", "100")]
+        nexa["municipio"] = "Paracatu; Vazante"
+
+        class Fonte(_Fonte):
+            def pendentes(self): return [{"event_id": "A", "versao_score": "CRIT-V1.3"}, {"event_id": "B", "versao_score": None},
+                                         {"event_id": "C", "versao_score": "CRIT-V1.4"}]
+            def evento(self, _): return nexa
+        saida = []
+        rc.recalcular_pendentes(None, PAR, HOJE, fonte=Fonte(evid),
+                                gravar=lambda sb, e, res, empresa_id=None: saida.append((e, res.versao_regra, res.nivel)) or "gravado")
+        self.assertEqual(saida, [("A", "CRIT-V1.3", "BAIXA"), ("B", "CRIT-V1.3", "BAIXA"), ("C", "CRIT-V1.4", "MEDIA")])
+

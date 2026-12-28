@@ -178,6 +178,29 @@ def listar_ids_evento_m9a(sb: Client, empresa_id: str, pagina: int = 1000) -> se
         inicio += pagina
 
 
+def listar_versoes_criticidade_m9a(sb: Client, empresa_id: str, pagina: int = 1000) -> dict:
+    """{id_evento: versão CRIT vigente ou None} dos casos M9A já existentes da empresa. Só leitura. Diz em que versão da
+    régua cada caso existente deve ser reclassificado; quem não aparece aqui é caso novo."""
+    if not empresa_id:
+        raise RuntimeError("listar_versoes_criticidade_m9a exige empresa_id (isolamento por empresa).")
+
+    def ler(consulta, ordem):
+        linhas, inicio = [], 0
+        while True:
+            lote = consulta().order(ordem).range(inicio, inicio + pagina - 1).execute().data or []
+            linhas += lote
+            if len(lote) < pagina:
+                return linhas
+            inicio += pagina
+
+    eventos = ler(lambda: sb.table("events").select("id,id_evento").eq("empresa_id", empresa_id).eq("modulo", MODULO), "id")
+    # sem filtro de empresa: linhas antigas de event_scores podem ter empresa_id nulo; o vínculo é pelo id do evento
+    versoes = {s["event_id"]: s["versao_score"] for s in ler(
+        lambda: sb.table("event_scores").select("id,event_id,versao_score").eq("vigente", True)
+        .like("versao_score", "CRIT-%"), "id")}
+    return {e["id_evento"]: versoes.get(e["id"]) for e in eventos if e.get("id_evento")}
+
+
 def upsert_caso_editorial(sb: Client, id_evento: str, campos_evento: dict, execucao_id: str,
                            empresa_id: Optional[str] = None, fonte_id: Optional[str] = None,
                            recem_criado: bool = False) -> tuple:

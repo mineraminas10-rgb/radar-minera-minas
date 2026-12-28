@@ -1,15 +1,15 @@
 """
-Régua de criticidade CRIT-V1.3 (M8 e M9A) — determinística, sem IA, auditável.
+Régua de criticidade CRIT-V1.4 (M8 e M9A) — determinística, sem IA, auditável.
 
 Esta régua responde "isto vira uma pauta relevante?" e NÃO substitui o score anterior
 (SCORE-M9A-V0.2 / SCORE-M8-V1.0), que continua existindo como histórico. A criticidade é gravada como
-uma NOVA versão de score (versao_score='CRIT-V1.3'), sem apagar nenhuma linha antiga.
+uma NOVA versão de score (versao_score='CRIT-V1.4'), sem apagar nenhuma linha antiga.
 
 Níveis (do menor para o maior): ROTINA, BAIXA, MEDIA, ALTA, CRITICO.
 Prioridade operacional derivada: CRITICO=A, ALTA=B, MEDIA=C, BAIXA/ROTINA=D.
 Só MEDIA, ALTA e CRITICO disputam a seleção (piso). Tudo que é número (limites de idade, área, listas de
 empresas e minerais, palavras-chave) vem de um dicionário de PARÂMETROS versionado
-(comum/criticidade_parametros_v1_3.json, espelhado na tabela criticidade_parametros do banco); mudar um valor
+(comum/criticidade_parametros_v1_4.json, espelhado na tabela criticidade_parametros do banco); mudar um valor
 = criar nova versão de parâmetros, nunca editar a anterior.
 
 Estado fora da escala: NAO_AVALIAVEL. Caso sem texto oficial lido (falha de extração, documento não aberto por
@@ -39,14 +39,18 @@ from dataclasses import dataclass, field
 from datetime import date, datetime
 from typing import Dict, Iterable, List, Optional, Sequence
 
-VERSAO_REGRA = "CRIT-V1.3"
+VERSAO_REGRA = "CRIT-V1.4"
+# Versão em que o acervo foi pontuado. Evento que já existia continua nela; a vigente vale só para evento novo.
+VERSAO_ACERVO = "CRIT-V1.3"
 _NIVEIS_PADRAO = ["ROTINA", "BAIXA", "MEDIA", "ALTA", "CRITICO"]
-_CAMINHO_PARAMETROS_V1 = os.path.join(os.path.dirname(os.path.abspath(__file__)), "criticidade_parametros_v1_3.json")
+_CAMINHO_PARAMETROS_V1 = os.path.join(os.path.dirname(os.path.abspath(__file__)), "criticidade_parametros_v1_4.json")
+_CAMINHO_PARAMETROS_ACERVO = os.path.join(os.path.dirname(os.path.abspath(__file__)), "criticidade_parametros_v1_3.json")
 ESTADO_NAO_AVALIAVEL = "NAO_AVALIAVEL"
 ESTADO_POTENCIAL_CRITICO = "POTENCIAL_CRITICO_PENDENTE_EVIDENCIA"
 ESTADO_POTENCIAL_ALTA = "POTENCIAL_ALTA_PENDENTE_EVIDENCIA"
 ESTADOS_FORA_DA_ESCALA = (ESTADO_NAO_AVALIAVEL, ESTADO_POTENCIAL_CRITICO, ESTADO_POTENCIAL_ALTA)
 ORIGEM_CURADA = "curada"
+MOTIVO_PORTE_E_MATERIA = "empresa_grande_porte_com_materia_relevante"
 
 _STOPWORDS = {"de", "da", "do", "das", "dos", "e", "em"}  # mesma normalização de classificacao_scm.normalizar_termo
 
@@ -54,6 +58,14 @@ _STOPWORDS = {"de", "da", "do", "das", "dos", "e", "em"}  # mesma normalização
 def carregar_parametros(caminho: Optional[str] = None) -> dict:
     with open(caminho or _CAMINHO_PARAMETROS_V1, encoding="utf-8") as f:
         return json.load(f)
+
+
+def parametros_do_evento(versao_gravada: Optional[str], par: dict) -> dict:
+    """Parâmetros para reclassificar um evento que JÁ existe: os vigentes (`par`) se ele nasceu nesta versão, senão
+    os do acervo. Assim uma versão nova da régua não reclassifica o acervo; isso exige decisão própria."""
+    if versao_gravada == par["versao_regra"]:
+        return par
+    return carregar_parametros(_CAMINHO_PARAMETROS_ACERVO)
 
 
 # ----------------------------------------------------------------------------
@@ -157,7 +169,7 @@ class ResultadoCriticidade:
     modulo: str
     nivel: str
     prioridade: Optional[str]
-    pontuacao: float                 # score final CRIT-V1.3, escala 0-100
+    pontuacao: float                 # score final CRIT, escala 0-100
     idade_dias: Optional[int]
     objeto: Optional[str] = None
     fase: Optional[str] = None
@@ -253,7 +265,7 @@ def _propostos_ativos(par9: dict) -> bool:
 
 def _score_complementar(score_incidente: float, empresa_grande_porte: bool,
                          evento_pontuavel: bool, par: dict) -> tuple[float, float]:
-    """CRIT-V1.3: incidente fornece até 80 pontos; porte empresarial soma até 20.
+    """Desde a CRIT-V1.3: incidente fornece até 80 pontos; porte empresarial soma até 20.
 
     O bônus só é aplicado quando existe um fato pontuável. Empresa, isoladamente,
     não cria pauta nem transforma rotina/falta de evidência em incidente.
@@ -296,7 +308,7 @@ def _nivel_objeto_proposto(objeto: str, tokens: List[str], par9: dict, emp: bool
     for item in par9.get("objetos_propostos", []):
         if item["objeto"] != objeto:
             continue
-        # CRIT-V1.3: porte empresarial não muda nível de criticidade; só soma
+        # Desde a CRIT-V1.3: porte não muda o nível dos objetos propostos; só soma
         # o bônus numérico complementar depois que o fato foi pontuado.
         cond = {"empresa": False, "mineral": est, "area_min": area_ok, "area_grande": area_grande}
         com_reforco = any(cond.get(c, False) for c in item.get("reforco_condicoes", []))
@@ -417,6 +429,14 @@ def _classificar_m9a(entrada: dict, par: dict, referencia: date) -> ResultadoCri
             proposto = _nivel_objeto_proposto(objeto, tokens, par9, emp, est, area_ok, area_grande, motivos) \
                 if objeto != "outro" and objeto != "edital_disponibilidade" else None
             nivel = proposto or "BAIXA"
+        piso = par9.get("piso_empresa_grande_porte")       # CRIT-V1.4; ausente nas versões anteriores
+        if piso and emp and objeto in piso["objetos"] and fase == piso["fase"]:
+            # Só o porte não basta: a matéria também precisa ser relevante.
+            materia = {"mineral": est, "area_min": area_ok, "varios_municipios": n_mun >= 2}
+            if any(materia[m] for m in piso["materia_relevante"]):
+                motivos.append(MOTIVO_PORTE_E_MATERIA)
+                if _idx(nivel, niveis) < _idx(piso["nivel"], niveis):
+                    nivel = piso["nivel"]
         if fase == "indefinida" and _idx(nivel, niveis) > _idx(par9["teto_fase_indefinida"], niveis):
             nivel = par9["teto_fase_indefinida"]
             motivos.append(f"fase_indefinida_teto_{nivel}")
