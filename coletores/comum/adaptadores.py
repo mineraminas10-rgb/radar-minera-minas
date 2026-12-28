@@ -287,20 +287,43 @@ def _listagem_expandida(captura: dict, url_fonte: str, acessador) -> Captura:
     return saida
 
 
+def _recursos_do_conjunto(url: str, captura: dict, acessador) -> List[str]:
+    """Portal que publica um arquivo novo por mês ou ano: os mais recentes do conjunto, pela data do próprio portal."""
+    base = url.rsplit("/", 1)[0]
+    d = _json(acessador.get(f"{base}/package_show", {"id": captura["conjunto"]}, metodo_acesso="regra_json")) or {}
+    recursos = [r for r in no_caminho(d, "result.resources") or [] if r.get("datastore_active") and r.get("id")]
+    if not recursos:
+        raise ErroAdaptador(f"o conjunto {captura['conjunto']!r} não tem arquivo com leitura por API")
+    recursos.sort(key=lambda r: str(r.get("last_modified") or r.get("created") or ""), reverse=True)
+    return [r["id"] for r in recursos[:captura.get("ultimos_recursos", 1)]]
+
+
 def _ckan(captura: dict, url_fonte: str, acessador) -> Captura:
     url, params = _url_e_parametros(captura.get("url") or url_fonte)
     params.update(captura.get("parametros") or {})
-    if captura.get("resource_id"):
-        params["resource_id"] = captura["resource_id"]
-    if not params.get("resource_id"):
+    if captura.get("conjunto") and captura.get("resource_id"):
+        raise ErroAdaptador("ckan-datastore: informe resource_id ou conjunto, não os dois")
+    if captura.get("conjunto"):
+        ids = _recursos_do_conjunto(url, captura, acessador)
+    else:
+        ids = [captura.get("resource_id") or params.get("resource_id")]
+    if not ids[0]:
         raise ErroAdaptador("ckan-datastore sem resource_id (nem na regra, nem no endereço da fonte)")
     limite = captura.get("limite", 1000)
     params["limit"] = limite
     params.pop("offset", None)
-    return _json_listagem({
-        "url": url, "parametros": params, "lista": "result.records", "campos": captura["campos"],
-        "pagina": {"campo": "offset", "inicio": 0, "passo": limite, "total_registros": "result.total",
-                   "max_paginas": captura.get("max_paginas", MAX_PAGINAS_PADRAO)}}, url, acessador)
+    saida = Captura()
+    for recurso in ids:
+        c = _json_listagem({
+            "url": url, "parametros": {**params, "resource_id": recurso}, "lista": "result.records", "campos": captura["campos"],
+            "pagina": {"campo": "offset", "inicio": 0, "passo": limite, "total_registros": "result.total",
+                       "max_paginas": captura.get("max_paginas", MAX_PAGINAS_PADRAO)}}, url, acessador)
+        saida.registros += c.registros
+        saida.paginas += c.paginas
+        saida.avisos += c.avisos
+        saida.falhas += c.falhas
+        saida.completa = saida.completa and c.completa
+    return saida
 
 
 def _csv(captura: dict, url_fonte: str, acessador) -> Captura:

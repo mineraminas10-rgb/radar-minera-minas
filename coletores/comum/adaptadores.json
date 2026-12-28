@@ -27,6 +27,8 @@
       "captura": {
         "url": {"tipo": "texto", "rotulo": "Endereço da consulta (vazio = endereço da fonte)"},
         "resource_id": {"tipo": "texto", "rotulo": "Identificador do recurso (vazio = o do endereço)"},
+        "conjunto": {"tipo": "texto", "rotulo": "Conjunto de dados que ganha um arquivo novo por mês ou ano: lê o mais recente (no lugar do identificador)"},
+        "ultimos_recursos": {"tipo": "inteiro", "rotulo": "Com conjunto: quantos arquivos recentes ler (padrão 1)"},
         "parametros": {"tipo": "objeto", "rotulo": "Parâmetros (q, filters, sort)"},
         "limite": {"tipo": "inteiro", "rotulo": "Registros por página"},
         "max_paginas": {"tipo": "inteiro", "rotulo": "Máximo de páginas"},

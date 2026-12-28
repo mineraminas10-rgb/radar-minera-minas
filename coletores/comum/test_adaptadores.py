@@ -103,6 +103,23 @@ class TestCkanECsv(unittest.TestCase):
         self.assertEqual([x.campos["id"] for x in c.registros], [0, 1, 2])
         self.assertEqual([p["params"]["resource_id"] for p in s.pedidos], ["abc", "abc"])
 
+    def test_ckan_por_conjunto_le_os_arquivos_mais_recentes(self):
+        recursos = [{"id": "out", "datastore_active": True, "last_modified": "2026-11-19"}, {"id": "dez", "datastore_active": True, "last_modified": "2026-12-15T13:52"},
+                    {"id": "pdf", "datastore_active": False, "last_modified": "2026-12-20"}, {"id": "nov", "datastore_active": True, "last_modified": "2026-12-15T13:37"}]
+
+        def r(p):
+            if p["url"].endswith("/package_show"):
+                return {"result": {"resources": recursos if p["params"]["id"] == "licitacoes" else []}}
+            return {"result": {"total": 1, "records": [{"_id": p["params"]["resource_id"]}]}}
+        url, campos = "https://dados.exemplo.gov.br/api/3/action/datastore_search", {"id": "_id"}
+        c, s = ler("ckan-datastore", {"conjunto": "licitacoes", "ultimos_recursos": 2, "campos": campos}, r, url)
+        self.assertEqual(([x.campos["id"] for x in c.registros], c.completa), (["dez", "nov"], True))
+        self.assertEqual(s.pedidos[0]["url"], "https://dados.exemplo.gov.br/api/3/action/package_show")
+        self.assertEqual(len(ler("ckan-datastore", {"conjunto": "licitacoes", "campos": campos}, r, url)[0].registros), 1)
+        for ruim in ({"conjunto": "vazio"}, {"conjunto": "licitacoes", "resource_id": "x"}):
+            with self.assertRaises(ad.ErroAdaptador):
+                ler("ckan-datastore", {**ruim, "campos": campos}, r, url)
+
     def test_ckan_sem_recurso(self):
         with self.assertRaises(ad.ErroAdaptador):
             ler("ckan-datastore", {"campos": {"id": "_id"}}, lambda p: {})
