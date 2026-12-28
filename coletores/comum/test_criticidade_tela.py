@@ -40,8 +40,13 @@ class TestCriticidadeDaTela(unittest.TestCase):
             js = f"{funcao}\nconsole.log(textoRelevancia({json.dumps({'relevancia': relevancia})}))"
             return subprocess.run(["node", "-e", js], capture_output=True, text=True, check=True).stdout.strip()
         self.assertEqual(texto(None), "")
-        self.assertIn("não é prova de dano): Parque X, 12,5 ha", texto({"situacoes": {"impacto_potencial": [
+        self.assertIn("por sobreposição no mapa, sem prova de dano: Parque X, 12,5 ha", texto({"situacoes": {"impacto_potencial": [
             {"relacao": "sobreposicao", "nome": "Parque X", "sobreposicao_ha": 12.5}]}, "cruzamento": {"situacao": "com_achado", "falhas": {}}}))
+        perto = texto({"situacoes": {"impacto_potencial": [{"relacao": "proximidade", "nome": "TI Y", "distancia_km": 6.2,
+                       "contexto": {"situação jurídica": "Regularizada"}}]}, "cruzamento": {"situacao": "com_achado", "falhas": {}}})
+        self.assertIn("critério editorial que não indica proibição nem dano: TI Y", perto)
+        self.assertIn("situação jurídica: Regularizada", perto)
+        self.assertNotIn("sobreposição", perto)
         self.assertIn("Impacto comprovado", texto({"situacoes": {"impacto_comprovado": [{"trecho": "contaminacao solo"}]}, "cruzamento": None}))
         self.assertIn("indeterminado", texto({"situacoes": {}, "cruzamento": {"situacao": "indeterminado", "falhas": {"x": "y"}}}))
 

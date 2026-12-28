@@ -584,10 +584,15 @@
                   "typeNames": "IDE:ide_2003_mg_terras_indigenas_pol"
                 },
                 "campo_nome": "terrai_nom",
+                "campos_contexto": {
+                  "fase_ti": "situação jurídica",
+                  "modalidade": "modalidade",
+                  "data_atual": "dado atualizado em"
+                },
                 "distancia_km": 8,
                 "sobreposicao_min_ha": 0.1,
                 "fonte": "IDE-Sisema, Governo de Minas Gerais (CC BY 4.0)",
-                "precisao": "Limite como publicado; a margem de 8 km é proposta por analogia ao raio usado para mineração perto de quilombos."
+                "precisao": "Limite como publicado. Os 8 km são parâmetro experimental de monitoramento jornalístico, não definição legal nem faixa de exclusão. A situação jurídica é a informada na camada, na data dela, e não inclui presença de povos isolados."
               },
               {
                 "chave": "terras-quilombolas",
@@ -673,6 +678,7 @@
               }
             ],
             "limitacoes": [
+              "As distâncias são parâmetros editoriais da carteira, não definição legal: estar perto não significa proibição nem dano.",
               "Sítios arqueológicos, comunidades atingidas, outros povos tradicionais e cursos d'água não têm camada nesta régua; a ausência de sobreposição não vale para eles.",
               "Sobreposição e proximidade indicam exposição potencial, não efeito medido."
             ]

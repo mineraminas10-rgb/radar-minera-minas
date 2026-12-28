@@ -69,9 +69,12 @@ def medir(area, camada: dict, feicoes: List[dict]) -> List[dict]:
             relacao = "proximidade"
         else:
             continue
+        propriedades = f.get("properties") or {}
+        contexto = {rotulo: propriedades[campo] for campo, rotulo in (camada.get("campos_contexto") or {}).items() if propriedades.get(campo) not in (None, "")}
         achados.append({"camada": camada["chave"], "tipo": camada["tipo"], "relacao": relacao,
-                        "nome": (f.get("properties") or {}).get(camada["campo_nome"]),
-                        "sobreposicao_ha": round(sobrepoe_ha, 2) if g.area else None, "distancia_km": round(distancia, 2)})
+                        "nome": propriedades.get(camada["campo_nome"]),
+                        "sobreposicao_ha": round(sobrepoe_ha, 2) if g.area else None, "distancia_km": round(distancia, 2),
+                        **({"contexto": contexto} if contexto else {})})
     return sorted(achados, key=lambda a: (a["relacao"] == "proximidade", a["distancia_km"], -(a["sobreposicao_ha"] or 0), str(a["nome"])))
 
 
@@ -209,6 +212,9 @@ def erros(cfg, onde: str = "cruzamento") -> List[str]:
             v = c.get(k)
             if isinstance(v, bool) or not isinstance(v, (int, float)) or not 0 <= v <= 100:
                 saida.append(f"{cam}.{k}: número de 0 a 100 (está {v!r})")
+        ctx = c.get("campos_contexto")
+        if ctx is not None and not (isinstance(ctx, dict) and ctx and all(isinstance(v, str) and v.strip() for v in ctx.values())):
+            saida.append(f"{cam}.campos_contexto: campo da camada -> nome que aparece no texto")
         for modo in ("incluir", "excluir"):
             if modo in c and not (isinstance(c[modo], dict) and c[modo].get("campo") and isinstance(c[modo].get("valores"), list) and c[modo]["valores"]):
                 saida.append(f"{cam}.{modo}: precisa de campo e valores")

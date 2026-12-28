@@ -8,6 +8,9 @@ Basta uma. Nenhuma depende da outra: o impacto não precisa estar escrito no ato
 uma, vale a de mais pontos, as outras ficam registradas e nada é somado. Impacto potencial é indício de localização,
 não prova de dano, e nunca é tratado como comprovado. O campo `resultado` separa quatro respostas: impacto_comprovado,
 impacto_potencial, sem_sobreposicao (tudo foi lido e nada apareceu) e indeterminado (faltou dado). Todos os valores vêm da regra da carteira (m9a.relevancia).
+
+`localizacao` diz o que o mapa mostrou, sem misturar com o impacto: "sobreposicao" (a área entra no território ou contém o
+ponto) ou "proximidade" (só está a menos da distância da carteira). A distância é parâmetro editorial, não definição legal.
 """
 from __future__ import annotations
 
@@ -72,7 +75,9 @@ def avaliar(cfg: dict, criterios: dict, textos: List[dict], cruzamento: Optional
                       "camadas_lidas": [], "limitacoes": []}
     resultado = (COMPROVADO if COMPROVADO in achadas else POTENCIAL if POTENCIAL in achadas
                  else cruzamento["situacao"] if POTENCIAL in s else None)
-    return {"principal": principal, "resultado": resultado, "situacoes": achadas, "indicios_a_verificar": a_verificar,
+    relacoes = {a["relacao"] for a in achadas.get(POTENCIAL, [])}
+    localizacao = "proximidade" if relacoes == {"proximidade"} else "sobreposicao" if relacoes else None
+    return {"principal": principal, "resultado": resultado, "localizacao": localizacao, "situacoes": achadas, "indicios_a_verificar": a_verificar,
             "nivel": s[principal]["nivel"] if principal else None, "pontos": s[principal]["pontos"] if principal else None,
             "entra_na_fila": any(s[k]["entra_na_fila"] for k in achadas),
             "documentos_consultados": [t.get("origem") for t in textos],

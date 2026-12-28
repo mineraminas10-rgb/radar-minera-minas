@@ -138,6 +138,26 @@ class TestMapa(unittest.TestCase):
         self.assertEqual([a["relacao"] for a in r["achados"]], ["proximidade"])
         self.assertGreater(r["achados"][0]["distancia_km"], 3)
 
+    def test_proximidade_sobreposicao_e_contexto_saem_separados(self):
+        self.assertEqual(ato(processo=NO_PARQUE, mapa=Mapa()).como_componentes()["relevancia"]["localizacao"], "sobreposicao")
+        longe = copy.deepcopy(CONFIG_MAPA)
+        for camada in longe["camadas"]:
+            camada["distancia_km"] = 60
+        self.assertEqual(ato(cruzamento=self.cruzar(FORA, longe)).como_componentes()["relevancia"]["localizacao"], "proximidade")
+        self.assertIsNone(ato(processo=FORA, mapa=Mapa()).como_componentes()["relevancia"]["localizacao"])
+
+    def test_terra_indigena_leva_a_situacao_juridica_e_a_distancia_e_editorial(self):
+        camada = next(c for c in CONFIG_MAPA["camadas"] if "fase_ti" in (c.get("campos_contexto") or {}))
+        self.assertIn("não definição legal", camada["precisao"])
+        feicao = {"type": "Feature", "geometry": {"type": "Point", "coordinates": [-43.671, -20.087]},
+                  "properties": {camada["campo_nome"]: "TI Y", "fase_ti": "Regularizada", "modalidade": None}}
+        area = geo._geometria({**feicao, "geometry": {"type": "Polygon", "coordinates": [[[-43.7, -20.1], [-43.6, -20.1], [-43.6, -20.0], [-43.7, -20.1]]]}})
+        achado = geo.medir(area, camada, [feicao])[0]
+        self.assertEqual(achado["contexto"], {"situação jurídica": "Regularizada"})
+        ruim = copy.deepcopy(CONFIG_MAPA)
+        ruim["camadas"][0]["campos_contexto"] = ["fase_ti"]
+        self.assertTrue(any("campos_contexto" in e for e in geo.erros(ruim)))
+
     def test_falha_nunca_vira_sem_impacto(self):
         vazia = {"type": "FeatureCollection", "features": [], "totalFeatures": 0}
         cortada = {**json.loads(Mapa()("u", {"typeNames": "x"})), "totalFeatures": 95}

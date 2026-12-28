@@ -1421,8 +1421,12 @@ function textoRelevancia(componentes){
   if (!r) return '';
   const s = r.situacoes || {}, partes = [];
   if (s.impacto_comprovado) partes.push('Impacto comprovado (descrito em documento): ' + [...new Set(s.impacto_comprovado.map(i => `“${i.trecho}”`))].join('; ') + '.');
-  if (s.impacto_potencial) partes.push('Impacto potencial (pela localização, não é prova de dano): ' + s.impacto_potencial.map(i =>
-    i.relacao === 'dentro_da_area' ? `${i.nome}, dentro da área do processo` : i.relacao === 'sobreposicao' ? `${i.nome}, ${Number(i.sobreposicao_ha).toLocaleString('pt-BR')} ha sobrepostos` : `${i.nome}, a ${Number(i.distancia_km).toLocaleString('pt-BR')} km`).join('; ') + '.');
+  const contexto = i => i.contexto ? ` (${Object.entries(i.contexto).map(([k, v]) => `${k}: ${v}`).join('; ')})` : '';
+  const noMapa = s.impacto_potencial || [], perto = noMapa.filter(i => i.relacao === 'proximidade'), dentro = noMapa.filter(i => i.relacao !== 'proximidade');
+  if (dentro.length) partes.push('Impacto potencial por sobreposição no mapa, sem prova de dano: ' + dentro.map(i =>
+    (i.relacao === 'dentro_da_area' ? `${i.nome}, dentro da área do processo` : `${i.nome}, ${Number(i.sobreposicao_ha).toLocaleString('pt-BR')} ha sobrepostos`) + contexto(i)).join('; ') + '.');
+  if (perto.length) partes.push('Impacto potencial por proximidade, critério editorial que não indica proibição nem dano: ' + perto.map(i =>
+    `${i.nome}, a ${Number(i.distancia_km).toLocaleString('pt-BR')} km` + contexto(i)).join('; ') + '.');
   if (s.relevancia_estrategica) partes.push('Relevância estratégica: ' + s.relevancia_estrategica.map(c =>
     ({mineral: 'mineral estratégico', area_min: 'área acima do mínimo', varios_municipios: 'mais de um município'})[c] || c).join(', ') + '.');
   if (!partes.length) partes.push('Empresa grande, mas sem impacto comprovado, impacto potencial ou relevância estratégica.');
