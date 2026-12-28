@@ -26,6 +26,7 @@ import sys
 _COMUM = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "comum")
 if _COMUM not in sys.path:
     sys.path.insert(0, _COMUM)
+import dados_pessoais  # noqa: E402
 import regra_execucao  # noqa: E402
 
 MODULO = "M8_acidentes_ambientais"
@@ -315,7 +316,7 @@ def gravar_evidencia(sb: Client, event_id: str, documento_id: Optional[str], tre
     sb.table("evidencias").insert({
         "event_id": event_id,
         "documento_id": documento_id,
-        "trecho_literal": trecho_literal,
+        "trecho_literal": dados_pessoais.sem_cpf(trecho_literal),
         "pagina_secao": pagina_secao,
         "metodo_extracao": metodo_extracao,
         "confianca": confianca,
@@ -380,7 +381,7 @@ def gravar_evidencias_campo(sb: Client, event_id: str, documento_id: Optional[st
         r = sb.table("evidencias").insert({
             "event_id": event_id,
             "documento_id": documento_id,
-            "trecho_literal": ev["trecho_literal"][:2000],
+            "trecho_literal": dados_pessoais.sem_cpf(ev["trecho_literal"])[:2000],
             "campo_sustentado": ev["campo"],
             "tipo_afirmacao": "fato",  # é o texto literal do comunicado oficial, não inferência do coletor
             "metodo_extracao": metodo_extracao,
@@ -505,7 +506,7 @@ def gravar_marco_timeline(sb: Client, event_id: str, tipo_marco: str, data_marco
         "event_id": event_id,
         "tipo_marco": tipo_marco,
         "data_marco": data_marco,
-        "trecho_literal": trecho_literal,
+        "trecho_literal": dados_pessoais.sem_cpf(trecho_literal),
         "evidencia_id": evidencia_id,
         "confianca": None,  # mesma política de confianca do resto deste arquivo — nunca inventar
         "empresa_id": empresa_id,

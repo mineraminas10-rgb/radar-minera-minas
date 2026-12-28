@@ -15,6 +15,7 @@ from typing import List, Optional
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "comum"))
 
+import dados_pessoais
 import escopo
 import regra_execucao
 
@@ -101,7 +102,7 @@ def garantir_documento(sb, url: str, hash_documento: str, tipo: str, empresa_id:
 
 def garantir_evidencia(sb, event_id: str, documento_id: str, campo: str, trecho: str, empresa_id: str):
     """(id, criada). Mesmo evento + documento + campo + trecho não entra duas vezes."""
-    trecho = trecho[:TAMANHO_TRECHO]
+    trecho = dados_pessoais.sem_cpf(trecho)[:TAMANHO_TRECHO]
     r = (sb.table("evidencias").select("id, trecho_literal").eq("event_id", event_id)
          .eq("documento_id", documento_id).eq("campo_sustentado", campo).execute())
     for x in r.data or []:
