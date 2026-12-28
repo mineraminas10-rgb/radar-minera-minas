@@ -115,10 +115,24 @@ def carregar(sb, *, empresa_id: str, carteira_id: str, source_id: str) -> dict:
     }
 
 
+# Colunas de events que um critério de carteira pode comparar.
+COLUNAS_DE_EVENTO = frozenset((
+    "id_evento", "modulo", "data_evento", "data_publicacao", "titulo_fato", "resumo_factual", "empresa", "cnpj", "municipio",
+    "atividade", "decisao", "modalidade", "classe", "processo", "tipo_evento", "status_editorial", "revisao_humana",
+    "grau_completude", "fonte_id", "situacao_processual", "estado_processual", "empreendimento", "estrutura", "instrumento",
+    "palavras_chave", "impacto_dimensionado", "carteira_id"))
+
+
 def _normalizar(valor: Any) -> str:
     s = unicodedata.normalize("NFKD", str(valor or ""))
     s = "".join(c for c in s if not unicodedata.combining(c)).casefold()
     return re.sub(r"\s+", " ", s).strip()
+
+
+def criterios_descritivos(config: Mapping[str, Any]) -> list:
+    """Exigências da carteira que nenhuma coluna de evento responde. A coleta não as aplica nem as esconde: registra na
+    execução, e quem confere é a triagem humana (o caso novo nasce em apuração, nunca pronto)."""
+    return sorted(k for k in (config.get("criterios") or {}) if k not in COLUNAS_DE_EVENTO)
 
 
 def criterios_atendidos(contexto: Mapping[str, Any], config: Mapping[str, Any]) -> tuple[bool, list[str]]:
@@ -126,8 +140,11 @@ def criterios_atendidos(contexto: Mapping[str, Any], config: Mapping[str, Any]) 
 
     Não encontrados/ausentes falham o critério e mantêm o registro para histórico;
     a chamada não remove nem altera eventos existentes.
+
+    Orientação de triagem escrita em criterio_regra ("exigir_fato_novo", "aderencia_tematica"...) não é coluna de
+    evento e não entra na comparação: ela nunca seria igual a nada e arquivaria todo caso novo da carteira.
     """
-    criterios = config.get("criterios") or {}
+    criterios = {k: v for k, v in (config.get("criterios") or {}).items() if k in COLUNAS_DE_EVENTO}
     faltantes = []
     for campo, esperado in criterios.items():
         atual = contexto.get(campo)
