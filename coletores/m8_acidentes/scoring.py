@@ -268,7 +268,7 @@ class SignaisGravidade:
     suspeita_rompimento: bool = False                              # +2 (excludente com o +2 confirmado)
 
 
-PESO_SUSPEITA_ROMPIMENTO = PESOS_GRAVIDADE.get("suspeita_rompimento", 2)  # Raphaela 17/12/2026: +2, igual ao confirmado; os dois juntos = só +2
+PESO_SUSPEITA_ROMPIMENTO = PESOS_GRAVIDADE["suspeita_rompimento"]  # sem valor de reserva: a carta precisa dizer. Raphaela 17/12/2026: +2, igual ao confirmado; os dois juntos = só +2
 
 
 def score_gravidade(sig: SignaisGravidade) -> Tuple[float, str]:

@@ -99,6 +99,9 @@ MAPA = {
         ("modulos", "M8", "encaminhamento", "prioridades_fila"): ("m8_acidentes", "scoring", "PRIORIDADES_FILA"),
         ("modulos", "M8", "gravidade", "termos_contexto_risco_barragem"): ("m8_acidentes", "signals", "_KW_CONTEXTO_RISCO_BARRAGEM"),
         ("modulos", "M8", "gravidade", "janela_contexto_barragem_caracteres"): ("m8_acidentes", "signals", "_JANELA_CONTEXTO_BARRAGEM_CHARS"),
+        ("modulos", "M8", "gravidade", "termo_barragem"): ("m8_acidentes", "signals", "_KW_BARRAGEM"),
+        ("modulos", "M8", "gravidade", "termo_rompimento"): ("m8_acidentes", "signals", "_KW_ROMPIMENTO"),
+        ("modulos", "M8", "leitura_texto", "indicios_da_descricao"): ("m8_acidentes", "campos_comunicado", "_TEMAS"),
         ("modulos", "M8", "gravidade", "termos_suspeita"): ("m8_acidentes", "signals", "_KW_SUSPEITA"),
         ("modulos", "M8", "gravidade", "janela_suspeita_caracteres"): ("m8_acidentes", "signals", "_JANELA_SUSPEITA_CHARS"),
         ("modulos", "M8", "gravidade", "termos_fora_da_operacao"): ("m8_acidentes", "signals", "_KW_FORA_DA_OPERACAO"),
@@ -207,7 +210,7 @@ def folhas(d: dict, prefixo=()):
 # Blocos que são um único valor (dicionário de pesos/portas), não uma seção.
 _DICTS_FOLHA = {"pesos", "redutores", "pesos_vinculo", "redutores_vinculo", "pesos_gravidade",
                 "maximos_pontos", "portas_texto", "portas_estruturadas", "criticidade", "limites_vinculo",
-                "limites_gravidade", "limites_faixa", "status_por_vinculo", "tipo_marco_por_ato"}
+                "limites_gravidade", "limites_faixa", "status_por_vinculo", "tipo_marco_por_ato", "indicios_da_descricao"}
 _SECOES_COM_VALORES = ("modulos", "filtro")
 
 

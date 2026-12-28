@@ -70,7 +70,9 @@ Conferido em 28/12/2026. Continuam só no código:
 - Prompts da IA assistida (`supabase/functions/_shared/prompts.ts`): têm versão própria e só mudam com deploy da função.
 - Valores padrão dos workflows (limite de casos, piso de criticidade, máximo de requisições): são limites de execução; quem dispara pode trocar.
 
-Já saíram do código: os limites do redutor do M6 (`outorgas-agua`, `score.redutor_limites_pontos`) e os termos dos atos do M11
+Já saíram do código: as palavras "barragem" e "rompimento" e os indícios lidos na descrição do comunicado (`acidentes-ambientais`,
+`gravidade.termo_barragem`, `gravidade.termo_rompimento` e `leitura_texto.indicios_da_descricao`); quais prioridades entram na fila
+(já vinha de `encaminhamento.prioridades_fila`; o arquivo antigo `fila_editorial.py`, sem uso, foi apagado); os limites do redutor do M6 (`outorgas-agua`, `score.redutor_limites_pontos`) e os termos dos atos do M11
 (`modulos.M11.atos` e a regra da carteira). O que sobrou no M11 (`ATOS_OBRIGATORIOS` e `TIPOS_RETIRADA`) só diz quais listas
 a carta precisa trazer; nenhum termo editorial está lá.
 

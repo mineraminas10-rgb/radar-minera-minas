@@ -97,6 +97,7 @@ _KW_CURSO_DAGUA = cartas_config.valor("acidentes-ambientais", "modulos.M8.gravid
 _KW_RISCO_ESTRUTURAL = ["sirene", "rompimento", "risco de rompimento", "interrupção de abastecimento", "interrupcao de abastecimento"]
 _KW_RISCO_ESTRUTURAL = cartas_config.valor("acidentes-ambientais", "modulos.M8.gravidade.termos_risco_estrutural", _KW_RISCO_ESTRUTURAL)
 _KW_BARRAGEM = "barragem"
+_KW_BARRAGEM = cartas_config.valor("acidentes-ambientais", "modulos.M8.gravidade.termo_barragem", _KW_BARRAGEM)
 _KW_CONTEXTO_RISCO_BARRAGEM = ["risco", "rompimento", "interrupção", "interrupcao"]
 _KW_CONTEXTO_RISCO_BARRAGEM = cartas_config.valor("acidentes-ambientais", "modulos.M8.gravidade.termos_contexto_risco_barragem", _KW_CONTEXTO_RISCO_BARRAGEM)
 _JANELA_CONTEXTO_BARRAGEM_CHARS = 60
@@ -110,6 +111,7 @@ _KW_VITIMAS_EVACUACAO = cartas_config.valor("acidentes-ambientais", "modulos.M8.
 # que scoring.score_gravidade pontua com scoring.PESO_SUSPEITA_ROMPIMENTO (+2, decisão da Raphaela 17/12/2026),
 # só quando não há rompimento confirmado. Trechos: extrair_suspeitas_gravidade (status 'suspeita').
 _KW_ROMPIMENTO = "rompimento"
+_KW_ROMPIMENTO = cartas_config.valor("acidentes-ambientais", "modulos.M8.gravidade.termo_rompimento", _KW_ROMPIMENTO)
 _KW_SUSPEITA = ["eventual ", "eventuais ", "suspeita", "possível ", "possivel ", "possíveis ", "possiveis ",
                 "hipótese", "hipotese", "poderia", "pode ter", "podem ter", "provável ", "provavel "]
 _KW_SUSPEITA = cartas_config.valor("acidentes-ambientais", "modulos.M8.gravidade.termos_suspeita", _KW_SUSPEITA)
