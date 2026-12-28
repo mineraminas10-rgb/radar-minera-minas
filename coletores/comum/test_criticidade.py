@@ -241,9 +241,12 @@ class TestGravacaoCriticidade(unittest.TestCase):
     """criticidade_db: nova versão de score sem apagar o histórico e sem empilhar linhas idênticas."""
 
     class _Q:
-        def __init__(self, sb, tab): self.sb, self.tab, self.f, self.op, self.payload = sb, tab, {}, "select", None
+        def __init__(self, sb, tab): self.sb, self.tab, self.f, self.pref, self.op, self.payload = sb, tab, {}, {}, "select", None
         def select(self, *_): return self
         def eq(self, k, v): self.f[k] = v; return self
+        def like(self, k, v): self.pref[k] = v.rstrip("%"); return self      # só prefixo ('CRIT-%'), como usado por gravar_criticidade
+        def _casa(self, x):
+            return all(x.get(k) == v for k, v in self.f.items()) and all(str(x.get(k) or "").startswith(v) for k, v in self.pref.items())
         def update(self, p): self.op, self.payload = "update", p; return self
         def insert(self, p): self.op, self.payload = "insert", p; return self
         def execute(self):
@@ -251,10 +254,10 @@ class TestGravacaoCriticidade(unittest.TestCase):
             r = R()
             rows = self.sb.rows
             if self.op == "select":
-                r.data = [x for x in rows if all(x.get(k) == v for k, v in self.f.items())]
+                r.data = [x for x in rows if self._casa(x)]
             elif self.op == "update":
                 for x in rows:
-                    if all(x.get(k) == v for k, v in self.f.items()): x.update(self.payload)
+                    if self._casa(x): x.update(self.payload)
                 r.data = []
             else:
                 rows.append(dict(self.payload, id=len(rows) + 1)); r.data = []
@@ -278,7 +281,7 @@ class TestGravacaoCriticidade(unittest.TestCase):
         res = self._res()
         self.assertEqual(db.gravar_criticidade(sb, "E1", res), "gravado")
         self.assertEqual(len(sb.rows), 2)
-        self.assertFalse(sb.rows[0]["vigente"])                      # legado preservado, só deixou de ser vigente
+        self.assertTrue(sb.rows[0]["vigente"])                       # score do coletor e criticidade convivem (uma vigente por família)
         self.assertEqual(sb.rows[0]["prioridade"], "A")
         novo = sb.rows[1]
         self.assertTrue(novo["vigente"])
@@ -286,6 +289,16 @@ class TestGravacaoCriticidade(unittest.TestCase):
         self.assertEqual(novo["prioridade"], res.prioridade)
         self.assertEqual(db.gravar_criticidade(sb, "E1", res), "inalterado")     # reexecução não empilha
         self.assertEqual(len(sb.rows), 2)
+
+    def test_criticidade_nova_aposenta_so_a_criticidade_anterior(self):
+        import criticidade_db as db
+        score = {"id": 1, "event_id": "E1", "versao_score": "SCORE-M9A-V0.2", "vigente": True, "componentes": {"score_m9a": 80}}
+        antiga = {"id": 2, "event_id": "E1", "versao_score": "CRIT-V1.2", "vigente": True, "componentes": {"criticidade": "BAIXA"}}
+        outro = {"id": 3, "event_id": "E2", "versao_score": "CRIT-V1.2", "vigente": True, "componentes": {}}
+        sb = self._SB([score, antiga, outro])
+        self.assertEqual(db.gravar_criticidade(sb, "E1", self._res()), "gravado")
+        self.assertEqual([x["vigente"] for x in sb.rows], [True, False, True, True])
+        self.assertEqual(sb.rows[1]["componentes"], {"criticidade": "BAIXA"})     # histórico preservado
 
 
 # ---------------------------------------------------------------- revisão de 14/10/2026 (CRIT-V1.1)
