@@ -90,6 +90,8 @@ Etapa 1: apagar a pasta `cartas/` e o arquivo `coletores/comum/test_carta_parida
 
 `cartas/regras/<empresa>.json` descreve as regras de cada carteira. `coletores/comum/gerar_sementes_regras.py` transforma esses arquivos nas migrações `supabase/migrations_pendentes/*_sementes_regras_*.sql`; depois de aplicadas, a regra que vale é a do banco (`regras_evento`), editada na tela da carteira.
 
+Cadastradas em produção em 28/12/2026, desligadas e como rascunho; não reaplicar: `20261228_sementes_regras_minera_minas_regua.sql`, `20261228_sementes_regras_minera_minas_temas.sql` e `20261229_sementes_regras_minera_minas_temas_2.sql`. O cabeçalho desses arquivos é gerado, por isso o registro fica aqui.
+
 - Precedência: a regra vence a carta-base (só com `herda: "carta-base"`); a carteira manda nas bandas, pesos e critério; a fonte manda no endereço e em estar ativa.
 - Regra nova nasce desligada. Só liga depois de homologada; regra ligada não é editada, ganha versão nova.
 - O contrato de cada adaptador está em `coletores/comum/adaptadores.json`.

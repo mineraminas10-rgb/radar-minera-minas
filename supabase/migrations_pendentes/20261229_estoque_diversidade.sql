@@ -1,4 +1,4 @@
--- PENDENTE: não aplicada em produção. Exige 20261227_metas_temas_dossies.sql. Desfaz com 20261229_estoque_diversidade_rollback.sql.
+-- APLICADA em produção em 28/12/2026 pelo SQL Editor, com autorização da Raphaela. Não reaplicar. Exige 20261227_metas_temas_dossies.sql. Desfaz com 20261229_estoque_diversidade_rollback.sql.
 --
 -- Estoque por carteira com diversidade de temas. Dez matérias prontas não bastam se forem todas do mesmo assunto ou se faltar
 -- tema importante. Quanto e quais temas é decisão de cada carteira: não há número universal, e carteira sem configuração
