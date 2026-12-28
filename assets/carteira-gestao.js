@@ -7,7 +7,7 @@ const $ = id => document.getElementById(id), master = () => !!perfilAtual() && p
 const SITUACAO = { rascunho: 'rascunho', ativo: 'ativo', suspenso: 'suspenso' };
 const METAS = [['estoque_minimo', 'Estoque mínimo de matérias prontas'], ['producao_diaria', 'Matérias novas por dia'], ['janela_dias', 'Janela da cobertura (dias)'],
   ['dias_fato_novo', 'Fato conta como novo por (dias)'], ['max_participacao_tema', 'Alerta de concentração por tema (%)'], ['max_participacao_fonte', 'Alerta de concentração por fonte (%)']];
-const ALERTA = { estoque_abaixo_da_meta: 'Estoque', producao_abaixo_da_meta: 'Produção', sem_temas: 'Temas', tema_sem_monitoramento: 'Sem monitoramento', fonte_indisponivel: 'Fonte fora do ar',
+const ALERTA = { estoque_abaixo_da_meta: 'Estoque', estoque_pouco_diverso: 'Estoque pouco variado', estoque_concentrado: 'Estoque concentrado', producao_abaixo_da_meta: 'Produção', sem_temas: 'Temas', tema_sem_monitoramento: 'Sem monitoramento', fonte_indisponivel: 'Fonte fora do ar',
   tema_nao_verificado: 'Verificação atrasada', sem_fato_novo: 'Sem fato novo', cobertura_insuficiente: 'Cobertura baixa', concentracao_de_tema: 'Concentração', concentracao_de_fonte: 'Concentração' };
 const COLUNAS = 'id, chave, nome, descricao, prioridade, situacao, criterios, tema_pai_id, meta_eventos_janela, participacao_desejada, intervalo_maximo_horas';
 let e = null;
@@ -30,21 +30,27 @@ async function abrir(carteira, escopo) {
       return;
     }
     eu.ind = ri.data; eu.temas = rt.data || [];
+    // sem a migração 20261229 (ou se ela falhar) o painel segue sem a parte de diversidade
+    const rd = await sb.rpc('carteira_estoque_diversidade', { p_carteira: carteira.id });
+    if (!vigente(eu)) return;
+    eu.div = rd.error ? null : rd.data;
     desenhar();
   } catch (x) { if (vigente(eu)) corpo.innerHTML = '<p class="regraErro">Não consegui abrir as metas: ' + esc(x.message || String(x)) + '</p>'; }
 }
 function desenhar() {
-  const i = e.ind, m = i.metas, p = i.producao, corpo = $('gestaoCorpo'), dono = master();
+  const i = e.ind, m = i.metas, p = i.producao, corpo = $('gestaoCorpo'), dono = master(), d = e.div;
+  const alertas = i.alertas.concat(d ? d.alertas.filter(a => a.tipo !== 'estoque_abaixo_da_meta') : []);
   const situacaoTema = t => !t.ultima_tentativa ? (t.regras_ligadas ? 'aguarda a primeira leitura' : t.regras ? 'regra desligada' : 'sem regra') : quando(t.ultima_verificacao) + (t.ultima_situacao === 'falha' ? ' (a última tentativa falhou)' : '');
   // subtema logo abaixo do tema a que pertence
   const filhos = pai => i.temas.filter(t => (t.tema_pai_id || null) === pai), ordem = pai => filhos(pai).flatMap(t => [t, ...ordem(t.id)]), temas = ordem(null);
   corpo.innerHTML = `<div style="display:flex;flex-wrap:wrap;gap:10px">
       ${cartao(i.estoque + ' de ' + m.estoque_minimo, 'prontas em estoque', 'mínimo desejado, não é limite')}
+      ${d ? cartao(d.temas_cobertos + ' de ' + d.min_temas_estoque, 'temas com matéria pronta', 'variedade desejada no estoque') : ''}
       ${cartao(p.materias_novas + ' de ' + m.producao_diaria, 'matérias novas hoje', p.pautas_novas + ' de fato novo, ' + p.entregas_do_acervo + ' do acervo')}
       ${cartao(p.atualizacoes_materiais + p.complementacoes, 'textos atualizados hoje', p.atualizacoes_materiais + ' por fato novo, ' + p.complementacoes + ' complementados')}
       ${cartao(i.novidades_detectadas, 'novidades em processos conhecidos', 'detectadas hoje')}
       ${cartao(i.ia.chamadas, 'chamadas de IA hoje', 'custo estimado US$ ' + Number(i.ia.custo_usd).toFixed(2))}</div>
-    <h4>Alertas</h4>${i.alertas.length ? '<ul style="margin:6px 0;padding-left:18px">' + i.alertas.map(a => `<li><strong>${esc(ALERTA[a.tipo] || a.tipo)}:</strong> ${esc(a.texto)}</li>`).join('') + '</ul>' : '<p class="sub">Nenhum alerta.</p>'}
+    <h4>Alertas</h4>${alertas.length ? '<ul style="margin:6px 0;padding-left:18px">' + alertas.map(a => `<li><strong>${esc(ALERTA[a.tipo] || a.tipo)}:</strong> ${esc(a.texto)}</li>`).join('') + '</ul>' : '<p class="sub">Nenhum alerta.</p>'}
     <h4>Temas (${m.janela_dias} dias)</h4>
     ${temas.length ? `<div style="overflow-x:auto"><table class="miniTable"><thead><tr><th>Tema</th><th>Prioridade</th><th>Fatos</th><th>Participação</th><th>Última leitura</th><th></th></tr></thead><tbody>${temas.map(t => `<tr>
         <td>${t.tema_pai_id ? '↳ ' : ''}${esc(t.nome)}${t.situacao === 'ativo' ? '' : ' <span class="badge">' + esc(SITUACAO[t.situacao] || t.situacao) + '</span>'}</td><td>${t.prioridade}</td>
@@ -93,10 +99,12 @@ function formulario(area, html, salvar) {
 }
 const inteiro = (v, nome, min, max, vazio) => { if (v === '' && vazio) return null; const n = Number(v); if (!Number.isInteger(n) || v === '' || n < min || n > max) throw new Error(`${nome}: número inteiro de ${min} a ${max}`); return n; };
 function metas(area) {
-  const m = e.ind.metas, LIM = { estoque_minimo: [0, 1000], producao_diaria: [0, 1000], janela_dias: [1, 365], dias_fato_novo: [1, 90], max_participacao_tema: [1, 100], max_participacao_fonte: [1, 100] };
+  // o mínimo de temas só aparece quando o banco já o aceita (migração 20261229)
+  const m = { ...e.ind.metas, ...(e.div ? { min_temas_estoque: e.div.min_temas_configurado } : {}) }, METAS_BANCO = e.div ? [...METAS, ['min_temas_estoque', 'Temas diferentes no estoque']] : METAS;
+  const LIM = { min_temas_estoque: [1, 50], estoque_minimo: [0, 1000], producao_diaria: [0, 1000], janela_dias: [1, 365], dias_fato_novo: [1, 90], max_participacao_tema: [1, 100], max_participacao_fonte: [1, 100] };
   formulario(area, `<h4>Metas de ${esc(e.carteira.nome)}</h4><p class="sub">Salvar cria uma versão nova; a anterior fica guardada. Meta abaixo do esperado gera alerta e nunca dispara coleta nem IA.</p>
-    <div class="row3">${METAS.map(([k, t]) => campo(k, t, m[k], '', 'number')).join('')}</div>${campo('observacao', 'Motivo da mudança', '')}`, async v => {
-    const p = Object.fromEntries(METAS.map(([k, t]) => [k, inteiro(v(k), t, ...LIM[k])]));
+    <div class="row3">${METAS_BANCO.map(([k, t]) => campo(k, t, m[k], '', 'number')).join('')}</div>${campo('observacao', 'Motivo da mudança', '')}`, async v => {
+    const p = Object.fromEntries(METAS_BANCO.map(([k, t]) => [k, inteiro(v(k), t, ...LIM[k])]));
     const { error } = await sb.rpc('carteira_metas_salvar', { p_carteira: e.carteira.id, p_metas: { ...p, observacao: v('observacao') || null } });
     if (error) throw error;
   });
