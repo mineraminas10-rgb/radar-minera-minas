@@ -65,12 +65,11 @@ disponíveis até duas rodadas aprovadas do coletor único.
 
 ## O que ainda não está na carta-base
 
-Estes valores continuam escritos dentro do corpo de funções, sem nome próprio, e só
-entram na carta depois de virarem constantes (etapa 2):
+Conferido em 28/12/2026. Continuam só no código:
 
-- M8: limites de nível do vínculo (8, 5, 2) e da gravidade (7, 4, 1) em `m8_acidentes/scoring.py`.
-- M6: tetos das travas (59 e 79) e redutor de 10 a 25 pontos em `m6_outorgas/scoring.py`.
-- M9A: cerca de 50 termos de "titularidade sem impacto" na linha 150 de `coletores/main.py`.
+- M6: redutor de 10 a 25 pontos (`m6_outorgas/scoring.py`), previsto e hoje sem uso em nenhuma coleta.
+- M11 (ALMG): atos obrigatórios e tipos de retirada (`m11_legislativo_almg/captura.py` e `dossie.py`).
+- Prompts da IA assistida (`supabase/functions/_shared/prompts.ts`).
 - Valores padrão dos workflows (limite de casos, piso de criticidade, máximo de requisições).
 
 Também ficam de fora, de propósito, por serem técnicos da fonte: URLs, seletores HTML,
