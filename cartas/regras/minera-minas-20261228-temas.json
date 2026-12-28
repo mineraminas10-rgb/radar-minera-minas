@@ -1,0 +1,708 @@
+{
+  "schema": "radar-sementes-regras/1",
+  "empresa": "minera-minas",
+  "lote": "20261228",
+  "sufixo": "temas",
+  "nota": "Etiqueta de tema no M6 e no M7 (versão 2) e quatro regras para temas sem coleta. Arquivos da ANM conferidos em 28/12/2026. Tudo entra como rascunho; filtros e pontos dependem de validação editorial.",
+  "fontes_novas": {
+    "participa": {
+      "nome": "ANM: Participa, consultas e audiências (arquivo aberto diário)",
+      "url_base": "https://dadosabertos.anm.gov.br/PARTICIPA-ANM/Evento.csv",
+      "metodo_captura": "GET · CSV",
+      "categoria": "Normas · dados abertos",
+      "escopo": "Consultas públicas, audiências e tomadas de subsídio da ANM. Em 28/12/2026 o registro mais recente era de abril de 2024."
+    },
+    "sople": {
+      "nome": "ANM: resultado das rodadas de disponibilidade (arquivo aberto diário)",
+      "url_base": "https://dadosabertos.anm.gov.br/SOPLE/ResultadoRodadaDisponibilidade.csv",
+      "metodo_captura": "GET · CSV",
+      "categoria": "Mercado · dados abertos",
+      "escopo": "Áreas ofertadas, situação, vencedor e valor do lance"
+    },
+    "amb": {
+      "nome": "ANM: Anuário Mineral, produção bruta (arquivo aberto)",
+      "url_base": "https://dadosabertos.anm.gov.br/AMB/Producao_Bruta.csv",
+      "metodo_captura": "GET · CSV",
+      "categoria": "Mercado · dados abertos",
+      "escopo": "Produção, venda e transferência por ano, Estado e substância"
+    }
+  },
+  "regras": [
+    {
+      "carteira": "2 · Emergências e geotecnia",
+      "nome": "Descaracterização de barragens em Minas",
+      "tipo_evento": "barragem_descaracterizacao",
+      "config": {
+        "schema": "radar-regra/1",
+        "chave": "descaracterizacao-sigbm",
+        "adaptador": "csv-tabela",
+        "descricao": "Barragem de Minas em descaracterização: fase do projeto, início e fim das obras, e qualquer mudança entre leituras.",
+        "temas": [
+          "descaracterizacao"
+        ],
+        "execucao": {
+          "dias_semana": [
+            "seg",
+            "qui"
+          ],
+          "timeout_minutos": 15,
+          "ordem": 21,
+          "intervalo_maximo_horas": 168
+        },
+        "captura": {
+          "separador": ",",
+          "codificacao": "cp1252",
+          "campos": {
+            "id": "ID",
+            "nome": "Nome",
+            "empreendedor": "Empreendedor",
+            "cnpj": "CPF_CNPJ",
+            "mina": "Nome da mina",
+            "uf": "UF",
+            "municipio": "Município",
+            "nivel": "Nível de Emergência",
+            "dce_estabilidade": "Status DCE RISR",
+            "dce_revisao": "Status DCE RPSB",
+            "dco": "Status da DCO Atual",
+            "dano": "Dano Potencial Associado - DPA",
+            "risco": "Categoria de Risco - CRI",
+            "situacao": "Situação Operacional",
+            "populacao": "Existência de população a jusante",
+            "descaracterizacao": "Fase Atual do projeto de Descaracterização",
+            "projeto_basico": "Data de emissão do projeto Básico de Descaracterização",
+            "inicio_obra": "Data de início das obras de estabilização ou descaracterização",
+            "solucao": "Qual foi a solução adotada para a descaracterização?",
+            "conclusao": "Data de conclusão das obras de estabilização ou descaracterização"
+          }
+        },
+        "identidade": {
+          "prefixo": "sigbm-descaracterizacao-",
+          "campos": [
+            "id"
+          ]
+        },
+        "filtros": {
+          "incluir": [
+            {
+              "nome": "minas_gerais",
+              "campo": "uf",
+              "igual": [
+                "MG"
+              ]
+            },
+            {
+              "nome": "em_descaracterizacao",
+              "campo": "situacao",
+              "igual": [
+                "Em Descaracterização"
+              ]
+            }
+          ],
+          "excluir": []
+        },
+        "novidade": {
+          "vigiar": [
+            "descaracterizacao",
+            "inicio_obra",
+            "conclusao",
+            "situacao",
+            "nivel"
+          ]
+        },
+        "evento": {
+          "tipo_evento": "barragem_descaracterizacao",
+          "titulo": "Descaracterização da barragem {nome}, em {municipio}: projeto {descaracterizacao}",
+          "mapa": {
+            "empresa": "empreendedor",
+            "cnpj": "cnpj",
+            "municipio": "municipio",
+            "estrutura": "nome",
+            "empreendimento": "mina",
+            "situacao_processual": "descaracterizacao"
+          },
+          "fixos": {},
+          "url": "https://sigbm.anm.gov.br/Publico"
+        },
+        "pontuacao": {
+          "redutores": [],
+          "tetos": [],
+          "pisos": [],
+          "base": 15,
+          "gatilhos": [
+            {
+              "nome": "emergencia_nivel_2_ou_3",
+              "quando": {
+                "campo": "nivel",
+                "igual": [
+                  "Emergência Nivel 2",
+                  "Emergência Nivel 3"
+                ]
+              },
+              "pontos": 35
+            },
+            {
+              "nome": "projeto_sem_informacao",
+              "quando": {
+                "campo": "descaracterizacao",
+                "igual": [
+                  "Sem informação de projeto"
+                ]
+              },
+              "pontos": 20
+            },
+            {
+              "nome": "dano_potencial_alto",
+              "quando": {
+                "campo": "dano",
+                "igual": [
+                  "Alto"
+                ]
+              },
+              "pontos": 10
+            }
+          ]
+        },
+        "encaminhamento": {
+          "status_inicial": "em_apuracao",
+          "revisao_inicial": "Pendente",
+          "prioridades_fila": [
+            "A",
+            "B"
+          ],
+          "ia": "clique_humano"
+        },
+        "enriquecimento": {
+          "trilhas": [
+            {
+              "chave": "cronologia",
+              "pergunta": "Quanto tempo separa os atos registrados?",
+              "etapa": "reanalise",
+              "operacao": "cronologia"
+            },
+            {
+              "chave": "mudancas",
+              "pergunta": "O que mudou entre as leituras da fonte?",
+              "etapa": "reanalise",
+              "operacao": "mudancas"
+            },
+            {
+              "chave": "recorrencia",
+              "pergunta": "Quem aparece aqui já apareceu em outros eventos do Radar?",
+              "etapa": "reanalise",
+              "operacao": "recorrencia"
+            },
+            {
+              "chave": "prazo-legal",
+              "pergunta": "A obra está dentro do prazo acordado para eliminar a barragem?",
+              "etapa": "fontes_complementares",
+              "fonte": "Termo de compromisso de descaracterização, Feam e MPMG"
+            }
+          ]
+        }
+      },
+      "fonte": "2810ad6d-0bda-5671-a3e1-0e5e3e8545fe"
+    },
+    {
+      "carteira": "3 · Direitos e regulação",
+      "fonte_nova": "participa",
+      "nome": "Consultas e audiências de normas da ANM",
+      "tipo_evento": "consulta_norma_anm",
+      "config": {
+        "schema": "radar-regra/1",
+        "chave": "normas-participa-anm",
+        "adaptador": "csv-tabela",
+        "descricao": "Consulta pública, audiência ou tomada de subsídios aberta pela ANM para mudar regra do setor.",
+        "temas": [
+          "normas-minerarias"
+        ],
+        "execucao": {
+          "dias_semana": [
+            "ter",
+            "sex"
+          ],
+          "timeout_minutos": 15,
+          "ordem": 31,
+          "intervalo_maximo_horas": 168
+        },
+        "captura": {
+          "separador": ";",
+          "codificacao": "cp1252",
+          "campos": {
+            "codigo": "CodigoEvento",
+            "numero": "NumeroPublicacao",
+            "inicio": "DataInicioValidade",
+            "fim": "DataFimValidade",
+            "situacao": "Situacao",
+            "tipo": "TipoEvento",
+            "resumo": "ResumoEvento",
+            "area": "AreaInteresse",
+            "processo": "ProcessoSei",
+            "norma": "NormaDefinitiva"
+          }
+        },
+        "identidade": {
+          "prefixo": "participa-anm-",
+          "campos": [
+            "codigo"
+          ]
+        },
+        "filtros": {
+          "incluir": [],
+          "excluir": [],
+          "janela": {
+            "campo": "inicio",
+            "dias_atras": 120,
+            "incluir_futuro": true,
+            "sem_data": "descartar"
+          }
+        },
+        "novidade": {
+          "vigiar": [
+            "situacao",
+            "fim",
+            "norma"
+          ]
+        },
+        "evento": {
+          "tipo_evento": "consulta_norma_anm",
+          "titulo": "ANM abre {tipo} {numero}: {resumo}",
+          "mapa": {
+            "processo": "processo",
+            "modalidade": "tipo",
+            "data_evento": "inicio",
+            "resumo_factual": "resumo",
+            "situacao_processual": "situacao"
+          },
+          "fixos": {},
+          "url": "https://dadosabertos.anm.gov.br/PARTICIPA-ANM/"
+        },
+        "pontuacao": {
+          "redutores": [],
+          "tetos": [],
+          "pisos": [],
+          "base": 35,
+          "gatilhos": [
+            {
+              "nome": "consulta_ou_audiencia",
+              "quando": {
+                "campos": [
+                  "tipo"
+                ],
+                "termos": [
+                  "consulta publica",
+                  "audiencia publica"
+                ]
+              },
+              "pontos": 15
+            },
+            {
+              "nome": "norma_definitiva",
+              "quando": {
+                "campo": "norma",
+                "preenchido": true
+              },
+              "pontos": 15
+            }
+          ]
+        },
+        "encaminhamento": {
+          "status_inicial": "em_apuracao",
+          "revisao_inicial": "Pendente",
+          "prioridades_fila": [
+            "A",
+            "B"
+          ],
+          "ia": "clique_humano"
+        },
+        "enriquecimento": {
+          "trilhas": [
+            {
+              "chave": "cronologia",
+              "pergunta": "Quanto tempo separa os atos registrados?",
+              "etapa": "reanalise",
+              "operacao": "cronologia"
+            },
+            {
+              "chave": "mudancas",
+              "pergunta": "O que mudou entre as leituras da fonte?",
+              "etapa": "reanalise",
+              "operacao": "mudancas"
+            },
+            {
+              "chave": "recorrencia",
+              "pergunta": "Quem aparece aqui já apareceu em outros eventos do Radar?",
+              "etapa": "reanalise",
+              "operacao": "recorrencia"
+            },
+            {
+              "chave": "efeito-em-minas",
+              "pergunta": "Que mineradoras ou municípios de Minas a mudança atinge?",
+              "etapa": "fontes_complementares",
+              "fonte": "Minuta da norma e nota técnica no SEI da ANM"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "carteira": "6 · Mercado e arrecadação",
+      "fonte_nova": "sople",
+      "nome": "Áreas de Minas arrematadas em leilão da ANM",
+      "tipo_evento": "area_arrematada_anm",
+      "config": {
+        "schema": "radar-regra/1",
+        "chave": "areas-arrematadas-anm",
+        "adaptador": "csv-tabela",
+        "descricao": "Áreas de mineração em Minas arrematadas por empresa a partir da 9ª rodada de disponibilidade, somadas por comprador. Pessoa física fica de fora.",
+        "temas": [
+          "investimentos-e-negocios"
+        ],
+        "execucao": {
+          "dias_semana": [
+            "qua"
+          ],
+          "timeout_minutos": 15,
+          "ordem": 71,
+          "intervalo_maximo_horas": 336
+        },
+        "captura": {
+          "separador": ";",
+          "codificacao": "utf-8",
+          "campos": {
+            "rodada": "Rodada",
+            "area": "NumeroArea",
+            "processo": "ProcessoMinerario",
+            "situacao": "Situacao",
+            "modalidade": "Modalidade",
+            "regime": "RegimeDisponibilidade",
+            "municipio": "Municipio",
+            "uf": "UnidadeFederacao",
+            "hectares": "AreaPoligonal",
+            "valor": "ValorLanceVencedorReais",
+            "comprador": "NomeVencedor",
+            "documento": "CpfCnpjVencedor"
+          }
+        },
+        "identidade": {
+          "prefixo": "sople-arremate-",
+          "campos": [
+            "rodada",
+            "comprador"
+          ]
+        },
+        "filtros": {
+          "incluir": [
+            {
+              "nome": "minas_gerais",
+              "campo": "uf",
+              "igual": [
+                "Minas Gerais"
+              ]
+            },
+            {
+              "nome": "arrematada",
+              "campo": "situacao",
+              "igual": [
+                "Arrematada"
+              ]
+            },
+            {
+              "nome": "da_9a_rodada_em_diante",
+              "campo": "rodada",
+              "minimo": 9
+            },
+            {
+              "nome": "comprador_e_empresa",
+              "campos": [
+                "documento"
+              ],
+              "termos": [
+                "/"
+              ]
+            }
+          ],
+          "excluir": []
+        },
+        "agrupar": {
+          "somar": [
+            "valor"
+          ],
+          "juntar": [
+            "municipio"
+          ]
+        },
+        "novidade": {
+          "vigiar": [
+            "quantidade",
+            "valor"
+          ]
+        },
+        "evento": {
+          "tipo_evento": "area_arrematada_anm",
+          "titulo": "{comprador} arremata {quantidade} área(s) de mineração em Minas por R$ {valor} (rodada {rodada})",
+          "mapa": {
+            "empresa": "comprador",
+            "municipio": "municipio",
+            "modalidade": "modalidade"
+          },
+          "fixos": {},
+          "url": "https://dadosabertos.anm.gov.br/SOPLE/"
+        },
+        "pontuacao": {
+          "redutores": [],
+          "tetos": [],
+          "pisos": [],
+          "base": 10,
+          "gatilhos": [
+            {
+              "nome": "a_partir_de_500_mil",
+              "quando": {
+                "campo": "valor",
+                "minimo": 500000
+              },
+              "pontos": 30
+            },
+            {
+              "nome": "a_partir_de_5_milhoes",
+              "quando": {
+                "campo": "valor",
+                "minimo": 5000000
+              },
+              "pontos": 25
+            },
+            {
+              "nome": "dez_areas_ou_mais",
+              "quando": {
+                "campo": "quantidade",
+                "minimo": 10
+              },
+              "pontos": 15
+            }
+          ]
+        },
+        "encaminhamento": {
+          "status_inicial": "em_apuracao",
+          "revisao_inicial": "Pendente",
+          "prioridades_fila": [
+            "A",
+            "B"
+          ],
+          "ia": "clique_humano"
+        },
+        "enriquecimento": {
+          "trilhas": [
+            {
+              "chave": "cronologia",
+              "pergunta": "Quanto tempo separa os atos registrados?",
+              "etapa": "reanalise",
+              "operacao": "cronologia"
+            },
+            {
+              "chave": "mudancas",
+              "pergunta": "O que mudou entre as leituras da fonte?",
+              "etapa": "reanalise",
+              "operacao": "mudancas"
+            },
+            {
+              "chave": "recorrencia",
+              "pergunta": "Quem aparece aqui já apareceu em outros eventos do Radar?",
+              "etapa": "reanalise",
+              "operacao": "recorrencia"
+            },
+            {
+              "chave": "quem-compra",
+              "pergunta": "Quem controla a empresa e o que ela pretende extrair?",
+              "etapa": "fontes_complementares",
+              "fonte": "Junta Comercial, site da empresa e edital da rodada"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "carteira": "6 · Mercado e arrecadação",
+      "fonte_nova": "amb",
+      "nome": "Produção anual de minerais críticos em Minas",
+      "tipo_evento": "producao_mineral_critico",
+      "config": {
+        "schema": "radar-regra/1",
+        "chave": "producao-minerais-criticos",
+        "adaptador": "csv-tabela",
+        "descricao": "Produção declarada em Minas de lítio, nióbio, grafita, níquel, manganês, cobalto e terras raras, por ano-base.",
+        "temas": [
+          "minerais-criticos"
+        ],
+        "execucao": {
+          "dias_semana": [
+            "seg"
+          ],
+          "timeout_minutos": 15,
+          "ordem": 72,
+          "intervalo_maximo_horas": 720
+        },
+        "captura": {
+          "separador": ",",
+          "codificacao": "cp1252",
+          "campos": {
+            "ano": "Ano base",
+            "uf": "UF",
+            "substancia": "Substância Mineral",
+            "minerio_t": "Quantidade Produção - Minério ROM (t)",
+            "contido": "Quantidade Contido",
+            "unidade": "Unidade de Medida - Contido",
+            "venda_t": "Quantidade Venda (t)",
+            "venda": "Valor Venda (R$)"
+          }
+        },
+        "identidade": {
+          "prefixo": "amb-producao-",
+          "campos": [
+            "ano",
+            "substancia"
+          ]
+        },
+        "filtros": {
+          "incluir": [
+            {
+              "nome": "minas_gerais",
+              "campo": "uf",
+              "igual": [
+                "MG"
+              ]
+            },
+            {
+              "nome": "mineral_critico",
+              "campos": [
+                "substancia"
+              ],
+              "termos": [
+                "litio",
+                "niobio",
+                "grafita",
+                "niquel",
+                "manganes",
+                "cobalto",
+                "terras raras"
+              ]
+            },
+            {
+              "nome": "ano_base_recente",
+              "campo": "ano",
+              "minimo": 2025
+            },
+            {
+              "nome": "com_producao",
+              "campo": "minerio_t",
+              "minimo": 1
+            }
+          ],
+          "excluir": []
+        },
+        "novidade": {
+          "vigiar": [
+            "minerio_t",
+            "contido",
+            "venda"
+          ]
+        },
+        "evento": {
+          "tipo_evento": "producao_mineral_critico",
+          "titulo": "Produção de {substancia} em Minas no ano-base {ano}",
+          "mapa": {
+            "atividade": "substancia"
+          },
+          "fixos": {},
+          "url": "https://dadosabertos.anm.gov.br/AMB/"
+        },
+        "pontuacao": {
+          "redutores": [],
+          "tetos": [],
+          "pisos": [],
+          "base": 30,
+          "gatilhos": [
+            {
+              "nome": "litio_niobio_ou_terras_raras",
+              "quando": {
+                "campos": [
+                  "substancia"
+                ],
+                "termos": [
+                  "litio",
+                  "niobio",
+                  "terras raras"
+                ]
+              },
+              "pontos": 25
+            }
+          ]
+        },
+        "encaminhamento": {
+          "status_inicial": "em_apuracao",
+          "revisao_inicial": "Pendente",
+          "prioridades_fila": [
+            "A",
+            "B"
+          ],
+          "ia": "clique_humano"
+        },
+        "enriquecimento": {
+          "trilhas": [
+            {
+              "chave": "cronologia",
+              "pergunta": "Quanto tempo separa os atos registrados?",
+              "etapa": "reanalise",
+              "operacao": "cronologia"
+            },
+            {
+              "chave": "mudancas",
+              "pergunta": "O que mudou entre as leituras da fonte?",
+              "etapa": "reanalise",
+              "operacao": "mudancas"
+            },
+            {
+              "chave": "recorrencia",
+              "pergunta": "Quem aparece aqui já apareceu em outros eventos do Radar?",
+              "etapa": "reanalise",
+              "operacao": "recorrencia"
+            },
+            {
+              "chave": "variacao",
+              "pergunta": "Quanto a produção mudou em relação ao ano anterior, e por quê?",
+              "etapa": "fontes_complementares",
+              "fonte": "Mesma planilha, ano-base anterior, e relatórios das empresas"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "carteira": "4 · Licenciamento e água",
+      "fonte": "450b101e-02f5-4e62-8f00-568bdbbc6152",
+      "nome": "Portarias de outorga do IGAM",
+      "tipo_evento": "portaria_outorga",
+      "chave": "outorgas-igam",
+      "adaptador": "M6",
+      "carta_base": "outorgas-agua",
+      "usa_filtro": "descoberta-p1-p12",
+      "descricao": "Outorgas de uso de água com vínculo mineral.",
+      "versao": 2,
+      "temas": [
+        "outorgas-de-agua"
+      ]
+    },
+    {
+      "carteira": "4 · Licenciamento e água",
+      "fonte": "8ace8b87-37d3-4ca2-b7dd-0ce50bbba71d",
+      "nome": "Pautas da CMI do Copam",
+      "tipo_evento": "pauta_copam_cmi",
+      "chave": "pautas-copam-cmi",
+      "adaptador": "M7",
+      "carta_base": "pautas-copam",
+      "descricao": "Processos minerários em pauta na Câmara de Atividades Minerárias.",
+      "versao": 2,
+      "temas": [
+        "copam-cmi"
+      ]
+    }
+  ]
+}
