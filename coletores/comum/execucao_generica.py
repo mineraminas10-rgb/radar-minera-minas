@@ -6,6 +6,9 @@ por grupo; quem reaproveita a leitura aponta para a execução que a fez (totais
 O que já existe não é alterado: evento de antes das regras não é tocado; evento criado por regra só recebe
 evidência nova quando um campo vigiado muda (os campos, a nota e o status que o editor vê ficam como estão).
 Falha de acesso marca a execução como falha e não grava contagem: ausência de leitura não é "zero registros".
+
+Cada execução registra em qual das cinco etapas parou (recuperacao.py). A tentativa seguinte, na mesma ronda, usa o que
+a fonte já entregou e completa só o que falta.
 """
 from __future__ import annotations
 
@@ -19,6 +22,7 @@ import adaptadores
 import log_busca
 import motor_regras
 import novidades
+import recuperacao
 import regra_execucao
 import sessoes
 from regras_config import Grupo, Regra
@@ -30,7 +34,7 @@ CONTAGENS = ("novos", "atualizados", "identicos", "duplicatas_bloqueadas", "desc
 
 
 class ErroExecucao(RuntimeError):
-    pass
+    etapa = recuperacao.ORIGEM      # endereço configurado fora da fonte cadastrada
 
 
 def hosts_da_fonte(regra: Regra) -> set:
@@ -59,13 +63,17 @@ def bandas(regra: Regra) -> Dict[str, float]:
     return {letra: float(regra.carteira[f"banda_{letra.lower()}_min"]) for letra in ("A", "B", "C")}
 
 
-def ler(grupo: Grupo, hoje: date, sessao=None, sink=None) -> adaptadores.Captura:
+def criar_acessador(grupo: Grupo, sessao=None, sink=None, originais: Optional[str] = None) -> acesso.Acessador:
+    p = grupo.principal
+    return acesso.Acessador("REGRAS", source_id=p.fonte["id"], sink=sink, session=sessao,
+                            hosts_autorizados=tuple(sorted(hosts_da_fonte(p) | hosts_do_adaptador(p))),
+                            aceitar=(adaptadores.CATALOGO.get(p.adaptador) or {}).get("aceitar"), originais_dir=originais)
+
+
+def ler(grupo: Grupo, hoje: date, acessador: acesso.Acessador) -> adaptadores.Captura:
     for r in grupo.regras:
         conferir_endereco(r)
     p = grupo.principal
-    acessador = acesso.Acessador("REGRAS", source_id=p.fonte["id"], sink=sink, session=sessao,
-                                 hosts_autorizados=tuple(sorted(hosts_da_fonte(p) | hosts_do_adaptador(p))),
-                                 aceitar=(adaptadores.CATALOGO.get(p.adaptador) or {}).get("aceitar"))
     return adaptadores.capturar(p.adaptador, p.config["captura"], p.fonte.get("url_base") or "", acessador, hoje)
 
 
@@ -116,20 +124,24 @@ def _evidencia(sb, regra: Regra, event_id: str, doc_id: str, campo: str, trecho:
         "data_hora_consulta": datetime.now(timezone.utc).isoformat(), "empresa_id": regra.empresa["id"]}).execute()
 
 
-def _provar(sb, regra: Regra, event_id: str, reg, a: motor_regras.Avaliacao) -> None:
+def _provar(sb, regra: Regra, event_id: str, reg, a: motor_regras.Avaliacao, ja_gravadas: frozenset = frozenset()) -> None:
+    """`ja_gravadas`: {(campo, hash)} das evidências que uma tentativa interrompida chegou a gravar."""
     doc = _documento(sb, regra, event_id, reg)
-    _evidencia(sb, regra, event_id, doc, "registro_da_fonte", reg.trecho, reg.hash_documento)
-    _evidencia(sb, regra, event_id, doc, CAMPO_VIGIADO,
-               json.dumps(a.vigiados, ensure_ascii=False, sort_keys=True, default=str), a.hash_novidade)
+    if ("registro_da_fonte", reg.hash_documento) not in ja_gravadas:
+        _evidencia(sb, regra, event_id, doc, "registro_da_fonte", reg.trecho, reg.hash_documento)
+    if (CAMPO_VIGIADO, a.hash_novidade) not in ja_gravadas:
+        _evidencia(sb, regra, event_id, doc, CAMPO_VIGIADO,
+                   json.dumps(a.vigiados, ensure_ascii=False, sort_keys=True, default=str), a.hash_novidade)
 
 
-def _acompanhar(sb, regra: Regra, ev: dict, reg, a: motor_regras.Avaliacao, mudancas: List[dict], hoje: date) -> str:
+def _acompanhar(sb, regra: Regra, ev: dict, reg, a: motor_regras.Avaliacao, mudancas: List[dict], hoje: date,
+                ja_gravadas: frozenset = frozenset()) -> str:
     """Evento que a regra já criou: acrescenta prova só quando um campo vigiado mudou desde a última leitura."""
     vistas = (sb.table("evidencias").select("hash_evidencia").eq("event_id", ev["id"])
               .eq("campo_sustentado", CAMPO_VIGIADO).order("created_at", desc=True).limit(1).execute())
     if vistas.data and vistas.data[0]["hash_evidencia"] == a.hash_novidade:
         return "identicos"
-    _provar(sb, regra, ev["id"], reg, a)
+    _provar(sb, regra, ev["id"], reg, a, ja_gravadas)
     mudancas.append(novidades.resumo(ev, "campos_vigiados", hoje.isoformat(),
                                      json.dumps(a.vigiados, ensure_ascii=False, sort_keys=True, default=str), None))
     return "atualizados"
@@ -149,8 +161,36 @@ def _eventos_da_regra(sb, regra: Regra) -> Dict[str, dict]:
         inicio += 1000
 
 
+def _pontuar(sb, regra: Regra, event_id: str, a: motor_regras.Avaliacao) -> None:
+    m = a.componentes
+    sb.table("event_scores").insert({
+        "event_id": event_id, "empresa_id": regra.empresa["id"], "score_bruto": a.pontos, "score_normalizado": a.pontos,
+        "prioridade": a.prioridade, "versao_score": f"REGRA-{regra.chave}-v{regra.versao}", "componentes": m,
+        "gatilhos_aplicados": m["gatilhos"], "redutores_aplicados": m["redutores"],
+        "teto_aplicado": min(m["tetos"].values(), default=None), "piso_aplicado": max(m["pisos"].values(), default=None),
+        "estagio": "preliminar", "vigente": True, "regra_evento_id": regra.id, "regra_evento_versao": regra.versao}).execute()
+
+
+def _com_nota(sb, event_id: str) -> bool:
+    return bool(sb.table("event_scores").select("id").eq("event_id", event_id).limit(1).execute().data)
+
+
+def _completar(sb, regra: Regra, ev: dict, reg, a: motor_regras.Avaliacao, mudancas: List[dict], hoje: date) -> str:
+    """Evento cuja gravação parou no meio: acrescenta só a prova, a nota ou o vínculo que faltou."""
+    provas = frozenset((e["campo_sustentado"], e["hash_evidencia"]) for e in (
+        sb.table("evidencias").select("campo_sustentado, hash_evidencia").eq("event_id", ev["id"]).execute().data))
+    com_nota = _com_nota(sb, ev["id"])
+    novidades.vincular_mesmo_processo(sb, regra.empresa["id"], ev["id"], a.campos_evento.get("processo"), so_o_primeiro=True)
+    if com_nota and any(campo == CAMPO_VIGIADO for campo, _ in provas):
+        return _acompanhar(sb, regra, ev, reg, a, mudancas, hoje, provas)    # o evento estava inteiro: a falha foi numa atualização
+    _provar(sb, regra, ev["id"], reg, a, provas)
+    if not com_nota:
+        _pontuar(sb, regra, ev["id"], a)
+    return "novos"
+
+
 def _gravar_selecionado(sb, regra: Regra, execucao_id: str, reg, a: motor_regras.Avaliacao, mudancas: List[dict],
-                        hoje: date) -> str:
+                        hoje: date, incompleto: bool = False) -> str:
     """Devolve a contagem em que o registro entra: novos, atualizados, identicos ou duplicatas_bloqueadas."""
     emp, cart = regra.empresa["id"], regra.carteira["id"]
     r = (sb.table("events").select("id, id_evento, status_editorial, carteira_id, regra_evento_id").eq("empresa_id", emp)
@@ -162,27 +202,25 @@ def _gravar_selecionado(sb, regra: Regra, execucao_id: str, reg, a: motor_regras
         if ev.get("carteira_id") != cart:
             regra_execucao.vincular_carteiras(sb, ev["id"], [{"carteira_id": cart}])
             return "duplicatas_bloqueadas"
+        if incompleto:
+            return _completar(sb, regra, ev, reg, a, mudancas, hoje)
         return _acompanhar(sb, regra, ev, reg, a, mudancas, hoje)
     ids = {"regra_evento_id": regra.id, "regra_evento_versao": regra.versao}
     event_id = sb.table("events").insert({
         "id_evento": a.id_evento, "modulo": None, "execucao_criacao_id": execucao_id, "empresa_id": emp, "carteira_id": cart,
         "fonte_id": regra.fonte["id"], "hash_versao": a.hash_novidade, **a.campos_evento, **ids}).execute().data[0]["id"]
     _provar(sb, regra, event_id, reg, a)
-    m = a.componentes
-    sb.table("event_scores").insert({
-        "event_id": event_id, "empresa_id": emp, "score_bruto": a.pontos, "score_normalizado": a.pontos,
-        "prioridade": a.prioridade, "versao_score": f"REGRA-{regra.chave}-v{regra.versao}", "componentes": m,
-        "gatilhos_aplicados": m["gatilhos"], "redutores_aplicados": m["redutores"],
-        "teto_aplicado": min(m["tetos"].values(), default=None), "piso_aplicado": max(m["pisos"].values(), default=None),
-        "estagio": "preliminar", "vigente": True, **ids}).execute()
+    _pontuar(sb, regra, event_id, a)
     novidades.vincular_mesmo_processo(sb, emp, event_id, a.campos_evento.get("processo"), so_o_primeiro=True)
     return "novos"
 
 
-def _aplicar(sb, regra: Regra, execucao_id: str, captura: adaptadores.Captura, hoje: date) -> dict:
+def _aplicar(sb, regra: Regra, execucao_id: str, captura: adaptadores.Captura, hoje: date, incompletos: frozenset = frozenset()) -> dict:
+    """`incompletos`: id_evento dos registros cuja gravação falhou antes e ainda não terminou."""
     n = dict.fromkeys(CONTAGENS, 0)
     motivos: Dict[str, int] = {}
     pendencias, erros, mudancas, selecionados = [], [], [], 0
+    sem_nota = set()      # parou no meio e agora está fora do filtro: a regra não tem mais como dar a nota
     avaliados = avaliar_registros(regra, captura, hoje)
     seguidos = _eventos_da_regra(sb, regra) if any(a.situacao == "descartado" and a.id_evento for _, a in avaliados) else {}
     for reg, a in avaliados:
@@ -191,6 +229,8 @@ def _aplicar(sb, regra: Regra, execucao_id: str, captura: adaptadores.Captura, h
             # mudança interessa. Registra como novidade; nota, status e campos do evento ficam como estão.
             a.vigiados, a.hash_novidade = motor_regras.vigiar(regra.config, reg.campos)
             try:
+                if a.id_evento in incompletos and not _com_nota(sb, seguidos[a.id_evento]["id"]):
+                    sem_nota.add(a.id_evento)
                 n[_acompanhar(sb, regra, seguidos[a.id_evento], reg, a, mudancas, hoje)] += 1
             except Exception as e:  # noqa: BLE001
                 erros.append({"id_evento": a.id_evento, "erro": f"{type(e).__name__}: {e}"[:300]})
@@ -204,15 +244,17 @@ def _aplicar(sb, regra: Regra, execucao_id: str, captura: adaptadores.Captura, h
         else:
             selecionados += 1
             try:
-                n[_gravar_selecionado(sb, regra, execucao_id, reg, a, mudancas, hoje)] += 1
+                n[_gravar_selecionado(sb, regra, execucao_id, reg, a, mudancas, hoje, a.id_evento in incompletos)] += 1
             except Exception as e:  # noqa: BLE001 - um registro com erro não impede os demais
                 erros.append({"id_evento": a.id_evento, "erro": f"{type(e).__name__}: {e}"[:300]})
+    lidos = {a.id_evento for _, a in avaliados}
     sb.table("log_coleta").insert({
         "execucao_id": execucao_id, "source_id": regra.fonte["id"], "empresa_id": regra.empresa["id"],
         "brutos": len(captura.registros), "filtrados": selecionados, "analisados": sum(n.values()),
         "erros": len(erros), **n}).execute()
     return {**n, "brutos": len(captura.registros), "selecionados": selecionados, "descartes_por_motivo": motivos,
-            "pendencias": pendencias, "erros": erros, "novidades": mudancas}
+            "pendencias": pendencias, "erros": erros, "novidades": mudancas,
+            "gravacao_pendente": sorted({e["id_evento"] for e in erros} | (set(incompletos) - lidos) | sem_nota)}
 
 
 def _sessoes_anteriores(sb, regra: Regra) -> List[dict]:
@@ -223,9 +265,53 @@ def _sessoes_anteriores(sb, regra: Regra) -> List[dict]:
         return []
 
 
-def executar(sb, grupo: Grupo, ambiente: str, id_manifesto: str, hoje: date, sessao=None) -> List[dict]:
-    """Lê uma vez e aplica cada regra do grupo. Um resultado por regra."""
+def _recuperacao_anterior(sb, regra: Regra) -> Optional[dict]:
+    try:
+        return recuperacao.anterior(sb, regra.empresa["id"], regra.carteira["id"], regra.chave)
+    except Exception as e:  # noqa: BLE001 - sem o retrato anterior a leitura recomeça da primeira etapa
+        print(f"[regras] aviso: recuperação anterior não lida ({e})")
+        return None
+
+
+def _minimo(regra: Regra) -> Optional[int]:
+    return (regra.config.get("recuperacao") or {}).get("minimo_registros")
+
+
+def _pendencias_da_regra(aplicado: dict) -> List[dict]:
+    """Etapas 4 e 5: o que ficou sem identidade e o que não terminou de gravar."""
+    saida = [recuperacao.pendencia(recuperacao.IDENTIDADE, f"{p['id_evento'] or 'registro sem identidade'}: {p['motivo']}", False)
+             for p in aplicado["pendencias"]]
+    com_erro = {e["id_evento"] for e in aplicado["erros"]}
+    saida += [recuperacao.pendencia(recuperacao.EVIDENCIA, f"{e['id_evento']}: {e['erro']}", True) for e in aplicado["erros"]]
+    saida += [recuperacao.pendencia(recuperacao.EVIDENCIA, f"{i}: a gravação parou antes e o registro não voltou na leitura ou saiu do filtro", False)
+              for i in aplicado["gravacao_pendente"] if i not in com_erro]
+    return saida
+
+
+def _pendencias_da_falha(e: Exception, acessador: acesso.Acessador) -> List[dict]:
+    """Onde a leitura parou. O conteúdo que não abriu sai dos originais guardados; o resto fica para a próxima tentativa."""
+    ultimo = acessador.registros[-1] if acessador.registros else None
+    lido = ultimo if ultimo and ultimo["resultado"] == "ok" else None
+    partes = getattr(e, "falhas", None) or [(None, e, lido)]
+    for _, erro, reg in partes:
+        if not isinstance(erro, acesso.AcessoInterrompido):
+            acessador.descartar(reg)
+    return [recuperacao.da_falha(erro, url, reg) for url, erro, reg in partes]
+
+
+def executar(sb, grupo: Grupo, ambiente: str, id_manifesto: str, hoje: date, sessao=None, agora: Optional[datetime] = None,
+             retomar: bool = True) -> List[dict]:
+    """Lê uma vez e aplica cada regra do grupo. Um resultado por regra.
+
+    Se a última tentativa desta leitura parou numa etapa que dá para retomar, continua dela; `retomar=False` lê tudo de novo."""
     inicio = datetime.now(timezone.utc)
+    agora = agora or inicio
+    antes = {r.id: _recuperacao_anterior(sb, r) for r in grupo.regras}
+    parada = next((antes[r.id] for r in grupo.regras if retomar and recuperacao.para_retomar(
+        antes[r.id], grupo.captura, r.config["execucao"], hoje, agora)), None)
+    comum = ({k: parada[k] for k in ("id", "captura", "referencia", "inicio")} if parada
+             else recuperacao.nova(grupo.captura, hoje, agora))
+    recuperacao.limpar_antigos()
     execs = [(r, _criar_execucao(sb, r, ambiente, id_manifesto, inicio)) for r in grupo.regras]
     principal, exec_captura = execs[0]
 
@@ -237,41 +323,76 @@ def executar(sb, grupo: Grupo, ambiente: str, id_manifesto: str, hoje: date, ses
 
     base = {"captura": {"id": grupo.captura, "execucao": exec_captura}, "chamadas_ia": 0, "custo_estimado_reais": 0.0}
     saida = []
+    acessador = criar_acessador(grupo, sessao, sink, recuperacao.pasta_dos_originais(comum["id"]))
+
+    def retrato(regra: Regra, pendencias: List[dict], parou: bool, gravacao_pendente) -> dict:
+        return {**recuperacao.retrato(comum, pendencias, agora, antes[regra.id], parou, gravacao_pendente),
+                "pedidos_a_fonte": acessador.n, "originais_reaproveitados": acessador.reaproveitados}
+
     try:
-        captura = ler(grupo, hoje, sessao, sink)
+        captura = ler(grupo, hoje, acessador)
     except Exception as e:  # noqa: BLE001 - a falha é registrada em cada regra que dependia da leitura
         falha = f"{type(e).__name__}: {e}"[:500]
+        pendencias = recuperacao.sem_repeticao(_pendencias_da_falha(e, acessador), parada)
         for r, eid in execs:
+            rec = retrato(r, pendencias, True, (antes[r.id] or {}).get("gravacao_pendente") or ())
             extra = {"sessoes": sessoes.fonte_fora(_sessoes_anteriores(sb, r), falha)} if r.config.get("sessao") else {}
-            _finalizar(sb, eid, {**base, "regra": {"id": r.id, "versao": r.versao}, "falha": falha, **extra}, "falha", inicio)
-            saida.append({"regra": r.rotulo, "execucao_id": eid, "status": "falha", "falha": falha})
+            _finalizar(sb, eid, {**base, "regra": {"id": r.id, "versao": r.versao}, "falha": falha, **extra, "recuperacao": rec}, "falha", inicio)
+            saida.append({"regra": r.rotulo, "execucao_id": eid, "status": "falha", "falha": falha, "recuperacao": rec})
         return saida
+    for _, _, reg in captura.falhas:
+        acessador.descartar(reg)
     for r, eid in execs:
         totais = {**base, "regra": {"id": r.id, "versao": r.versao}, "leitura_completa": captura.completa,
                   "avisos": captura.avisos}
+        incompletos = frozenset((antes[r.id] or {}).get("gravacao_pendente") or ())
+        vazia = len(captura.registros) < (_minimo(r) or 0)
+        if vazia:
+            for reg in list(acessador.registros):
+                acessador.descartar(reg)
+        pendencias = recuperacao.sem_repeticao(
+            recuperacao.da_leitura(captura, _minimo(r), acessador.registros[-1] if acessador.registros else None), parada)
         try:
-            totais.update(_aplicar(sb, r, eid, captura, hoje))
+            aplicado = _aplicar(sb, r, eid, captura, hoje, incompletos)
+            totais.update({k: v for k, v in aplicado.items() if k != "gravacao_pendente"})
+            pendencias += _pendencias_da_regra(aplicado)
+            incompletos = aplicado["gravacao_pendente"]
             if r.config.get("sessao"):
                 totais["sessoes"] = sessoes.conferir(r.config["sessao"], [x.campos for x in captura.registros],
-                                                     _sessoes_anteriores(sb, r), hoje, captura.completa)
-            status = "parcial" if totais["erros"] or totais["pendencias"] or not captura.completa else "concluída"
+                                                     _sessoes_anteriores(sb, r), hoje, captura.completa and not vazia)
+            status = "parcial" if pendencias else "concluída"
         except Exception as e:  # noqa: BLE001 - a falha de uma regra não impede as outras
             totais["falha"], status = f"{type(e).__name__}: {e}"[:500], "falha"
+            pendencias.append(recuperacao.pendencia(recuperacao.EVIDENCIA, totais["falha"], True))
+        totais["recuperacao"] = retrato(r, pendencias, False, incompletos)
         _finalizar(sb, eid, totais, status, inicio)
         saida.append({**totais, "regra": r.rotulo, "execucao_id": eid, "status": status})
+    if all(s["recuperacao"]["situacao"] == recuperacao.CONCLUIDA for s in saida):
+        recuperacao.limpar(comum["id"])
     return saida
 
 
 def simular(grupo: Grupo, hoje: date, sessao=None, captura: Optional[adaptadores.Captura] = None) -> List[dict]:
-    """O que cada regra faria com a leitura de agora. Não escreve no banco."""
-    captura = captura or ler(grupo, hoje, sessao)
+    """O que cada regra faria com a leitura de agora, e em que etapa ela para. Não escreve no banco."""
+    agora = datetime.now(timezone.utc)
+    comum, acessador = recuperacao.nova(grupo.captura, hoje, agora), criar_acessador(grupo, sessao)
+    try:
+        captura = captura or ler(grupo, hoje, acessador)
+    except Exception as e:  # noqa: BLE001
+        rec = recuperacao.retrato(comum, _pendencias_da_falha(e, acessador), agora, parou=True)
+        return [{"regra": r.rotulo, "status": "falha", "falha": f"{type(e).__name__}: {e}"[:500], "recuperacao": rec} for r in grupo.regras]
     saida = []
     for r in grupo.regras:
         avs = [a for _, a in avaliar_registros(r, captura, hoje)]
+        pendencias = recuperacao.da_leitura(captura, _minimo(r), acessador.registros[-1] if acessador.registros else None)
+        pendencias += _pendencias_da_regra({"pendencias": [{"id_evento": a.id_evento, "motivo": a.motivo} for a in avs if a.situacao == "pendencia"],
+                                            "erros": [], "gravacao_pendente": []})
+        rec = recuperacao.retrato(comum, pendencias, agora)
+        rec["etapas"][-1] = {"etapa": recuperacao.EVIDENCIA, "situacao": "nao_iniciada"}     # a simulação não grava
         cont: Dict[str, int] = {}
         for a in avs:
             cont[a.situacao] = cont.get(a.situacao, 0) + 1
-        saida.append({"regra": r.rotulo, "brutos": len(captura.registros), "leitura_completa": captura.completa,
+        saida.append({"regra": r.rotulo, "recuperacao": rec, "brutos": len(captura.registros), "leitura_completa": captura.completa,
                       "avisos": captura.avisos, "situacoes": cont,
                       "selecionados": [{"id_evento": a.id_evento, "titulo": a.campos_evento["titulo_fato"], "pontos": a.pontos,
                                         "prioridade": a.prioridade} for a in avs if a.situacao == "selecionado"],

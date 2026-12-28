@@ -163,6 +163,12 @@ function errosRegraGenerica(cfg) {
     });
     if (obj(ev.mapa)) Object.entries(ev.mapa).filter(([, c]) => !campos.includes(c)).forEach(([k, c]) => erros.push('evento.mapa.' + k + ': campo ' + c + ' não é lido na captura'));
   }
+  if ('recuperacao' in cfg) {
+    const r = secao('recuperacao', ['conferir', 'minimo_registros']) || {}, l = r.conferir === undefined ? [] : r.conferir;
+    if (!Array.isArray(l)) erros.push('recuperacao.conferir: precisa ser uma lista');
+    else l.forEach((c, i) => erros.push(...errosCond('recuperacao.conferir[' + i + ']', c, campos)));
+    if (r.minimo_registros !== undefined && !(Number.isInteger(r.minimo_registros) && r.minimo_registros >= 1)) erros.push('recuperacao.minimo_registros: inteiro a partir de 1');
+  }
   const pon = secao('pontuacao', ['base', 'gatilhos', 'redutores', 'tetos', 'pisos']);
   const lista = (s, bloco) => {
     if (s[bloco] === undefined || Array.isArray(s[bloco])) return s[bloco] || [];
@@ -249,7 +255,7 @@ function errosConfig(cfg, catalogo, base) {
   const item = catalogo[cfg.adaptador];
   if (!item) return erros.concat('adaptador ' + cfg.adaptador + ' não existe');
   const porTipo = { modulo: ['modulos', 'herda', 'usa_filtro'], filtro: ['filtro'],
-    generico: ['captura', 'identidade', 'filtros', 'novidade', 'evento', 'pontuacao', 'encaminhamento', 'sessao'] }[item.tipo];
+    generico: ['captura', 'identidade', 'filtros', 'novidade', 'evento', 'pontuacao', 'encaminhamento', 'sessao', 'recuperacao'] }[item.tipo];
   const d = extras(cfg, ['schema', 'chave', 'adaptador', 'descricao', 'execucao', 'temas', 'enriquecimento'].concat(porTipo));
   if (d.length) erros.push('seções que não valem para ' + cfg.adaptador + ': ' + d.join(', '));
   const temas = cfg.temas === undefined ? [] : cfg.temas;
@@ -358,6 +364,7 @@ async function avaliar(cfg, campos, bandas, hoje) {
     else if (d < menosDias(hoje, j.dias_atras)) return fora('descartado', 'fora_da_janela:' + d);
     else if (d > hoje && j.incluir_futuro === false) return fora('descartado', 'data_futura:' + d);
   }
+  for (const c of (cfg.recuperacao || {}).conferir || []) if (!atende(c, campos)) return fora('pendencia', 'conferencia:' + descrever(c));
   const s = pontuar(cfg, campos), prioridade = ['A', 'B', 'C'].find(l => s.pontos >= bandas[l]) || 'D';
   return { situacao: 'selecionado', motivo: 'selecionado_pela_regra', id_evento: id, titulo: preencher(cfg.evento.titulo, campos), pontos: s.pontos, prioridade,
     na_fila: cfg.encaminhamento.prioridades_fila.includes(prioridade), memoria: s };

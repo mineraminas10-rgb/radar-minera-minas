@@ -60,6 +60,16 @@
             "id"
           ]
         },
+        "recuperacao": {
+          "conferir": [
+            {
+              "nome": "tem número do processo",
+              "campo": "numero",
+              "preenchido": true
+            }
+          ],
+          "minimo_registros": 1
+        },
         "filtros": {
           "incluir": [
             {

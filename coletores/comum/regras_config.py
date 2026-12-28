@@ -16,6 +16,7 @@ Contrato da regra (regras_evento.config_json, schema radar-regra/1):
     usa_filtro       chave da regra "filtro-editorial" que o módulo aplica (portas P1 a P12)
   regra genérica (listas em JSON, CKAN, CSV, Diário da ALMG):
     captura, identidade, filtros, novidade, evento, pontuacao, encaminhamento    ver motor_regras.py
+    recuperacao      opcional: o que conferir em cada registro e o mínimo de registros da busca (recuperacao.py)
   regra de filtro:
     filtro           conteúdo do filtro compartilhado
 
@@ -51,7 +52,7 @@ _RE_CHAVE = re.compile(r"^[a-z0-9][a-z0-9-]{2,79}$")
 _COMUNS = {"schema", "chave", "adaptador", "descricao", "execucao", "temas", "enriquecimento"}
 _POR_TIPO = {
     "modulo": {"modulos", "herda", "usa_filtro"},
-    "generico": {"captura", "identidade", "filtros", "novidade", "evento", "pontuacao", "encaminhamento", "sessao"},
+    "generico": {"captura", "identidade", "filtros", "novidade", "evento", "pontuacao", "encaminhamento", "sessao", "recuperacao"},
     "filtro": {"filtro"},
 }
 

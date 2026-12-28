@@ -92,7 +92,7 @@ def agendar(sb, c: Conjunto, agora: datetime, forcar: bool = False) -> tuple:
     decisoes, da_vez = [], []
     for r in coletoras:
         d = agenda.decidir(r.config["execucao"], agora, passadas[r.id])
-        if forcar and d.motivo in ("ronda_ja_feita", "intervalo_minimo", "tentativas_esgotadas_nesta_ronda"):
+        if forcar and d.motivo in ("ronda_ja_feita", "intervalo_minimo", "tentativas_esgotadas_nesta_ronda", "retomada_de_etapa", "aguarda_pessoa"):
             d = agenda.Decisao(True, "forcada_por_pessoa", d.atrasada, d.ultima)
         decisoes.append({"regra": r.rotulo, "regra_id": r.id, **d.como_dict()})
         if d.rodar:
@@ -177,9 +177,9 @@ def rodar(sb, dia: date, ambiente: str, linha_de_comando: Callable, empresas=Non
                         resultados.append(_rodar_modulo(g, c, ambiente, id_manifesto, simular, preparados,
                                                         linha_de_comando, chamar))
                     elif simular:
-                        resultados += [{**r, "status": "simulada"} for r in execucao_generica.simular(g, dia, sessao)]
+                        resultados += [{"status": "simulada", **r} for r in execucao_generica.simular(g, dia, sessao)]
                     else:
-                        resultados += execucao_generica.executar(sb, g, ambiente, id_manifesto, dia, sessao)
+                        resultados += execucao_generica.executar(sb, g, ambiente, id_manifesto, dia, sessao, agora, retomar=not forcar)
                 except Exception as e:  # noqa: BLE001
                     resultados += [{"regra": r.rotulo, "status": "falha", "falha": f"{type(e).__name__}: {e}"[:500]}
                                    for r in g.regras]

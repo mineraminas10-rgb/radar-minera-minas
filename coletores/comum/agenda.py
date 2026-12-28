@@ -8,7 +8,8 @@
     execucao.prioridade               1 (primeiro) a 5; padrão 3
 
 Uma ronda conta como feita quando houve leitura concluída ou parcial desde o horário dela. Falha não conta, mas só há
-MAX_TENTATIVAS por ronda: fonte fora do ar não gera consulta sem fim. Estoque ou produção abaixo da meta muda a ORDEM,
+MAX_TENTATIVAS por ronda: fonte fora do ar não gera consulta sem fim. Leitura que parou numa etapa que dá para retomar
+(recuperacao.py) volta na mesma ronda, dentro do mesmo limite; a que espera uma pessoa só volta na ronda seguinte. Estoque ou produção abaixo da meta muda a ORDEM,
 nunca cria consulta extra. Não acessa rede nem banco.
 """
 from __future__ import annotations
@@ -84,11 +85,21 @@ def ids_da_execucao(ex: dict) -> set:
     return {(t.get("regra") or {}).get("id")} | {r.get("id") for r in t.get("regras_adicionais") or []} - {None}
 
 
+def _rondas_abertas(ex: dict, agora: datetime) -> List[datetime]:
+    return [r for r in (_no_dia(agora, h) for h in ex.get("horarios") or ["00:00"]) if r <= agora]
+
+
+def inicio_da_ronda(ex: dict, agora: datetime) -> Optional[datetime]:
+    """Horário da ronda que está valendo, ou None antes da primeira do dia."""
+    return max(_rondas_abertas(ex, agora.astimezone(BRASILIA)), default=None)
+
+
 def decidir(ex: dict, agora: datetime, execucoes: Iterable[dict]) -> Decisao:
-    """`ex` = execucao da regra; `execucoes` = linhas de execucoes desta regra (inicio, status_final)."""
+    """`ex` = execucao da regra; `execucoes` = linhas de execucoes desta regra (inicio, status_final, totais)."""
     agora = agora.astimezone(BRASILIA)
-    feitas = sorted(((_instante(e["inicio"]), e.get("status_final")) for e in execucoes), key=lambda x: x[0])
-    boas = [i for i, s in feitas if s in CONCLUIDAS]
+    feitas = sorted(((_instante(e["inicio"]), e.get("status_final"), (e.get("totais") or {}).get("recuperacao") or {}) for e in execucoes),
+                    key=lambda x: x[0])
+    boas = [i for i, s, _ in feitas if s in CONCLUIDAS]
     ultima = boas[-1] if boas else None
     maximo = ex.get("intervalo_maximo_horas")
     atrasada = bool(maximo) and (ultima is None or agora - ultima > timedelta(hours=maximo))
@@ -101,17 +112,24 @@ def decidir(ex: dict, agora: datetime, execucoes: Iterable[dict]) -> Decisao:
     j = ex.get("janela")
     if j and not _no_dia(agora, j["inicio"]) <= agora <= _no_dia(agora, j["fim"]):
         return nao("fora_da_janela")
-    rondas = [_no_dia(agora, h) for h in ex.get("horarios") or ["00:00"]]
-    abertas = [r for r in rondas if r <= agora]
+    abertas = _rondas_abertas(ex, agora)
     if not abertas:
         return nao("antes_da_primeira_ronda")
-    if ultima and ultima >= abertas[-1]:
+    nesta = [(s, r) for i, s, r in feitas if i >= abertas[-1]]
+    situacao = nesta[-1][1].get("situacao") if nesta else None
+    ja_feita = bool(ultima) and ultima >= abertas[-1]
+    if ja_feita and situacao != "retomar":
         return nao("ronda_ja_feita")
+    if situacao == "precisa_de_pessoa":     # repetir não resolve: não consulta de novo nesta ronda
+        return nao("aguarda_pessoa")
     minimo = ex.get("intervalo_minimo_horas")
-    if ultima and minimo and agora - ultima < timedelta(hours=minimo):
+    so_gravar = ja_feita and nesta[-1][1].get("etapa_pendente") == "evidencia_preservada"
+    if ultima and minimo and agora - ultima < timedelta(hours=minimo) and not so_gravar:
         return nao("intervalo_minimo")
-    if sum(1 for i, s in feitas if i >= abertas[-1] and s not in CONCLUIDAS) >= MAX_TENTATIVAS:
+    if (len(nesta) if ja_feita else sum(1 for s, _ in nesta if s not in CONCLUIDAS)) >= MAX_TENTATIVAS:
         return nao("tentativas_esgotadas_nesta_ronda")
+    if situacao == "retomar":
+        return Decisao(True, "retomada_de_etapa", atrasada, ultima.isoformat() if ultima else None)
     return Decisao(True, "ronda_aberta", atrasada, ultima.isoformat() if ultima else None)
 
 

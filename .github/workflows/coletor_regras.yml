@@ -71,7 +71,7 @@ jobs:
       - run: pip install -r coletores/m6_outorgas/requirements.txt -r coletores/m8_acidentes/requirements.txt -r coletores/m9a_movimentacoes/requirements.txt
       - name: Testes das regras
         working-directory: coletores/comum
-        run: python -m unittest test_motor_regras test_adaptadores test_regra_execucao test_regras_js test_carta_paridade test_agenda test_novidades test_execucao_generica test_sessoes_emendas test_enriquecimento -v
+        run: python -m unittest test_motor_regras test_adaptadores test_regra_execucao test_regras_js test_carta_paridade test_agenda test_novidades test_execucao_generica test_sessoes_emendas test_enriquecimento test_recuperacao -v
       - name: Regras de hoje
         id: plano
         run: python coletores/coletor.py planejar-regras --empresas "$EMPRESAS" $EXTRA $AGORA $DATA || echo "::warning::há regra inválida; as válidas seguem"
@@ -101,9 +101,24 @@ jobs:
         if: ${{ matrix.adaptador == 'M9A' }}
         continue-on-error: true
         run: bash coletores/m9a_movimentacoes/cadeia_tls.sh
+      # Recuperação que parou no meio (recuperacao.py): o que a fonte já entregou volta na tentativa seguinte.
+      - name: Originais da tentativa anterior
+        if: ${{ matrix.tipo == 'generico' && inputs.simular == 'nao' }}
+        uses: actions/cache/restore@v4
+        with:
+          path: .radar-originais
+          key: originais-${{ matrix.captura }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: originais-${{ matrix.captura }}-
       - name: Rodar a captura e as regras que a usam
         env:
+          RADAR_ORIGINAIS_DIR: ${{ github.workspace }}/.radar-originais
           CAPTURA: ${{ matrix.captura }}
           AMBIENTE: ${{ inputs.ambiente }}
           SIMULAR: ${{ inputs.simular == 'nao' && inputs.incluir_em_homologacao == 'nao' && '--ambiente' || '--simular --ambiente' }}
         run: python coletores/coletor.py rodar-regras --empresas "$EMPRESAS" --captura "$CAPTURA" $EXTRA $DATA $SIMULAR "$AMBIENTE"
+      - name: Guardar os originais se a recuperação não terminou
+        if: ${{ always() && matrix.tipo == 'generico' && inputs.simular == 'nao' && hashFiles('.radar-originais/**') != '' }}
+        uses: actions/cache/save@v4
+        with:
+          path: .radar-originais
+          key: originais-${{ matrix.captura }}-${{ github.run_id }}-${{ github.run_attempt }}

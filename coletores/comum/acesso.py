@@ -90,7 +90,8 @@ class Acessador:
     def __init__(self, modulo: str, source_id: Optional[str] = None, sink: Optional[Callable[[dict], None]] = None,
                  session: Optional[requests.Session] = None, max_requisicoes: int = 200, timeout: int = 30,
                  tentativas: int = 3, espera: Callable[[float], None] = time.sleep, sem_checar_rota: bool = False,
-                 hosts_autorizados: tuple = (), cache_dir: Optional[str] = None, aceitar: Optional[str] = None):
+                 hosts_autorizados: tuple = (), cache_dir: Optional[str] = None, aceitar: Optional[str] = None,
+                 originais_dir: Optional[str] = None):
         self.modulo, self.source_id, self.sink = modulo, source_id, sink
         self.s = session or requests.Session()
         self.max_requisicoes, self.timeout, self.tentativas, self.espera = max_requisicoes, timeout, tentativas, espera
@@ -101,6 +102,9 @@ class Acessador:
         # Formato pedido à fonte: há API que responde XML quando ninguém pede JSON (Senado, ALMG).
         self.cabecalhos = {"User-Agent": USER_AGENT, **({"Accept": aceitar} if aceitar else {})}
         self.cache_dir = cache_dir or os.environ.get("RADAR_CACHE_CAPTURA") or None
+        # Originais de uma recuperação que parou no meio (recuperacao.py): valem entre rodadas, até ela terminar.
+        self.originais_dir = originais_dir
+        self._guardados: Dict[tuple, List[str]] = {}
         self.reaproveitados = 0
         self.registros: List[dict] = []
         self.barreiras: List[dict] = []
@@ -135,14 +139,21 @@ class Acessador:
             raise ForaDaRota("fora_da_rota", f"{quando}:{motivo}", reg)
 
     # -- captura única por rodada ----------------------------------------------------
-    def _caminho_cache(self, metodo: str, url: str, params, corpo) -> Optional[str]:
-        if not self.cache_dir:
-            return None
+    def _caminhos_cache(self, metodo: str, url: str, params, corpo) -> List[str]:
         chave = json.dumps([metodo, url, params or {}, corpo], sort_keys=True, ensure_ascii=False, default=str)
-        return os.path.join(self.cache_dir, sha256(chave.encode("utf-8")))
+        return [os.path.join(d, sha256(chave.encode("utf-8"))) for d in (self.originais_dir, self.cache_dir) if d]
 
-    def _do_cache(self, caminho: Optional[str], reg: dict) -> Optional["Resposta"]:
-        if not caminho or not os.path.exists(caminho + ".json"):
+    def _do_cache(self, caminhos: List[str], reg: dict) -> Optional["Resposta"]:
+        for caminho in caminhos:
+            pronta = self._ler_guardado(caminho, reg)
+            if pronta is not None:
+                self._guardar([c for c in caminhos if c != caminho and not os.path.exists(c + ".json")], reg, pronta.corpo)
+                self._guardados[(reg["url_requisitada"], reg["hash"])] = caminhos
+                return pronta
+        return None
+
+    def _ler_guardado(self, caminho: str, reg: dict) -> Optional["Resposta"]:
+        if not os.path.exists(caminho + ".json"):
             return None
         with open(caminho + ".json", encoding="utf-8") as f:
             meta = json.load(f)
@@ -151,20 +162,26 @@ class Acessador:
         if sha256(corpo) != meta["hash"]:
             return None  # arquivo incompleto ou alterado: baixa de novo
         reg.update({k: meta[k] for k in ("status_http", "url_requisitada", "url_final", "mime", "tamanho", "hash")})
-        reg["metodo_acesso"] = "reaproveitado_da_rodada"
+        da_recuperacao = self.originais_dir and os.path.dirname(caminho) == self.originais_dir
+        reg["metodo_acesso"] = "reaproveitado_da_recuperacao" if da_recuperacao else "reaproveitado_da_rodada"
         self.reaproveitados += 1
         self._fechar(reg, "ok")
         return Resposta(registro=reg, corpo=corpo, url_final=reg["url_final"], content_type=reg["mime"], status=reg["status_http"])
 
-    @staticmethod
-    def _guardar(caminho: Optional[str], reg: dict, corpo: bytes) -> None:
-        if not caminho:
-            return
-        os.makedirs(os.path.dirname(caminho), exist_ok=True)
-        with open(caminho + ".bin", "wb") as f:
-            f.write(corpo)
-        with open(caminho + ".json", "w", encoding="utf-8") as f:
-            json.dump({k: reg[k] for k in ("status_http", "url_requisitada", "url_final", "mime", "tamanho", "hash")}, f)
+    def _guardar(self, caminhos: List[str], reg: dict, corpo: bytes) -> None:
+        for caminho in caminhos:
+            os.makedirs(os.path.dirname(caminho), exist_ok=True)
+            with open(caminho + ".bin", "wb") as f:
+                f.write(corpo)
+            with open(caminho + ".json", "w", encoding="utf-8") as f:
+                json.dump({k: reg[k] for k in ("status_http", "url_requisitada", "url_final", "mime", "tamanho", "hash")}, f)
+
+    def descartar(self, reg: Optional[dict]) -> None:
+        """O conteúdo guardado não serviu (não abriu no formato combinado): a próxima tentativa pede de novo à fonte."""
+        for caminho in self._guardados.pop((reg.get("url_requisitada"), reg.get("hash")), []) if reg else []:
+            for fim in (".json", ".bin"):
+                if os.path.exists(caminho + fim):
+                    os.remove(caminho + fim)
 
     # -- GET e POST ------------------------------------------------------------------
     def get(self, url: str, params: Optional[dict] = None, metodo_acesso: str = "http_get", max_bytes: int = 50_000_000) -> Resposta:
@@ -184,7 +201,7 @@ class Acessador:
             self._fechar(reg, "limite", f"limite de {self.max_requisicoes} requisições por rodada")
             raise LimiteDeRequisicoes("limite", reg["motivo_interrupcao"], reg)
         self._checar_rota(reg, url, "url_inicial")
-        cache = self._caminho_cache(metodo, url, params, corpo_json)
+        cache = self._caminhos_cache(metodo, url, params, corpo_json)
         pronta = self._do_cache(cache, reg)
         if pronta is not None:
             return pronta
@@ -231,6 +248,7 @@ class Acessador:
                 self._fechar(reg, "erro_http", f"corpo maior que {max_bytes} bytes")
                 raise AcessoInterrompido("erro_http", reg["motivo_interrupcao"], reg)
             self._guardar(cache, reg, corpo)
+            self._guardados[(reg["url_requisitada"], reg["hash"])] = cache
             self._fechar(reg, "ok")
             return Resposta(registro=reg, corpo=corpo, url_final=r.url, content_type=ctype, status=r.status_code)
         raise AcessoInterrompido("erro_http", ultimo_erro or "falha", reg)   # pragma: no cover

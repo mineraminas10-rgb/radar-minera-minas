@@ -69,6 +69,7 @@ class Captura:
     completa: bool = True
     avisos: List[str] = field(default_factory=list)
     paginas: int = 0
+    falhas: List[tuple] = field(default_factory=list)   # (endereço, erro, acesso lido ou None): partes que não abriram
 
 
 def erros_captura(adaptador: str, captura: dict) -> List[str]:
@@ -271,6 +272,7 @@ def _listagem_expandida(captura: dict, url_fonte: str, acessador) -> Captura:
                     raise
                 except (acesso.AcessoInterrompido, ErroAdaptador) as e:
                     motivo = str(e)
+                    saida.falhas.append((url, e, r.registro if r is not None else None))
             linhas = vistos[url]
             if linhas is None and not motivo:
                 motivo = "o detalhe não abriu"
