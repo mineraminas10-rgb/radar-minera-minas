@@ -1,0 +1,35 @@
+{
+  "schema": "radar-sementes-regras/1",
+  "empresa": "minera-minas",
+  "lote": "20261228",
+  "sufixo": "regua",
+  "nota": "Versão 2 das regras de atos da ANM e de acidentes, com a régua de criticidade inteira dentro da regra da carteira (cartas/reguas). Entra como rascunho, ao lado da versão 1. Pontos, distâncias e termos dependem de validação editorial.",
+  "regras": [
+    {
+      "carteira": "3 · Direitos e regulação",
+      "fonte": "cda24b27-5a09-4b44-87f1-daa1100608d7",
+      "nome": "Movimentações de direitos minerários da ANM",
+      "tipo_evento": "movimentacao_scm_anm",
+      "chave": "movimentacoes-anm",
+      "adaptador": "M9A",
+      "carta_base": "direitos-minerarios",
+      "usa_filtro": "descoberta-p1-p12",
+      "descricao": "Atos da ANM que mudam direito minerário em Minas Gerais.",
+      "versao": 2,
+      "regua": "crit-v2-0"
+    },
+    {
+      "carteira": "2 · Emergências e geotecnia",
+      "fonte": "0beecf35-fb53-49b7-a2ca-1a503c51911e",
+      "nome": "Comunicados de acidentes da Semad",
+      "tipo_evento": "comunicado_acidente_ambiental",
+      "chave": "acidentes-semad",
+      "adaptador": "M8",
+      "carta_base": "acidentes-ambientais",
+      "usa_filtro": "descoberta-p1-p12",
+      "descricao": "Acidentes e emergências ambientais com possível vínculo minerário.",
+      "versao": 2,
+      "regua": "crit-v2-0"
+    }
+  ]
+}

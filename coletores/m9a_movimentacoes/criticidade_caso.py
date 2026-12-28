@@ -12,23 +12,39 @@ from typing import List, Optional
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "comum"))
 import criticidade as crit
+import relevancia
 
 
-def _entrada(ato, n_municipios: int) -> dict:
+def _entrada(ato, n_municipios: int, cruzamento: Optional[dict] = None, outros_documentos: Optional[list] = None) -> dict:
     return {
         "tipo_scm": ato.descricao, "data_ato": ato.data_evento, "titular": ato.empresa,
         "substancia": ato.substancia, "area_ha": ato.area_ha, "n_municipios": n_municipios,
         # o ato vem de um registro oficial do SCM (microdados da ANM): essa é a evidência oficial do caso
         "tem_evidencia": True,
+        "documentos": [{"texto": t, "origem": o} for t, o in ((ato.texto_narrativo, "texto do ato (SCM/ANM)"), (ato.descricao, "tipo do ato (SCM/ANM)")) if t]
+        + list(outros_documentos or []),
+        "cruzamento": cruzamento,
     }
 
 
-def criticidade_do_caso(atos: List, par: dict, referencia: date) -> crit.ResultadoCriticidade:
-    n_mun = len({a.municipio for a in atos if a.municipio})
+def _precisa_cruzar(r: crit.ResultadoCriticidade, par: dict) -> bool:
+    """Só consulta o mapa quando a resposta pode mudar algo: ato que a régua avalia e ainda dentro da validade."""
+    return (relevancia.aplica(par["m9a"].get("relevancia"), r.objeto, r.fase, r.empresa_grande_porte)
+            and r.idade_dias is not None and r.idade_dias <= max(par["m9a"]["atualidade_dias"].values()))
+
+
+def criticidade_do_caso(atos: List, par: dict, referencia: date, cruzador=None, documentos=None) -> crit.ResultadoCriticidade:
+    """`cruzador`: cruzamento_geografico.Cruzador, quando a régua da carteira pede impacto potencial por localização.
+    `documentos`: função processo -> trechos já guardados de outros documentos do mesmo processo (documentos_processo)."""
+    # um ato pode trazer vários municípios no mesmo campo ("Paracatu; Vazante")
+    n_mun = len({m.strip() for a in atos for m in str(a.municipio or "").split(";") if m.strip()})
     melhor = None
     melhor_chave = None
     for ato in atos:
         r = crit.classificar_m9a(_entrada(ato, n_mun), par, referencia)
+        if (cruzador or documentos) and _precisa_cruzar(r, par):
+            r = crit.classificar_m9a(_entrada(ato, n_mun, cruzador.cruzar([ato.processo]) if cruzador else None,
+                                              documentos(ato.processo) if documentos else None), par, referencia)
         chave = (par["niveis"].index(r.nivel) if r.nivel in par["niveis"] else -1, r.pontuacao, -(r.idade_dias if r.idade_dias is not None else 10 ** 9))
         if melhor is None or chave > melhor_chave:
             melhor, melhor_chave = r, chave

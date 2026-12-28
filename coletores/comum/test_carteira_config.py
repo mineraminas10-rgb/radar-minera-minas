@@ -97,5 +97,19 @@ class TestCarteiraConfig(unittest.TestCase):
         self.assertEqual(ausentes, ["score_valor_financeiro"])
 
 
+class TestCriterioDescritivo(unittest.TestCase):
+    CONFIG = {"criterios": {"triagem_inicial": "tema_fonte", "exigir_fato_novo": True, "municipio": "Itabira"}}
+
+    def test_orientacao_de_triagem_so_e_ignorada_na_coleta_por_regra(self):
+        from unittest import mock
+        ato = {"municipio": "Itabira"}
+        with mock.patch.dict(os.environ):
+            os.environ.pop("RADAR_REGRA_ID", None)
+            self.assertFalse(c.criterios_atendidos(ato, self.CONFIG)[0])        # rodada diária: como sempre foi
+        with mock.patch.dict(os.environ, RADAR_REGRA_ID="r", RADAR_REGRA_VERSAO="2"):
+            self.assertTrue(c.criterios_atendidos(ato, self.CONFIG)[0])
+            self.assertEqual(c.criterios_atendidos({"municipio": "Mariana"}, self.CONFIG), (False, ["municipio"]))    # coluna de verdade vale
+
+
 if __name__ == "__main__":
     unittest.main()

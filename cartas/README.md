@@ -90,5 +90,6 @@ Etapa 1: apagar a pasta `cartas/` e o arquivo `coletores/comum/test_carta_parida
 - Precedência: a regra vence a carta-base (só com `herda: "carta-base"`); a carteira manda nas bandas, pesos e critério; a fonte manda no endereço e em estar ativa.
 - Regra nova nasce desligada. Só liga depois de homologada; regra ligada não é editada, ganha versão nova.
 - O contrato de cada adaptador está em `coletores/comum/adaptadores.json`.
+- Régua de criticidade da carteira: a partir da `CRIT-V2.0` ela mora inteira na regra (`modulos.<módulo>.criticidade.parametros`): pesos, gatilhos, termos, recorte territorial (`m9a.recorte_territorial`), camadas de mapa e distâncias (`m9a.relevancia`). `cartas/reguas/*.json` é só o texto de partida das sementes; coleta por regra sem esses parâmetros para com erro, sem cair em valor do código. A rodada diária segue na régua em arquivo até as regras serem ativadas.
 - Ver sem gravar: `python coletores/coletor.py planejar-regras --incluir-em-homologacao` e `python coletores/coletor.py rodar-regras --simular`.
 - Gravar exige `RADAR_REGRAS_ORIGEM=supabase`. Sem ela, vale a rodada diária pelas cartas, como antes.

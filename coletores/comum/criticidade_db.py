@@ -11,13 +11,13 @@ Reclassificação automática: gravar_criticidade compara a nova classificação
 motivos, provisória, suficiência de evidência). Quando a evidência/tipo oficial entra e o resultado muda, a linha
 antiga é preservada (vigente=false) e a nova passa a vigente; o histórico nunca é apagado.
 
-Troca de versão da régua não mexe no acervo: evento M9A pontuado em outra versão não recebe a vigente (o chamador
-reclassifica com criticidade.parametros_do_evento), e no M8, cuja regra é a mesma na V1.3 e na V1.4, resultado igual
-não gera linha nova.
+Troca de versão da régua não mexe no acervo: evento M9A só é regravado na versão em que nasceu (o chamador
+reclassifica com criticidade.parametros_do_evento), e no M8, cuja regra é a mesma desde a V1.3, resultado igual não gera
+linha nova.
 """
 from typing import Optional
 
-from criticidade import VERSAO_ACERVO, VERSAO_REGRA, ResultadoCriticidade
+from criticidade import ANTERIORES_AO_ACERVO, VERSAO_ACERVO, ResultadoCriticidade
 
 
 def estagio_da_classificacao(res: ResultadoCriticidade) -> str:
@@ -64,7 +64,7 @@ def _mesma_classificacao(comp: Optional[dict], res: ResultadoCriticidade, compar
 
 def gravar_criticidade(sb, event_id: str, res: ResultadoCriticidade, empresa_id: Optional[str] = None,
                        estagio: Optional[str] = None) -> str:
-    """Devolve 'gravado', 'inalterado' ou 'preservado' (evento M9A do acervo, que não migra para a versão vigente)."""
+    """Devolve 'gravado', 'inalterado' ou 'preservado' (evento M9A pontuado em outra versão da régua)."""
     estagio = estagio or estagio_da_classificacao(res)
     atual = (sb.table("event_scores").select("id,versao_score,componentes,estagio")
              .eq("event_id", event_id).eq("vigente", True).like("versao_score", "CRIT-%").execute().data or [])
@@ -72,10 +72,11 @@ def gravar_criticidade(sb, event_id: str, res: ResultadoCriticidade, empresa_id:
             and _mesma_classificacao(atual[0].get("componentes"), res)
             and atual[0].get("estagio") == estagio):
         return "inalterado"
-    do_acervo = res.versao_regra == VERSAO_REGRA and any(a.get("versao_score") != VERSAO_REGRA for a in atual)
-    if do_acervo and res.modulo == "M9A":
+    outras = [a.get("versao_score") for a in atual if a.get("versao_score") != res.versao_regra]
+    sobe_para_o_acervo = res.versao_regra == VERSAO_ACERVO and all(v in ANTERIORES_AO_ACERVO for v in outras)
+    if outras and res.modulo == "M9A" and not sobe_para_o_acervo:
         return "preservado"
-    if (do_acervo and len(atual) == 1 and atual[0].get("versao_score") == VERSAO_ACERVO
+    if (outras and len(atual) == 1 and outras[0] not in ANTERIORES_AO_ACERVO
             and atual[0].get("estagio") == estagio
             and _mesma_classificacao(atual[0].get("componentes"), res, comparar_versao=False)):
         return "inalterado"

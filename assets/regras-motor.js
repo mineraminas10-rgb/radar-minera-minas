@@ -254,6 +254,13 @@ function errosAgenda(e) {
   return erros;
 }
 
+const trazRegua = bloco => obj(bloco) && obj(bloco.criticidade) && 'parametros' in bloco.criticidade;
+function errosRegua(adaptador, crit) {
+  const p = crit.parametros;
+  if (!obj(p)) return ['criticidade.parametros: precisa ser um objeto'];
+  return ['versao_regra', 'versao_parametros'].some(k => crit[k] !== p[k]) ? ['modulos.' + adaptador + '.criticidade: versão diferente da que está em parametros'] : [];
+}
+
 /* Erros da regra. `base` é a carta-base do módulo (cartas/base/<tema>.json); sem ela, o formato do módulo não é conferido aqui. */
 function errosConfig(cfg, catalogo, base) {
   if (!obj(cfg)) return ['a configuração precisa ser um objeto'];
@@ -286,7 +293,9 @@ function errosConfig(cfg, catalogo, base) {
   }
   const formato = (secao, corpo, herda) => {
     if (!base) return;
-    const b = secoes(base[secao]), c = secoes(corpo);
+    // Régua inteira dentro da regra (criticidade.parametros): não tem par na carta-base; a coleta confere campo a campo.
+    const semRegua = (parte, ref) => Object.fromEntries(Object.entries(parte).map(([k, v]) => [k, trazRegua(ref[k]) ? { ...v, criticidade: {} } : v]));
+    const b = secoes(semRegua(base[secao], corpo)), c = secoes(semRegua(corpo, corpo));
     Object.keys(c).filter(k => !(k in b) && !livre(k)).forEach(k => erros.push(secao + '.' + k + ': chave desconhecida para ' + item.tema));
     Object.keys(c).filter(k => k in b && b[k] !== null).forEach(k => {
       if (obj(c[k]) !== obj(b[k]) || (Array.isArray(c[k]) && !Array.isArray(b[k]))) erros.push(secao + '.' + k + ': formato diferente do esperado');
@@ -301,6 +310,7 @@ function errosConfig(cfg, catalogo, base) {
     if (!obj(cfg.modulos) || Object.keys(cfg.modulos).join() !== cfg.adaptador) return erros.concat('modulos: precisa ter exatamente o bloco ' + cfg.adaptador);
     if (![undefined, null, 'carta-base'].includes(cfg.herda)) erros.push("herda: aceito 'carta-base'");
     formato('modulos', cfg.modulos, cfg.herda === 'carta-base');
+    if (trazRegua(cfg.modulos[cfg.adaptador])) erros.push(...errosRegua(cfg.adaptador, cfg.modulos[cfg.adaptador].criticidade));
     if (item.filtro && !cfg.usa_filtro) erros.push('usa_filtro: ' + cfg.adaptador + ' aplica o filtro de descoberta; diga a chave da regra de filtro');
   } else if (item.tipo === 'generico') erros.push(...errosCaptura(item, cfg.adaptador, cfg.captura || {}), ...('sessao' in cfg ? errosSessao(cfg.sessao, camposLidos(cfg)) : []), ...errosRegraGenerica(cfg));
   else if (!obj(cfg.filtro)) erros.push('filtro: ausente');

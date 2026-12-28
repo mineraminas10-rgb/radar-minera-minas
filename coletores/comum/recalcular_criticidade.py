@@ -81,9 +81,10 @@ class FonteSupabase:
         out = []
         for l in linhas:
             comp = l.get("componentes") or {}
-            if comp.get("modulo") != "M9A":
+            # nota feita pela régua de uma carteira só é refeita por ela, nunca com os parâmetros de arquivo
+            if comp.get("modulo") != "M9A" or l.get("versao_score") not in (*c.ANTERIORES_AO_ACERVO, *c.VERSOES_DE_ARQUIVO):
                 continue
-            versao_antiga = l.get("versao_score") not in (c.VERSAO_REGRA, c.VERSAO_ACERVO)
+            versao_antiga = l.get("versao_score") in c.ANTERIORES_AO_ACERVO
             pendente = (comp.get("provisoria") or str(comp.get("criticidade", "")).startswith("POTENCIAL_")
                         or comp.get("evidencia_suficiente") is False)
             if versao_antiga or pendente:

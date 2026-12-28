@@ -161,10 +161,17 @@ class TabelasAuxiliares:
         self.titular = _titular_vigente(proc_pessoa, pessoa)
         self.substancia_vigente = _substancia_vigente(proc_substancia, substancia)
         self.municipios = _municipios_por_processo(proc_municipio, municipio)
+        self._locais = proc_municipio.merge(municipio, on="IDMunicipio", how="left")[["DSProcesso", "SGUF", "NMMunicipio"]]
 
-    def processos_em_mg(self) -> set:
-        m = self.municipios
-        return set(m.loc[m["uf_mg"] == True, "DSProcesso"])  # noqa: E712
+    def processos_no_territorio(self, ufs=("MG",), municipios=()) -> set:
+        """Processos com ao menos um município nas UFs e, se a lista vier preenchida, em um dos `municipios`."""
+        import classificacao_scm as clsf
+        m = self._locais
+        dentro = m["SGUF"].astype(str).str.upper().isin({u.upper() for u in ufs})
+        if municipios:
+            nomes = {clsf.normalizar_termo(n) for n in municipios}
+            dentro &= m["NMMunicipio"].fillna("").map(clsf.normalizar_termo).isin(nomes)
+        return set(m.loc[dentro, "DSProcesso"])
 
     def ids_evento_fora_do_escopo(self) -> set:
         """IDEvento cujo nome (dicionário Evento.txt) cai numa família excluída (Carta §2). Calculado no
@@ -249,7 +256,8 @@ def _datas_do_bloco(serie: pd.Series) -> pd.Series:
 def carregar_recorte_m9a_em_blocos(diretorio_microdados: str, tamanho_bloco: int = 500_000,
                                    max_linhas_evento: Optional[int] = None,
                                    data_minima: Optional[str] = None,
-                                   processos_permitidos: Optional[set] = None) -> tuple:
+                                   processos_permitidos: Optional[set] = None,
+                                   ufs=("MG",), municipios=()) -> tuple:
     """Lê ProcessoEvento.txt em blocos e aplica o recorte (presença em MG + exclusão de famílias fora do
     escopo) ANTES de juntar as demais tabelas — só o que está no recorte vira DataFrame enriquecido.
     Retorna (df_recorte, estatisticas). `max_linhas_evento` = modo amostra (primeiras N linhas de eventos),
@@ -263,7 +271,7 @@ def carregar_recorte_m9a_em_blocos(diretorio_microdados: str, tamanho_bloco: int
     avisos: list = []
     conferir_cabecalhos(diretorio_microdados, avisos)
     t = TabelasAuxiliares(diretorio_microdados)
-    mg = t.processos_em_mg()
+    mg = t.processos_no_territorio(ufs, municipios)     # recorte territorial da régua da carteira; padrão: MG inteiro
     fora = t.ids_evento_fora_do_escopo()
     colunas = COLUNAS_POR_ARQUIVO["ProcessoEvento.txt"]
     caminho = os.path.join(diretorio_microdados, "ProcessoEvento.txt")

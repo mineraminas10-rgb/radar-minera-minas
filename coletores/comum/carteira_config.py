@@ -13,6 +13,8 @@ import unicodedata
 from typing import Any, Mapping
 from urllib.parse import urlparse
 
+import regra_execucao
+
 
 class ErroCarteira(RuntimeError):
     """Configuração da carteira ausente, inválida ou fora do escopo da fonte."""
@@ -115,6 +117,14 @@ def carregar(sb, *, empresa_id: str, carteira_id: str, source_id: str) -> dict:
     }
 
 
+# Colunas de events que um critério de carteira pode comparar.
+COLUNAS_DE_EVENTO = frozenset((
+    "id_evento", "modulo", "data_evento", "data_publicacao", "titulo_fato", "resumo_factual", "empresa", "cnpj", "municipio",
+    "atividade", "decisao", "modalidade", "classe", "processo", "tipo_evento", "status_editorial", "revisao_humana",
+    "grau_completude", "fonte_id", "situacao_processual", "estado_processual", "empreendimento", "estrutura", "instrumento",
+    "palavras_chave", "impacto_dimensionado", "carteira_id"))
+
+
 def _normalizar(valor: Any) -> str:
     s = unicodedata.normalize("NFKD", str(valor or ""))
     s = "".join(c for c in s if not unicodedata.combining(c)).casefold()
@@ -126,8 +136,14 @@ def criterios_atendidos(contexto: Mapping[str, Any], config: Mapping[str, Any]) 
 
     Não encontrados/ausentes falham o critério e mantêm o registro para histórico;
     a chamada não remove nem altera eventos existentes.
+
+    Na coleta por regra de carteira, orientação de triagem escrita em criterio_regra ("exigir_fato_novo",
+    "aderencia_tematica"...) não é coluna de evento e não entra na comparação: ela nunca seria igual a nada e
+    arquivaria todo caso novo da carteira. Na rodada diária o comportamento é o de sempre.
     """
     criterios = config.get("criterios") or {}
+    if regra_execucao.regra_atual():
+        criterios = {k: v for k, v in criterios.items() if k in COLUNAS_DE_EVENTO}
     faltantes = []
     for campo, esperado in criterios.items():
         atual = contexto.get(campo)

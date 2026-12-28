@@ -62,6 +62,7 @@ HOSTS_OFICIAIS: Tuple[str, ...] = (
     "meioambiente.mg.gov.br",            # inclui sistemas., outorga., transparencia., ecosistemas.
     "dadosabertos.anm.gov.br",
     "app.anm.gov.br",
+    "geo.anm.gov.br",                    # SIGMINE: área dos processos (cruzamento geográfico)
     "sigbm.anm.gov.br",
     "www.gov.br",                        # só o caminho /anm/ (ver CAMINHOS_RESTRITOS)
     "in.gov.br",                         # DOU

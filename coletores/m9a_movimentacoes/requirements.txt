@@ -5,3 +5,4 @@ lxml==5.3.0              # parser usado pelo BeautifulSoup em acesso.py
 pandas==2.2.3
 supabase==2.32.0         # aceita chaves novas sb_secret_ (a 2.9.1 recusa: "Invalid API key")
 python-dateutil==2.9.0.post0
+shapely==2.0.7           # cruzamento da área do processo com camadas oficiais (comum/cruzamento_geografico.py)
