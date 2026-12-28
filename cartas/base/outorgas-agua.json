@@ -116,7 +116,11 @@
         ],
         "versao_regra": "SCORE-M6-V1",
         "teto_sem_decisao_pontos": 79,
-        "teto_vinculo_presumido_pontos": 59
+        "teto_vinculo_presumido_pontos": 59,
+        "redutor_limites_pontos": [
+          10,
+          25
+        ]
       },
       "checklist": {
         "limiar_grau_alta": 0.75,

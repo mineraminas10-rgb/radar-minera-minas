@@ -64,7 +64,7 @@ class TravasM6:
     garante isso independente da soma bruta dos componentes."""
     vinculo_apenas_presumido: bool = False          # trava de B: teto 59
     parecer_sem_decisao_ou_recurso_pendente: bool = False  # trava de A: teto 79
-    redutor_pontos: float = 0.0                     # 10 a 25, carta §43.5 (areia/registro antigo/retificação cadastral/etc.)
+    redutor_pontos: float = 0.0                     # entre REDUTOR_LIMITES, carta §43.5 (areia/registro antigo/retificação cadastral/etc.)
     motivo_redutor: str = ""
 
 
@@ -82,6 +82,9 @@ TETO_SEM_DECISAO = 79          # trava de A: parecer sem decisão ou recurso pen
 TETO_SEM_DECISAO = cartas_config.valor("outorgas-agua", "modulos.M6.score.teto_sem_decisao_pontos", TETO_SEM_DECISAO)
 TETO_VINCULO_PRESUMIDO = 59    # trava de B: vínculo mineral apenas presumido
 TETO_VINCULO_PRESUMIDO = cartas_config.valor("outorgas-agua", "modulos.M6.score.teto_vinculo_presumido_pontos", TETO_VINCULO_PRESUMIDO)
+# Redutor por areia, registro antigo ou retificação cadastral (carta §43.5): menor e maior desconto aceitos.
+REDUTOR_LIMITES = (10, 25)
+REDUTOR_LIMITES = cartas_config.valor("outorgas-agua", "modulos.M6.score.redutor_limites_pontos", REDUTOR_LIMITES)
 VERSAO_REGRA_SCORE = "SCORE-M6-V1"
 VERSAO_REGRA_SCORE = cartas_config.valor("outorgas-agua", "modulos.M6.score.versao_regra", VERSAO_REGRA_SCORE)
 
@@ -130,6 +133,8 @@ def calcular_score_m6(
     travas_aplicadas = []
 
     if travas.redutor_pontos:
+        if not REDUTOR_LIMITES[0] <= travas.redutor_pontos <= REDUTOR_LIMITES[1]:
+            raise ValueError(f"redutor de {travas.redutor_pontos} pontos fora do que a carta permite {list(REDUTOR_LIMITES)}")
         pontos_finais -= travas.redutor_pontos
         travas_aplicadas.append(f"redutor de {travas.redutor_pontos} pontos: {travas.motivo_redutor}")
 

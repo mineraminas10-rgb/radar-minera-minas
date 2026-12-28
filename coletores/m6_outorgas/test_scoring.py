@@ -105,6 +105,12 @@ class TestTravas(unittest.TestCase):
         self.assertEqual(score, 59)
         self.assertEqual(faixa, "C")
 
+    def test_redutor_fora_do_limite_da_carta_e_recusado(self):
+        componentes = {n: ComponenteScore(0, "x") for n in MAXIMOS}
+        for pontos in (-15, 5, 40):
+            with self.assertRaises(ValueError):
+                calcular_score_m6(componentes, TravasM6(redutor_pontos=pontos, motivo_redutor="x"))
+
     def test_redutor_so_reduz_nunca_aumenta(self):
         componentes = _componentes_vazios(
             materialidade_evento=ComponenteScore(10, "registro antigo")

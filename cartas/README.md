@@ -67,10 +67,12 @@ disponíveis até duas rodadas aprovadas do coletor único.
 
 Conferido em 28/12/2026. Continuam só no código:
 
-- M6: redutor de 10 a 25 pontos (`m6_outorgas/scoring.py`), previsto e hoje sem uso em nenhuma coleta.
-- M11 (ALMG): atos obrigatórios e tipos de retirada (`m11_legislativo_almg/captura.py` e `dossie.py`).
-- Prompts da IA assistida (`supabase/functions/_shared/prompts.ts`).
-- Valores padrão dos workflows (limite de casos, piso de criticidade, máximo de requisições).
+- Prompts da IA assistida (`supabase/functions/_shared/prompts.ts`): têm versão própria e só mudam com deploy da função.
+- Valores padrão dos workflows (limite de casos, piso de criticidade, máximo de requisições): são limites de execução; quem dispara pode trocar.
+
+Já saíram do código: os limites do redutor do M6 (`outorgas-agua`, `score.redutor_limites_pontos`) e os termos dos atos do M11
+(`modulos.M11.atos` e a regra da carteira). O que sobrou no M11 (`ATOS_OBRIGATORIOS` e `TIPOS_RETIRADA`) só diz quais listas
+a carta precisa trazer; nenhum termo editorial está lá.
 
 Também ficam de fora, de propósito, por serem técnicos da fonte: URLs, seletores HTML,
 expressões regulares de extração, tamanhos de download e `HOSTS_OFICIAIS`.
@@ -84,7 +86,7 @@ Etapa 1: apagar a pasta `cartas/` e o arquivo `coletores/comum/test_carta_parida
 
 ## Regras por carteira (`cartas/regras/`)
 
-`cartas/regras/<empresa>.json` descreve as regras de cada carteira. `coletores/comum/gerar_sementes_regras.py` transforma esses arquivos nas migrações `supabase/migrations_pendentes/20261226_sementes_regras_*.sql`; depois de aplicadas, a regra que vale é a do banco (`regras_evento`), editada na tela da carteira.
+`cartas/regras/<empresa>.json` descreve as regras de cada carteira. `coletores/comum/gerar_sementes_regras.py` transforma esses arquivos nas migrações `supabase/migrations_pendentes/*_sementes_regras_*.sql`; depois de aplicadas, a regra que vale é a do banco (`regras_evento`), editada na tela da carteira.
 
 - Precedência: a regra vence a carta-base (só com `herda: "carta-base"`); a carteira manda nas bandas, pesos e critério; a fonte manda no endereço e em estar ativa.
 - Regra nova nasce desligada. Só liga depois de homologada; regra ligada não é editada, ganha versão nova.

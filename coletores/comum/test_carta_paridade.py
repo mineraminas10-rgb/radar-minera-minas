@@ -117,6 +117,7 @@ MAPA = {
         ("modulos", "M6", "execucao", "max_documentos_sem_atos_tolerados"): ("m6_outorgas", "main", "MAX_DOCUMENTOS_SEM_ATOS_TOLERADOS"),
         ("modulos", "M6", "score", "teto_sem_decisao_pontos"): ("m6_outorgas", "scoring", "TETO_SEM_DECISAO"),
         ("modulos", "M6", "score", "teto_vinculo_presumido_pontos"): ("m6_outorgas", "scoring", "TETO_VINCULO_PRESUMIDO"),
+        ("modulos", "M6", "score", "redutor_limites_pontos"): ("m6_outorgas", "scoring", "REDUTOR_LIMITES"),
         ("modulos", "M6", "classificacao", "regras_verbo"): ("m6_outorgas", "signals", "_REGRAS_VERBO"),
         ("modulos", "M6", "vinculo", "termos_palavra_inteira"): ("m6_outorgas", "signals", "_TERMOS_PALAVRA_INTEIRA"),
         ("modulos", "M6", "encaminhamento", "status_por_vinculo"): ("m6_outorgas", "signals", "STATUS_POR_VINCULO"),
