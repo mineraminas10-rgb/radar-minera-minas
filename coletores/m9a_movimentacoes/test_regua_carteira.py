@@ -18,9 +18,9 @@ SEMENTES = os.path.join(AQUI, "..", "..", "cartas", "regras")
 CASOS = {   # processo: (titular, substância, municípios, texto do ato)
     "830.685/1979": ("VALE S.A.", "AREIA", ["Ouro Preto"], "alvará de pesquisa"),                       # dentro do parque
     "008.337/1960": ("VALE S.A.", "AREIA", ["Itabira"], "alvará de pesquisa"),                          # só o porte
-    "830.001/2026": ("VALE S.A.", "AREIA", ["Mariana"], "autoriza supressão de vegetação nativa"),      # impacto no texto
+    "830.001/2026": ("VALE S.A.", "AREIA", ["Mariana"], "constatada supressão de vegetação nativa"),      # impacto no texto
     "830.002/2026": ("VALE S.A.", "MINÉRIO DE FERRO", ["Itabira"], "alvará de pesquisa"),               # estratégica
-    "830.003/2026": ("Areal Pequeno Ltda", "AREIA", ["Itabira"], "autoriza supressão de vegetação"),    # empresa pequena
+    "830.003/2026": ("Areal Pequeno Ltda", "AREIA", ["Itabira"], "constatada supressão de vegetação"),    # empresa pequena
     "830.005/2026": ("VALE S.A.", "AREIA", ["Nova Lima"], "alvará de pesquisa"),                        # impacto em outro documento
     "830.004/2026": ("VALE S.A.", "MINÉRIO DE FERRO", ["Santos"], "alvará de pesquisa"),                # fora do território
 }
@@ -87,7 +87,7 @@ def _dentro():
     print("RESULTADO " + json.dumps({"scores": scores, "arquivados": sorted(p for p, s in gravados.items() if "arquivado" in s),
                                      "ids": {p: i for i, p in ids.items()}, "pedidos": mapa.pedidos,
                                      "resumo": {k: r["resumo"][k] for k in ("versao_regra_criticidade", "situacoes_de_relevancia", "cruzamento_geografico",
-                                                                             "casos_na_regua_do_acervo", "chamadas_ia", "erros", "novos")}}))
+                                                                             "casos_na_regua_do_acervo", "chamadas_ia", "erros", "novos", "criterios_da_carteira_para_triagem_humana")}}))
 
 
 class TestReguaDaCarteira(unittest.TestCase):
@@ -119,6 +119,7 @@ class TestReguaDaCarteira(unittest.TestCase):
             "830.001/2026": ["CRIT-V2.0", "ALTA", 85.0], "830.005/2026": ["CRIT-V2.0", "ALTA", 85.0], "830.685/1979": ["CRIT-V2.0", "MEDIA", 75.0], "830.002/2026": ["CRIT-V2.0", "MEDIA", 70.0],
             "008.337/1960": ["CRIT-V2.0", "BAIXA", 45.0], "830.003/2026": ["CRIT-V2.0", "BAIXA", 25.0]})
         self.assertEqual(r["arquivados"], ["008.337/1960", "830.003/2026"])
+        self.assertEqual(r["resumo"]["criterios_da_carteira_para_triagem_humana"], ["exigir_fato_novo", "triagem_inicial"])
         self.assertEqual((r["resumo"]["chamadas_ia"], r["resumo"]["erros"]), (0, 0))
         self.assertNotIn("DSProcesso = '830.003/2026'", r["pedidos"])       # empresa pequena não gasta consulta
 

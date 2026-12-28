@@ -131,6 +131,12 @@ def _normalizar(valor: Any) -> str:
     return re.sub(r"\s+", " ", s).strip()
 
 
+def criterios_descritivos(config: Mapping[str, Any]) -> list:
+    """Exigências da carteira que nenhuma coluna de evento responde. A coleta por regra não as aplica nem as esconde:
+    registra na execução, e quem confere é a triagem humana (o caso novo nasce em apuração, nunca pronto)."""
+    return sorted(k for k in (config.get("criterios") or {}) if k not in COLUNAS_DE_EVENTO) if regra_execucao.regra_atual() else []
+
+
 def criterios_atendidos(contexto: Mapping[str, Any], config: Mapping[str, Any]) -> tuple[bool, list[str]]:
     """Os critérios da tela são conjunções de igualdade exata em colunas de events.
 

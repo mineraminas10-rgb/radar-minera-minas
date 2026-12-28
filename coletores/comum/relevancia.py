@@ -26,30 +26,38 @@ def aplica(cfg: Optional[dict], objeto: str, fase: str, empresa_grande: bool) ->
     return bool(cfg) and objeto in cfg["objetos"] and fase == cfg["fase"] and (empresa_grande or not cfg["exige_empresa_grande"])
 
 
-def _impactos_no_texto(cfg: dict, textos: List[dict]) -> List[dict]:
-    """Termos de impacto afirmados nos documentos. "Sem supressão de vegetação" não conta."""
+def _impactos_no_texto(cfg: dict, textos: List[dict]) -> tuple:
+    """(afirmados, a verificar). Termo negado ("sem supressão de vegetação") não conta. Termo com ressalva por perto
+    ("risco de", "poderá", "autoriza", "alega") é hipótese, previsão, alegação ou licença: fica como indício, não como prova."""
     from criticidade import _casa, normalizar
-    achados = []
+    afirmados, a_verificar = [], []
     for t in textos:
         tokens = normalizar(t.get("texto")).split()
         for tipo in TIPOS_DE_IMPACTO:
             for termo in cfg["termos"][tipo]:
-                tamanho = len(normalizar(termo.replace("*", "")).split())
+                tamanho, indicio = len(normalizar(termo.replace("*", "")).split()), None
                 for i in range(len(tokens)):
                     antes = tokens[max(0, i - cfg["janela_negacao"]):i]
+                    depois = tokens[i + tamanho:i + tamanho + cfg["janela_negacao"]]
                     if _casa(tokens[i:i + tamanho], termo) and not any(_casa(antes, n) for n in cfg["negacoes"]):
-                        achados.append({"tipo": tipo, "termo": termo, "origem": t.get("origem"), "url": t.get("url"),
-                                        "trecho": " ".join(tokens[max(0, i - 8):i + tamanho + 8])})
-                        break
-    return achados
+                        achado = {"tipo": tipo, "termo": termo, "origem": t.get("origem"), "url": t.get("url"),
+                                        "trecho": " ".join(tokens[max(0, i - 8):i + tamanho + 8])}
+                        if not any(_casa(antes, x) or _casa(depois, x) for x in cfg["ressalvas"]):
+                            afirmados.append(achado)
+                            indicio = None
+                            break
+                        indicio = indicio or achado
+                if indicio:
+                    a_verificar.append(indicio)
+    return afirmados, a_verificar
 
 
 def avaliar(cfg: dict, criterios: dict, textos: List[dict], cruzamento: Optional[dict]) -> dict:
     """`criterios`: {mineral, area_min, varios_municipios}. `textos`: [{texto, origem}]. `cruzamento`: Cruzador.cruzar()."""
     s = cfg["situacoes"]
-    achadas = {}
+    achadas, a_verificar = {}, []
     if COMPROVADO in s:
-        impactos = _impactos_no_texto(s[COMPROVADO], textos)
+        impactos, a_verificar = _impactos_no_texto(s[COMPROVADO], textos)
         if impactos:
             achadas[COMPROVADO] = impactos
     if POTENCIAL in s and cruzamento and cruzamento["achados"]:
@@ -64,7 +72,7 @@ def avaliar(cfg: dict, criterios: dict, textos: List[dict], cruzamento: Optional
                       "camadas_lidas": [], "limitacoes": []}
     resultado = (COMPROVADO if COMPROVADO in achadas else POTENCIAL if POTENCIAL in achadas
                  else cruzamento["situacao"] if POTENCIAL in s else None)
-    return {"principal": principal, "resultado": resultado, "situacoes": achadas,
+    return {"principal": principal, "resultado": resultado, "situacoes": achadas, "indicios_a_verificar": a_verificar,
             "nivel": s[principal]["nivel"] if principal else None, "pontos": s[principal]["pontos"] if principal else None,
             "entra_na_fila": any(s[k]["entra_na_fila"] for k in achadas),
             "documentos_consultados": [t.get("origem") for t in textos],
@@ -115,8 +123,8 @@ def erros(cfg, par: dict, onde: str = "m9a.relevancia") -> List[str]:
         if not isinstance(t, dict) or set(t) != set(TIPOS_DE_IMPACTO) or not all(
                 isinstance(v, list) and v and all(isinstance(x, str) and x.strip() for x in v) for v in t.values()):
             saida.append(f"{onde}.situacoes.{COMPROVADO}.termos: listas {list(TIPOS_DE_IMPACTO)}")
-        if not isinstance(c.get("negacoes"), list) or isinstance(c.get("janela_negacao"), bool) or not isinstance(c.get("janela_negacao"), int):
-            saida.append(f"{onde}.situacoes.{COMPROVADO}: negacoes (lista) e janela_negacao (inteiro)")
+        if not isinstance(c.get("negacoes"), list) or not isinstance(c.get("ressalvas"), list) or not c["ressalvas"] or isinstance(c.get("janela_negacao"), bool) or not isinstance(c.get("janela_negacao"), int):
+            saida.append(f"{onde}.situacoes.{COMPROVADO}: negacoes e ressalvas (listas) e janela_negacao (inteiro)")
         o = c.get("outros_documentos")
         if not isinstance(o, dict) or not isinstance(o.get("usar"), bool) or not isinstance(o.get("tipos_afirmacao"), list) \
                 or not o["tipos_afirmacao"] or set(o["tipos_afirmacao"]) - set(TIPOS_DE_AFIRMACAO):

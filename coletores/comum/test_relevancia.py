@@ -42,7 +42,7 @@ class TestSituacoes(unittest.TestCase):
         self.assertEqual(r.relevancia["cruzamento"]["situacao"], geo.SEM_ACHADO)
 
     def test_cada_situacao_vale_sozinha_com_pontos_proprios(self):
-        self.assertEqual(resumo(ato(texto="Autoriza a supressão de vegetação nativa")), (rel.COMPROVADO, "ALTA", 85.0, True))
+        self.assertEqual(resumo(ato(texto="Constatada a supressão de vegetação nativa")), (rel.COMPROVADO, "ALTA", 85.0, True))
         self.assertEqual(resumo(ato(processo=NO_PARQUE)), (rel.POTENCIAL, "MEDIA", 75.0, True))     # nada escrito no ato
         self.assertEqual(resumo(ato(substancia="MINÉRIO DE FERRO")), (rel.ESTRATEGICA, "MEDIA", 70.0, True))
 
@@ -71,6 +71,15 @@ class TestSituacoes(unittest.TestCase):
         for texto in ("Pesquisa sem supressão de vegetação", "não houve contaminação do solo", "Pesquisa na comunidade de São João",
                       "Imóvel vizinho à unidade de conservação"):
             self.assertNotIn(rel.COMPROVADO, ato(texto=texto).relevancia["situacoes"], texto)
+
+    def test_hipotese_previsao_alegacao_e_licenca_ficam_como_indicio(self):
+        for texto in ("há risco de contaminação do solo", "a contaminação poderá ocorrer", "moradores alegam contaminação da água",
+                      "autoriza a supressão de vegetação nativa", "plano para evitar vazamento", "condicionante: reassentamento das famílias"):
+            r = ato(texto=texto).relevancia
+            self.assertNotIn(rel.COMPROVADO, r["situacoes"], texto)
+            self.assertTrue(r["indicios_a_verificar"], texto)
+        r = ato(texto="risco de contaminação na área. Laudo da perícia de 2026 registra que houve contaminação do solo").relevancia
+        self.assertEqual((r["principal"], r["indicios_a_verificar"]), (rel.COMPROVADO, []))
 
     def test_so_vale_para_ato_concedido_a_empresa_grande(self):
         self.assertIsNone(ato(titular="Areal do Zé Ltda", texto="contaminação").relevancia)

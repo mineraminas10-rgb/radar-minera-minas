@@ -1426,6 +1426,7 @@ function textoRelevancia(componentes){
   if (s.relevancia_estrategica) partes.push('Relevância estratégica: ' + s.relevancia_estrategica.map(c =>
     ({mineral: 'mineral estratégico', area_min: 'área acima do mínimo', varios_municipios: 'mais de um município'})[c] || c).join(', ') + '.');
   if (!partes.length) partes.push('Empresa grande, mas sem impacto comprovado, impacto potencial ou relevância estratégica.');
+  if ((r.indicios_a_verificar || []).length) partes.push('Indício a verificar, sem prova: ' + [...new Set(r.indicios_a_verificar.map(i => `“${i.trecho}”`))].join('; ') + '.');
   if (r.resultado === 'sem_sobreposicao') partes.push('Sem sobreposição nas camadas analisadas.');
   if ((r.cruzamento || {}).situacao === 'indeterminado') partes.push('Impacto pela localização indeterminado: faltou dado do mapa, a localização ainda precisa ser conferida.');
   else if (Object.keys((r.cruzamento || {}).falhas || {}).length) partes.push('Parte das camadas do mapa não respondeu.');

@@ -739,6 +739,9 @@ def run(ambiente: str = "piloto", limite: int = None, reverificar: bool = False,
             config_carteira = carteira_config.carregar(sb, empresa_id=empresa_id, carteira_id=carteira_id,
                                                        source_id=source_id)
             print(f"[M8] escopo: empresa={empresa_id} carteira={carteira_id}")
+            descritivos = carteira_config.criterios_descritivos(config_carteira)
+            if descritivos:
+                resumo["criterios_da_carteira_para_triagem_humana"] = descritivos
             print(f"[M8] regras da carteira={config_carteira['nome']!r}; bandas={config_carteira['bandas']}; pesos={len(config_carteira['pesos'])}")
             print("[M8] rota:", rotas.descricao_da_rota("M8"))
         with etapas.etapa("criar_execucao"):

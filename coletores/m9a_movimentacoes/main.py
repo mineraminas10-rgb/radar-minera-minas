@@ -472,6 +472,9 @@ def run(caminho_microdados: str, ambiente: str = "piloto", limite_casos: int = N
             config_carteira = carteira_config.carregar(sb, empresa_id=empresa_id, carteira_id=carteira_id,
                                                        source_id=source_id)
             print(f"[M9A] escopo: empresa={empresa_id} carteira={carteira_id}")
+            descritivos = carteira_config.criterios_descritivos(config_carteira)
+            if descritivos:
+                resumo["criterios_da_carteira_para_triagem_humana"] = descritivos
             print(f"[M9A] regras da carteira={config_carteira['nome']!r}; bandas={config_carteira['bandas']}; pesos={len(config_carteira['pesos'])}")
             print("[M9A] rota:", rotas.descricao_da_rota("M9A"))
         with etapas.etapa("criar_execucao"):

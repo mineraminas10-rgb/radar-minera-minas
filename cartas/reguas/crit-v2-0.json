@@ -443,7 +443,39 @@
               "decisao",
               "entendimento_orgao"
             ]
-          }
+          },
+          "ressalvas": [
+            "risco*",
+            "possivel",
+            "possiveis",
+            "possibilidade",
+            "potencial*",
+            "pode",
+            "podem",
+            "podera*",
+            "poderia*",
+            "eventual*",
+            "hipotese",
+            "caso",
+            "prevencao",
+            "prevenir",
+            "evitar",
+            "mitigar",
+            "previst*",
+            "previsao",
+            "estimad*",
+            "plano",
+            "condicionante*",
+            "suspeita",
+            "supost*",
+            "alega*",
+            "denuncia*",
+            "autoriza*",
+            "licenca",
+            "requer*",
+            "solicita*",
+            "pedido"
+          ]
         },
         "impacto_potencial": {
           "nivel": "MEDIA",
