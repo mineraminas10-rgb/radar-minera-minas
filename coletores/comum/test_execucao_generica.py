@@ -62,6 +62,19 @@ class TestExecucao(unittest.TestCase):
             self.assertEqual(rodar(sb, [item(1, nivel)])[conta], 1)
         self.assertEqual(sb.linhas("evidencias"), [])
 
+    def test_cpf_nao_fica_na_prova(self):
+        for documento, guardado in (("111.222.333-44", "***.222.333-**"), ("11122233344", "***222333**"), ("17.316.563/0001-96", "17.316.563/0001-96")):
+            with self.subTest(documento):
+                sb = Banco()
+                evento = {**CONFIG["evento"], "mapa": {"cnpj": "processo"}}
+                rodar(sb, [item(1, "Nível 1", documento)], evento=evento, novidade={"vigiar": ["processo"]})
+                trechos = [e["trecho_literal"] for e in sb.linhas("evidencias")]
+                self.assertEqual([guardado in t for t in trechos], [True, True])
+                self.assertEqual(any(documento in t for t in trechos), documento == guardado)
+                regra = SimpleNamespace(config={"evento": evento})
+                do_grupo = eg._trechos(regra, [eg.adaptadores.Registro({"processo": documento}, "u", "h", f"credor {documento}")])
+                self.assertEqual(do_grupo[0][1], f"credor {guardado}")
+
     def test_mesmo_processo_liga_ao_mais_antigo(self):
         sb = Banco()
         rodar(sb, [item(i, "Nível 1", "PA 10") for i in (1, 2, 3)])
@@ -128,7 +141,7 @@ class TestExecucao(unittest.TestCase):
 
     def test_prova_do_grupo_nao_corta_registro(self):
         membros = [eg.adaptadores.Registro({}, "u", "h", str(i % 10) * 1500) for i in range(5)]
-        partes = [t for _, t in eg._trechos(membros)]
+        partes = [t for _, t in eg._trechos(SimpleNamespace(config=CONFIG), membros)]
         self.assertEqual([len(p) for p in partes], [3001, 3001, 1500])
         self.assertEqual("\n".join(partes).split("\n"), [m.trecho for m in membros])
 

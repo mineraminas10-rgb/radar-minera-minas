@@ -101,24 +101,11 @@ jobs:
         if: ${{ matrix.adaptador == 'M9A' }}
         continue-on-error: true
         run: bash coletores/m9a_movimentacoes/cadeia_tls.sh
-      # Recuperação que parou no meio (recuperacao.py): o que a fonte já entregou volta na tentativa seguinte.
-      - name: Originais da tentativa anterior
-        if: ${{ matrix.tipo == 'generico' && inputs.simular == 'nao' }}
-        uses: actions/cache/restore@v4
-        with:
-          path: .radar-originais
-          key: originais-${{ matrix.captura }}-${{ github.run_id }}-${{ github.run_attempt }}
-          restore-keys: originais-${{ matrix.captura }}-
+      # Sem RADAR_ORIGINAIS_DIR de propósito: o repositório é público e o original pode trazer dado pessoal. Aqui a
+      # retomada registra a etapa e consulta a fonte de novo (comum/recuperacao.py).
       - name: Rodar a captura e as regras que a usam
         env:
-          RADAR_ORIGINAIS_DIR: ${{ github.workspace }}/.radar-originais
           CAPTURA: ${{ matrix.captura }}
           AMBIENTE: ${{ inputs.ambiente }}
           SIMULAR: ${{ inputs.simular == 'nao' && inputs.incluir_em_homologacao == 'nao' && '--ambiente' || '--simular --ambiente' }}
         run: python coletores/coletor.py rodar-regras --empresas "$EMPRESAS" --captura "$CAPTURA" $EXTRA $DATA $SIMULAR "$AMBIENTE"
-      - name: Guardar os originais se a recuperação não terminou
-        if: ${{ always() && matrix.tipo == 'generico' && inputs.simular == 'nao' && hashFiles('.radar-originais/**') != '' }}
-        uses: actions/cache/save@v4
-        with:
-          path: .radar-originais
-          key: originais-${{ matrix.captura }}-${{ github.run_id }}-${{ github.run_attempt }}
