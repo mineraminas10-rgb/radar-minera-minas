@@ -221,10 +221,28 @@ const LIVRES = ['tipo_marco_por_ato', 'portas_texto', 'portas_estruturadas'];
 const livre = c => c.split('.').slice(0, -1).some(p => LIVRES.includes(p));
 
 /* Mesma conferência de coletores/comum/agenda.py. */
+// Critérios de falas, respostas, posições coletivas e atos: mesmo contrato de coletores/comum/manifestacoes.py.
+function errosManifestacoes(c) {
+  const onde = 'enriquecimento.manifestacoes', cheio = x => typeof x === 'string' && !!x.trim(), sim = x => x === undefined || typeof x === 'boolean';
+  if (!obj(c)) return [onde + ': precisa ser um objeto'];
+  const textos = (x, vazia) => Array.isArray(x) && (vazia || x.length > 0) && x.every(cheio), opc = x => x === undefined || textos(x, true);
+  const unicos = l => new Set(l).size === l.length, erros = [], CLASSES = ['desdobramento', 'coletiva', 'resposta_direta', 'independente'];
+  if (extras(c, ['territorio', 'papeis', 'consequencias', 'tratamentos', 'exige_cobertura']).length) erros.push(onde + ': chaves desconhecidas');
+  const t = c.territorio, p = c.papeis, fs = obj(t) ? t.faixas : null, ts = c.tratamentos;
+  if (!obj(t) || extras(t, ['ufs', 'faixas']).length || !textos(t.ufs)) erros.push(onde + '.territorio: informe ufs e faixas');
+  if (!Array.isArray(fs) || !fs.length || fs.some(f => !obj(f) || extras(f, ['minimo', 'rotulo', 'exige_efeito_local']).length || !Number.isInteger(f.minimo) || f.minimo < 0 || !cheio(f.rotulo) || !sim(f.exige_efeito_local)) || !unicos(fs.map(f => f.minimo))) erros.push(onde + '.territorio.faixas: cada uma com minimo inteiro sem repetir, rotulo e exige_efeito_local opcional');
+  if (!obj(p) || extras(p, ['contam', 'coletivos']).length || !textos(p.contam) || !opc(p.coletivos)) erros.push(onde + '.papeis: contam e coletivos são listas de textos');
+  if (!opc(c.consequencias)) erros.push(onde + '.consequencias: lista de textos');
+  if (!sim(c.exige_cobertura)) erros.push(onde + '.exige_cobertura: verdadeiro ou falso');
+  if (!Array.isArray(ts) || !ts.length || ts.some(x => !obj(x) || extras(x, ['chave', 'rotulo', 'classes', 'papeis', 'exige_acrescimo']).length || !cheio(x.chave) || !cheio(x.rotulo) || !opc(x.classes) || (x.classes || []).some(k => !CLASSES.includes(k)) || !opc(x.papeis) || !sim(x.exige_acrescimo)) || !unicos(ts.map(x => x.chave))) erros.push(onde + '.tratamentos: cada um com chave sem repetir, rotulo e, se quiser, classes, papeis e exige_acrescimo');
+  return erros;
+}
+
 function errosEnriquecimento(c) {
   if (!obj(c)) return ['enriquecimento: precisa ser um objeto'];
   const erros = [], cheio = x => typeof x === 'string' && !!x.trim(), ETAPAS = ['reanalise', 'fontes_complementares'];
-  const d = extras(c, ['familias', 'trilhas']); if (d.length) erros.push('enriquecimento: chaves desconhecidas ' + d.join(', '));
+  const d = extras(c, ['familias', 'trilhas', 'manifestacoes']); if (d.length) erros.push('enriquecimento: chaves desconhecidas ' + d.join(', '));
+  if ('manifestacoes' in c) erros.push(...errosManifestacoes(c.manifestacoes));
   const f = c.familias === undefined ? [] : c.familias, ts = c.trilhas === undefined ? [] : c.trilhas, vistas = new Set();
   if (!Array.isArray(f) || !f.every(cheio)) erros.push('enriquecimento.familias: lista de textos');
   if (!Array.isArray(ts)) return erros.concat('enriquecimento.trilhas: precisa ser uma lista');
@@ -440,6 +458,6 @@ async function avaliarTodos(cfg, registros, bandas, hoje) {
   }
   return saida;
 }
-const api = { errosConfig, simular, avaliar, avaliarTodos, camposLidos, numero, data, DIAS, FORMAS };
+const api = { errosEnriquecimento, errosConfig, simular, avaliar, avaliarTodos, camposLidos, numero, data, DIAS, FORMAS };
 if (typeof module !== 'undefined' && module.exports) module.exports = api; else raiz.RegrasMotor = api;
 })(typeof window === 'undefined' ? globalThis : window);

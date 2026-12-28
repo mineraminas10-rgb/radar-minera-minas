@@ -11,6 +11,7 @@ As perguntas são configuração da regra (seção `enriquecimento` de radar-reg
         operacao: cronologia | mudancas | recorrencia        conta feita aqui, com a memória
         regras: [chaves], por: cnpj | processo | municipio   o que essas regras capturaram com a mesma chave
         fonte: "onde procurar"                               fica pendente até alguém responder (`respostas`)
+    manifestacoes   opcional: critérios para falas, respostas, posições coletivas e atos (manifestacoes.py)
 
 Cada trilha termina num estado: achado_comprovado, busca_sem_achado, pendente, fonte_indisponivel, vinculo_incerto ou
 nao_aplicavel. Fonte fora do ar nunca vira "sem achado", e trilha omitida não some: fica pendente.
@@ -25,6 +26,7 @@ import json
 from datetime import date, datetime, timezone
 from typing import Any, Dict, Iterable, List, Optional
 
+import manifestacoes as falas
 import novidades
 from emendas import LancamentoInvalido, centavos
 from registro_modulos import MODULOS
@@ -50,8 +52,10 @@ def erros(cfg: Any) -> List[str]:
     if not isinstance(cfg, dict):
         return ["enriquecimento: precisa ser um objeto"]
     saida = []
-    if set(cfg) - {"familias", "trilhas"}:
-        saida.append(f"enriquecimento: chaves desconhecidas {sorted(set(cfg) - {'familias', 'trilhas'})}")
+    if set(cfg) - {"familias", "trilhas", "manifestacoes"}:
+        saida.append(f"enriquecimento: chaves desconhecidas {sorted(set(cfg) - {'familias', 'trilhas', 'manifestacoes'})}")
+    if "manifestacoes" in cfg:
+        saida += falas.erros(cfg["manifestacoes"])
     familias, trilhas = cfg.get("familias", []), cfg.get("trilhas", [])
     if not isinstance(familias, list) or any(not isinstance(f, str) or not f.strip() for f in familias):
         saida.append("enriquecimento.familias: lista de textos")
@@ -231,8 +235,8 @@ def _responder(trilha: dict, resposta: dict) -> dict:
 
 
 def montar(sb, evento: dict, cfg: Optional[dict], regras: List[dict], anterior: Optional[dict] = None, etapas: Iterable[str] = ETAPAS,
-           respostas: Optional[Dict[str, dict]] = None, descartes: Iterable[dict] = ()) -> dict:
-    """Conteúdo do dossiê. Resposta de pessoa e descarte de versões anteriores são sempre levados adiante."""
+           respostas: Optional[Dict[str, dict]] = None, descartes: Iterable[dict] = (), manifestacoes: Optional[dict] = None) -> dict:
+    """Conteúdo do dossiê. Resposta de pessoa, manifestação e descarte de versões anteriores são sempre levados adiante."""
     etapas, respostas, anterior, agora = tuple(etapas), respostas or {}, anterior or {}, datetime.now(timezone.utc).isoformat(timespec="seconds")
     ev = sorted(novidades._linhas(sb, "evidencias", "*", evento["id"]), key=lambda x: str(x.get("created_at") or ""))
     marcos = novidades._linhas(sb, "timeline_processual", "*", evento["id"])
@@ -283,10 +287,26 @@ def montar(sb, evento: dict, cfg: Optional[dict], regras: List[dict], anterior: 
          "evidencias": [{"id": x["id"], "campo": x.get("campo_sustentado"), "hash": x.get("hash_evidencia"), "documento_id": x.get("documento_id")} for x in ev],
          "contraditorio": evento.get("contraditorio_disponivel") or "Não registrado: ouvir os citados antes de publicar afirmação sobre eles.",
          "descartes": list(memoria.values()), "factual_pode_seguir": bool(fatos and evento.get("url_oficial"))}
+    criterios, secao = (cfg or {}).get("manifestacoes"), anterior.get("manifestacoes")
+    if manifestacoes and not criterios:
+        raise ValueError("a regra não tem critérios para manifestações")
+    if criterios and manifestacoes:
+        _conferir_relacionados(sb, evento, manifestacoes.get("relacionados", []))
+        secao = falas.montar(criterios, manifestacoes, secao)
+    if secao:                                     # sem manifestação registrada, o dossiê fica idêntico ao de antes
+        d["manifestacoes"] = secao
     ruins = erros_do_dossie(d)
     if ruins:
         raise ValueError("; ".join(ruins))
     return d
+
+
+def _conferir_relacionados(sb, evento: dict, ids: List[str]) -> None:
+    """Só se liga ao dossiê acontecimento que existe na mesma empresa."""
+    achados = {x["id_evento"] for x in sb.table("events").select("id_evento").eq("empresa_id", evento["empresa_id"]).in_("id_evento", list(ids)).execute().data} if ids else set()
+    sobra = sorted((set(ids) - achados) | ({evento["id_evento"]} & set(ids)))
+    if sobra:
+        raise ValueError(f"evento relacionado inexistente nesta empresa, ou o próprio: {sobra}")
 
 
 def _universo(sb, evento: dict) -> int:
