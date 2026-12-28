@@ -50,7 +50,7 @@
         "arquivo": "coletores/comum/criticidade_parametros_v1_4.json",
         "versao_regra": "CRIT-V1.4",
         "versao_parametros": "CRIT-PARAMS-V1.4",
-        "sha256": "959845b8f0008c693d7ef31c5ca546b73a30828cedb73b1052448fe74bd81390",
+        "sha256": "60e1fac2236e8d24b4e402f3676d240886d14b0c954f275f2d87b7176ca8e3f1",
         "nota": "A carta-base referencia o arquivo de parâmetros de criticidade em vez de copiá-lo; o sha256 garante que é o mesmo arquivo."
       },
       "watchlist": {

@@ -1,7 +1,7 @@
 {
   "versao_parametros": "CRIT-PARAMS-V1.4",
   "versao_regra": "CRIT-V1.4",
-  "descricao": "Regra final de score editorial: incidente/impacto define até 80 pontos; porte empresarial acrescenta no máximo 20 pontos, somente quando existe fato pontuável. O porte só altera a criticidade em um caso (m9a.piso_empresa_grande_porte): alvará de pesquisa ou servidão já concedidos a empresa da lista de grande porte ficam no mínimo em MEDIA. Nos demais atos, o porte não altera criticidade, atualidade, evidência ou status editorial. Vale para eventos novos; os já pontuados seguem na versão em que foram classificados. Pontuações sem evidência consolidada continuam preliminares; classificações consolidadas recebem estágio final.",
+  "descricao": "Regra final de score editorial: incidente/impacto define até 80 pontos; porte empresarial acrescenta no máximo 20 pontos, somente quando existe fato pontuável. O porte só altera a criticidade em um caso (m9a.piso_empresa_grande_porte): alvará de pesquisa ou servidão já concedidos a empresa da lista de grande porte ficam no mínimo em MEDIA quando a matéria também é relevante (mineral estratégico, área mínima ou mais de um município). Só o porte não basta. Nos demais atos, o porte não altera criticidade, atualidade, evidência ou status editorial. Vale para eventos novos; os já pontuados seguem na versão em que foram classificados. Pontuações sem evidência consolidada continuam preliminares; classificações consolidadas recebem estágio final.",
   "niveis": [
     "ROTINA",
     "BAIXA",
@@ -43,6 +43,11 @@
         "servidao"
       ],
       "fase": "efetiva",
+      "materia_relevante": [
+        "mineral",
+        "area_min",
+        "varios_municipios"
+      ],
       "nivel": "MEDIA"
     },
     "empresas_relevantes": [

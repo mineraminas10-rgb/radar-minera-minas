@@ -117,7 +117,7 @@ class TestRodadaM9A(unittest.TestCase):
         self.assertEqual(rodar()["casos_na_regua_do_acervo"], 2)
         self.assertEqual({i for i, v in crits.items() if v == "CRIT-V1.3"}, {a, b})
 
-    def test_ato_concedido_a_empresa_grande_nao_nasce_arquivado(self):
+    def test_empresa_grande_so_entra_na_fila_com_materia_relevante(self):
         from datetime import date
         vigente = m.crit_mod.carregar_parametros()
         acervo = m.crit_mod.parametros_do_evento("CRIT-V1.3", vigente)
@@ -127,11 +127,11 @@ class TestRodadaM9A(unittest.TestCase):
             "gravar_checklist_editorial", "gravar_job_enriquecimento", "upsert_m9a_estado", "buscar_regra_evento") if hasattr(db_writer, k)}
         gravar = m.criticidade_db.gravar_criticidade
 
-        def status(tipo, titular, par, criterios=None):
+        def status(tipo, titular, par, criterios=None, area=835):
             gravados = []
             db_writer.upsert_caso_editorial = lambda sb, i, campos, *a, **k: gravados.append(campos.get("status_editorial")) or ("E", True)
             ato = m.consolidacao.Ato(processo="830.1/2026", descricao=tipo, data_evento="2026-09-01", empresa=titular,
-                                     substancia="MINÉRIO DE ZINCO", municipio="Paracatu", area_ha=100, texto_narrativo=tipo)
+                                     substancia="MINÉRIO DE ZINCO", municipio="Paracatu", area_ha=area, texto_narrativo=tipo)
             crit = m.criticidade_caso.criticidade_do_caso([ato], par, date(2026, 10, 14))
             r = self.op(SB(), "EXEC", [ato], empresa_id="EMP", crit=crit, config_carteira={**config, "criterios": criterios or {}})
             return ("arquivado" in gravados), r["motivo_fila"]
@@ -141,7 +141,8 @@ class TestRodadaM9A(unittest.TestCase):
             m.criticidade_db.gravar_criticidade = lambda *a, **k: "gravado"
             alvara, servidao = "AUT PESQ/ALVARÁ DE PESQUISA 03 ANOS PUBL", "CONC LAV/ÁREA SERVIDÃO CONCEDIDA PUBL"
             for tipo in (alvara, servidao):
-                self.assertEqual(status(tipo, "NEXA RECURSOS MINERAIS", vigente), (False, "ato_concedido_a_empresa_de_grande_porte"))
+                self.assertEqual(status(tipo, "NEXA RECURSOS MINERAIS", vigente), (False, "empresa_de_grande_porte_com_materia_relevante"))
+                self.assertEqual(status(tipo, "VALE S.A.", vigente, area=100), (True, "abaixo_das_bandas_A_B_da_carteira"))   # só o porte
                 self.assertEqual(status(tipo, "NEXA RECURSOS MINERAIS", acervo), (True, "abaixo_das_bandas_A_B_da_carteira"))
                 self.assertEqual(status(tipo, "Empresa Qualquer Ltda", vigente), (True, "abaixo_das_bandas_A_B_da_carteira"))
             self.assertTrue(status(alvara, "NEXA RECURSOS MINERAIS", vigente, {"municipio": "Itabira"})[0])   # critério da carteira vale

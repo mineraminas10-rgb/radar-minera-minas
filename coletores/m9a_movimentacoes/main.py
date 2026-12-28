@@ -104,9 +104,10 @@ def _preclassificar_carteira(atos: list, config: dict) -> dict:
 
 
 def _entra_por_porte(crit) -> bool:
-    """CRIT-V1.4: alvará ou servidão já concedidos a empresa grande entram na fila mesmo abaixo das bandas A/B da
-    carteira. Sem isso o caso novo nasceria arquivado e a criticidade MEDIA não teria efeito na seleção."""
-    return crit is not None and crit.selecionavel and any(x.startswith("empresa_grande_porte_piso_") for x in crit.motivos)
+    """CRIT-V1.4: alvará ou servidão já concedidos a empresa grande, com matéria relevante, entram na fila mesmo
+    abaixo das bandas A/B da carteira. Sem isso o caso novo nasceria arquivado e a criticidade MEDIA não teria efeito
+    na seleção. Só o porte da empresa não leva ninguém à fila."""
+    return crit is not None and crit.selecionavel and crit_mod.MOTIVO_PORTE_E_MATERIA in crit.motivos
 
 
 def processar_caso(sb, execucao_id: str, atos: list, empresa_id=None, fonte_id=None,
@@ -181,7 +182,7 @@ def processar_caso(sb, execucao_id: str, atos: list, empresa_id=None, fonte_id=N
     elif pesos_nao_aplicados:
         motivo_fila = "score_ponderado_pendente:" + ",".join(pesos_nao_aplicados)
     elif not na_banda and elegivel_fila:
-        motivo_fila = "ato_concedido_a_empresa_de_grande_porte"
+        motivo_fila = "empresa_de_grande_porte_com_materia_relevante"
     elif not na_banda:
         motivo_fila = "abaixo_das_bandas_A_B_da_carteira"
     else:

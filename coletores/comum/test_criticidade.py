@@ -81,12 +81,14 @@ def test_alvara_de_pesquisa_antigo_de_empresa_relevante_nao_e_prioridade():
 
 
 def test_alvara_recente_com_reforco_e_media():
-    r = m9a("AUT PESQ/ALVARÁ DE PESQUISA 03 ANOS PUBL", data="2026-09-01", titular="NEXA RECURSOS MINERAIS", subst="MINÉRIO DE ZINCO")
+    r = m9a("AUT PESQ/ALVARÁ DE PESQUISA 03 ANOS PUBL", data="2026-09-01", titular="NEXA RECURSOS MINERAIS", subst="MINÉRIO DE ZINCO",
+            area=835)
     assert r.nivel == "MEDIA" and r.prioridade == "C" and r.selecionavel
 
 
 def test_pedido_de_servidao_e_edital_ficam_baixa():
-    assert m9a("CONC LAV/ÁREA SERVIDÃO CONCEDIDA PUBL", data="2026-09-01", titular="USIMINAS").nivel == "MEDIA"
+    assert m9a("CONC LAV/ÁREA SERVIDÃO CONCEDIDA PUBL", data="2026-09-01", titular="USIMINAS", subst="FERRO").nivel == "MEDIA"
+    assert m9a("CONC LAV/ÁREA SERVIDÃO CONCEDIDA PUBL", data="2026-09-01", titular="USIMINAS").nivel == "BAIXA"      # só o porte
     assert m9a("AUT PESQ/ÁREA DISPONIBILIDADE PARA PESQUISA - EDITAL PUBL", data="2026-09-01").nivel == "BAIXA"
 
 
@@ -322,19 +324,26 @@ class TestGravacaoCriticidade(unittest.TestCase):
 
 
 class TestPisoEmpresaGrandePorte(unittest.TestCase):
-    """CRIT-V1.4: alvará e servidão já concedidos a empresa da lista ficam no mínimo em MEDIA."""
+    """CRIT-V1.4: alvará e servidão já concedidos a empresa da lista ficam no mínimo em MEDIA se a matéria for relevante."""
     ALVARA = "AUT PESQ/ALVARÁ DE PESQUISA 03 ANOS PUBL"
     SERVIDAO = "CONC LAV/ÁREA SERVIDÃO CONCEDIDA PUBL"
 
-    def test_concedido_a_empresa_grande_vira_media_e_entra_na_selecao(self):
+    def test_empresa_grande_com_materia_relevante_e_media(self):
         for tipo in (self.ALVARA, self.SERVIDAO):
-            r = m9a(tipo, titular="NEXA RECURSOS MINERAIS")
-            self.assertEqual((r.nivel, r.prioridade, r.selecionavel, r.pontuacao), ("MEDIA", "C", True, 70.0))
-            self.assertIn("empresa_grande_porte_piso_MEDIA", r.motivos)
+            for materia in ({"mun": 2}, {"area": 500}, {"subst": "MINÉRIO DE FERRO"}):
+                r = m9a(tipo, titular="NEXA RECURSOS MINERAIS", **materia)
+                self.assertEqual((r.nivel, r.prioridade, r.selecionavel, r.pontuacao), ("MEDIA", "C", True, 70.0), materia)
+                self.assertIn(c.MOTIVO_PORTE_E_MATERIA, r.motivos)
+
+    def test_so_o_porte_nao_basta(self):
+        for tipo in (self.ALVARA, self.SERVIDAO):
+            r = m9a(tipo, titular="VALE S.A.")
+            self.assertEqual((r.nivel, r.selecionavel), ("BAIXA", False))
+            self.assertNotIn(c.MOTIVO_PORTE_E_MATERIA, r.motivos)
 
     def test_acervo_continua_como_estava(self):
         for tipo in (self.ALVARA, self.SERVIDAO):
-            r = m9a(tipo, titular="NEXA RECURSOS MINERAIS", par=PAR_ACERVO)
+            r = m9a(tipo, titular="NEXA RECURSOS MINERAIS", mun=2, par=PAR_ACERVO)
             self.assertEqual((r.nivel, r.prioridade, r.selecionavel, r.versao_regra), ("BAIXA", "D", False, "CRIT-V1.3"))
 
     def test_o_que_nao_muda(self):
@@ -346,13 +355,14 @@ class TestPisoEmpresaGrandePorte(unittest.TestCase):
                 ("AUT PESQ/RELATORIO APROVADO PUBL", "NEXA", "2026-08-01"),                          # outro tipo de ato
                 (self.ALVARA, "NEXA", "2022-01-01"),                                                 # ato antigo
                 (self.ALVARA, "NEXA", None)):                                                        # sem data
-            r, antes = m9a(tipo, titular=titular, data=data), m9a(tipo, titular=titular, data=data, par=PAR_ACERVO)
+            r, antes = m9a(tipo, titular=titular, data=data, mun=2), m9a(tipo, titular=titular, data=data, mun=2, par=PAR_ACERVO)
             self.assertEqual((r.nivel, r.pontuacao), ("BAIXA", antes.pontuacao), tipo)
 
     def test_so_o_piso_diferencia_as_duas_versoes(self):
         novo, velho = copy.deepcopy(PAR), copy.deepcopy(PAR_ACERVO)
         self.assertEqual(novo["m9a"].pop("piso_empresa_grande_porte"),
-                         {"objetos": ["alvara_outorga", "servidao"], "fase": "efetiva", "nivel": "MEDIA"})
+                         {"objetos": ["alvara_outorga", "servidao"], "fase": "efetiva",
+                          "materia_relevante": ["mineral", "area_min", "varios_municipios"], "nivel": "MEDIA"})
         for p in (novo, velho):
             for k in ("versao_parametros", "versao_regra", "descricao"):
                 p.pop(k)

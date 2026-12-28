@@ -50,6 +50,7 @@ ESTADO_POTENCIAL_CRITICO = "POTENCIAL_CRITICO_PENDENTE_EVIDENCIA"
 ESTADO_POTENCIAL_ALTA = "POTENCIAL_ALTA_PENDENTE_EVIDENCIA"
 ESTADOS_FORA_DA_ESCALA = (ESTADO_NAO_AVALIAVEL, ESTADO_POTENCIAL_CRITICO, ESTADO_POTENCIAL_ALTA)
 ORIGEM_CURADA = "curada"
+MOTIVO_PORTE_E_MATERIA = "empresa_grande_porte_com_materia_relevante"
 
 _STOPWORDS = {"de", "da", "do", "das", "dos", "e", "em"}  # mesma normalização de classificacao_scm.normalizar_termo
 
@@ -429,10 +430,13 @@ def _classificar_m9a(entrada: dict, par: dict, referencia: date) -> ResultadoCri
                 if objeto != "outro" and objeto != "edital_disponibilidade" else None
             nivel = proposto or "BAIXA"
         piso = par9.get("piso_empresa_grande_porte")       # CRIT-V1.4; ausente nas versões anteriores
-        if (piso and emp and objeto in piso["objetos"] and fase == piso["fase"]
-                and _idx(nivel, niveis) < _idx(piso["nivel"], niveis)):
-            nivel = piso["nivel"]
-            motivos.append(f"empresa_grande_porte_piso_{nivel}")
+        if piso and emp and objeto in piso["objetos"] and fase == piso["fase"]:
+            # Só o porte não basta: a matéria também precisa ser relevante.
+            materia = {"mineral": est, "area_min": area_ok, "varios_municipios": n_mun >= 2}
+            if any(materia[m] for m in piso["materia_relevante"]):
+                motivos.append(MOTIVO_PORTE_E_MATERIA)
+                if _idx(nivel, niveis) < _idx(piso["nivel"], niveis):
+                    nivel = piso["nivel"]
         if fase == "indefinida" and _idx(nivel, niveis) > _idx(par9["teto_fase_indefinida"], niveis):
             nivel = par9["teto_fase_indefinida"]
             motivos.append(f"fase_indefinida_teto_{nivel}")

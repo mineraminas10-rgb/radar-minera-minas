@@ -191,6 +191,7 @@ class TestPendentesIncluiM9ASemCriticidade(unittest.TestCase):
         nexa = dict(ANGLO, empresa="NEXA RECURSOS MINERAIS", data_evento="2026-09-01")
         evid = [ev("descricao_tipo_evento", "AUT PESQ/ALVARÁ DE PESQUISA 03 ANOS PUBL"), ev("titular", "NEXA RECURSOS MINERAIS"),
                 ev("substancia", "MINÉRIO DE ZINCO"), ev("area_ha", "100")]
+        nexa["municipio"] = "Paracatu; Vazante"
 
         class Fonte(_Fonte):
             def pendentes(self): return [{"event_id": "A", "versao_score": "CRIT-V1.3"}, {"event_id": "B", "versao_score": None},
