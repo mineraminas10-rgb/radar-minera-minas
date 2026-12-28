@@ -13,8 +13,6 @@ import unicodedata
 from typing import Any, Mapping
 from urllib.parse import urlparse
 
-import regra_execucao
-
 
 class ErroCarteira(RuntimeError):
     """Configuração da carteira ausente, inválida ou fora do escopo da fonte."""
@@ -132,9 +130,9 @@ def _normalizar(valor: Any) -> str:
 
 
 def criterios_descritivos(config: Mapping[str, Any]) -> list:
-    """Exigências da carteira que nenhuma coluna de evento responde. A coleta por regra não as aplica nem as esconde:
-    registra na execução, e quem confere é a triagem humana (o caso novo nasce em apuração, nunca pronto)."""
-    return sorted(k for k in (config.get("criterios") or {}) if k not in COLUNAS_DE_EVENTO) if regra_execucao.regra_atual() else []
+    """Exigências da carteira que nenhuma coluna de evento responde. A coleta não as aplica nem as esconde: registra na
+    execução, e quem confere é a triagem humana (o caso novo nasce em apuração, nunca pronto)."""
+    return sorted(k for k in (config.get("criterios") or {}) if k not in COLUNAS_DE_EVENTO)
 
 
 def criterios_atendidos(contexto: Mapping[str, Any], config: Mapping[str, Any]) -> tuple[bool, list[str]]:
@@ -143,13 +141,10 @@ def criterios_atendidos(contexto: Mapping[str, Any], config: Mapping[str, Any]) 
     Não encontrados/ausentes falham o critério e mantêm o registro para histórico;
     a chamada não remove nem altera eventos existentes.
 
-    Na coleta por regra de carteira, orientação de triagem escrita em criterio_regra ("exigir_fato_novo",
-    "aderencia_tematica"...) não é coluna de evento e não entra na comparação: ela nunca seria igual a nada e
-    arquivaria todo caso novo da carteira. Na rodada diária o comportamento é o de sempre.
+    Orientação de triagem escrita em criterio_regra ("exigir_fato_novo", "aderencia_tematica"...) não é coluna de
+    evento e não entra na comparação: ela nunca seria igual a nada e arquivaria todo caso novo da carteira.
     """
-    criterios = config.get("criterios") or {}
-    if regra_execucao.regra_atual():
-        criterios = {k: v for k, v in criterios.items() if k in COLUNAS_DE_EVENTO}
+    criterios = {k: v for k, v in (config.get("criterios") or {}).items() if k in COLUNAS_DE_EVENTO}
     faltantes = []
     for campo, esperado in criterios.items():
         atual = contexto.get(campo)

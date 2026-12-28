@@ -98,17 +98,15 @@ class TestCarteiraConfig(unittest.TestCase):
 
 
 class TestCriterioDescritivo(unittest.TestCase):
-    CONFIG = {"criterios": {"triagem_inicial": "tema_fonte", "exigir_fato_novo": True, "municipio": "Itabira"}}
+    CONFIG = {"criterios": {"triagem_inicial": "tema_fonte", "exigir_fato_novo": "True", "municipio": "Itabira"}}
 
-    def test_orientacao_de_triagem_so_e_ignorada_na_coleta_por_regra(self):
-        from unittest import mock
-        ato = {"municipio": "Itabira"}
-        with mock.patch.dict(os.environ):
-            os.environ.pop("RADAR_REGRA_ID", None)
-            self.assertFalse(c.criterios_atendidos(ato, self.CONFIG)[0])        # rodada diária: como sempre foi
-        with mock.patch.dict(os.environ, RADAR_REGRA_ID="r", RADAR_REGRA_VERSAO="2"):
-            self.assertTrue(c.criterios_atendidos(ato, self.CONFIG)[0])
-            self.assertEqual(c.criterios_atendidos({"municipio": "Mariana"}, self.CONFIG), (False, ["municipio"]))    # coluna de verdade vale
+    def test_orientacao_de_triagem_nao_arquiva_e_fica_registrada(self):
+        self.assertEqual(c.criterios_atendidos({"municipio": "Itabira"}, self.CONFIG), (True, []))
+        self.assertEqual(c.criterios_descritivos(self.CONFIG), ["exigir_fato_novo", "triagem_inicial"])
+
+    def test_filtro_de_verdade_continua_valendo(self):
+        self.assertEqual(c.criterios_atendidos({"municipio": "Mariana"}, self.CONFIG), (False, ["municipio"]))
+        self.assertEqual(c.criterios_atendidos({}, self.CONFIG), (False, ["municipio"]))
 
 
 if __name__ == "__main__":
