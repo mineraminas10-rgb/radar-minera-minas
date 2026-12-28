@@ -177,7 +177,7 @@ function modelo(adaptador) {
   if (tipo === 'modulo') { c.herda = 'carta-base'; c.modulos = { [adaptador]: {} }; if (catalogo[adaptador].filtro) c.usa_filtro = (estado.filtros[0] || {}).chave || ''; }
   if (tipo === 'filtro') c.filtro = clonar(bases[catalogo[adaptador].tema].filtro);
   if (tipo === 'generico') Object.assign(c, {
-    captura: adaptador === 'json-listagem' ? { lista: '.', campos: {} } : adaptador === 'almg-diario' ? { janela_dias: 5, atos: {} } : { campos: {} },
+    captura: adaptador === 'json-listagem' ? { lista: '.', campos: {} } : adaptador === 'almg-diario' ? { janela_dias: 5, atos: {} } : adaptador === 'html-lista' ? { item: '', sem_resultado: '', campos: {} } : { campos: {} },
     identidade: { prefixo: '', campos: [] }, filtros: { incluir: [], excluir: [] }, novidade: { vigiar: [] }, evento: { tipo_evento: '', titulo: '', mapa: {}, fixos: {} },
     pontuacao: { base: 0, gatilhos: [], redutores: [], tetos: [], pisos: [] },
     encaminhamento: { status_inicial: 'em_apuracao', revisao_inicial: 'Pendente', prioridades_fila: ['A', 'B'], ia: 'clique_humano' } });

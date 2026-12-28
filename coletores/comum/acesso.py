@@ -192,6 +192,11 @@ class Acessador:
         """Consulta (somente leitura) em API que recebe os filtros no corpo. Mesmas regras de rota, barreira e registro."""
         return self._requisitar("POST", url, params, corpo, metodo_acesso, max_bytes)
 
+    def post_formulario(self, url: str, corpo: dict, params: Optional[dict] = None, metodo_acesso: str = "http_post_form",
+                        max_bytes: int = 50_000_000) -> Resposta:
+        """Busca pública que só responde a formulário (somente leitura). Mesmas regras de rota, barreira e registro."""
+        return self._requisitar("FORM", url, params, corpo, metodo_acesso, max_bytes)
+
     def _requisitar(self, metodo: str, url: str, params: Optional[dict], corpo_json: Optional[dict], metodo_acesso: str,
                     max_bytes: int) -> Resposta:
         reg = self._novo(url, params, metodo_acesso)
@@ -210,8 +215,8 @@ class Acessador:
             reg["tentativa"] = tent
             self.n += 1
             try:
-                if metodo == "POST":
-                    r = self.s.post(url, params=params, json=corpo_json, timeout=self.timeout,
+                if metodo in ("POST", "FORM"):
+                    r = self.s.post(url, params=params, **{"json" if metodo == "POST" else "data": corpo_json}, timeout=self.timeout,
                                     headers=self.cabecalhos, allow_redirects=False)
                 else:
                     r = self.s.get(url, params=params, timeout=self.timeout, headers=self.cabecalhos, allow_redirects=True)

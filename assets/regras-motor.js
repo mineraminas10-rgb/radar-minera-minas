@@ -111,9 +111,19 @@ function errosCaptura(item, nome, captura) {
     if (x.max_itens !== undefined && !(Number.isInteger(x.max_itens) && x.max_itens >= 1)) erros.push('captura.expandir.max_itens: inteiro a partir de 1');
     if (x.vazio !== undefined && !['manter', 'descartar'].includes(x.vazio)) erros.push('captura.expandir.vazio: manter ou descartar');
   }
+  Object.entries(obj(captura.recortes) ? captura.recortes : {}).forEach(([n, r]) => {
+    if (!obj(captura.campos) || !(n in captura.campos)) erros.push('captura.recortes.' + n + ': não é um campo lido');
+    try {
+      if (typeof r !== 'string') throw new Error();
+      if (new RegExp(r + '|').exec('').length !== 2) erros.push('captura.recortes.' + n + ': a expressão precisa de um grupo');
+    } catch (e) { erros.push('captura.recortes.' + n + ': expressão inválida'); }
+  });
   const p = captura.pagina;
   if (obj(p)) {
-    const d = extras(p, ['onde', 'campo', 'inicio', 'passo', 'max_paginas', 'total_paginas', 'total_registros']);
+    const html = nome === 'html-lista', parar = p.parar_antes_de;
+    const d = extras(p, ['onde', 'campo', 'inicio', 'passo', 'max_paginas'].concat(html ? ['parar_antes_de'] : ['total_paginas', 'total_registros']));
+    if (html && parar !== undefined && parar !== null && !(obj(parar) && Object.keys(parar).sort().join() === 'campo,dias' && obj(captura.campos)
+      && parar.campo in captura.campos && Number.isInteger(parar.dias) && parar.dias > 0)) erros.push('captura.pagina.parar_antes_de: campo (data lida) e dias (inteiro a partir de 1)');
     if (d.length) erros.push('captura.pagina: chaves desconhecidas ' + d.join(', '));
     if (!p.campo) erros.push('captura.pagina.campo: obrigatório');
     if (!['parametros', 'corpo'].includes(p.onde === undefined ? 'parametros' : p.onde)) erros.push("captura.pagina.onde: use 'parametros' ou 'corpo'");
@@ -338,7 +348,7 @@ function lerAmostra(cfg, texto) {
     return linhas.slice(1).map(l => { const v = partir(l); return Object.fromEntries(Object.entries(c.campos).map(([n, col]) => [n, cab.includes(col) ? v[cab.indexOf(col)] ?? null : null])); });
   }
   const bruto = JSON.parse(texto), caminho = cfg.adaptador === 'ckan-datastore' ? 'result.records' : (c.lista || '.');
-  if (cfg.adaptador === 'almg-diario') { if (!Array.isArray(bruto)) throw new Error('cole uma lista de atos já lidos'); return bruto; }
+  if (['almg-diario', 'html-lista'].includes(cfg.adaptador)) { if (!Array.isArray(bruto)) throw new Error('cole uma lista de registros já lidos, em JSON'); return bruto; }
   let lista = Array.isArray(bruto) && caminho !== '.' ? bruto : noCaminho(bruto, caminho);
   if (obj(lista)) lista = [lista];
   if (!Array.isArray(lista)) throw new Error('não há lista em "' + caminho + '" nesta amostra');

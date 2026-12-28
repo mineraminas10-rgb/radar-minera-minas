@@ -17,8 +17,8 @@ class Sessao:
     def __init__(self, responder):
         self.responder, self.pedidos = responder, []
 
-    def _pedir(self, url, params=None, json=None, **_):
-        self.pedidos.append({"url": url, "params": dict(params or {}), "corpo": dict(json or {})})
+    def _pedir(self, url, params=None, json=None, data=None, **_):
+        self.pedidos.append({"url": url, "params": dict(params or {}), "corpo": dict(json or data or {})})
         r = self.responder(self.pedidos[-1])
         status, corpo = r if isinstance(r, tuple) else (200, r)
         dados = corpo if isinstance(corpo, bytes) else __import__("json").dumps(corpo).encode()
@@ -188,6 +188,66 @@ class TestZipDatasEPedidoDeJson(unittest.TestCase):
         self.assertEqual(ad.CATALOGO["json-listagem"]["aceitar"], "application/json")
         self.assertEqual(acesso.Acessador("X", aceitar="application/json").cabecalhos["Accept"], "application/json")
         self.assertNotIn("Accept", acesso.Acessador("X").cabecalhos)
+
+
+class TestHtml(unittest.TestCase):
+    """Os dois formatos lidos ao vivo em 28/12/2026: tabela da Semad e busca por formulário da Câmara de BH."""
+    TABELA = """<div class="summary">A exibir</div><table><thead><tr><th>Município</th></tr></thead><tbody>%s</tbody></table>"""
+    LINHA = """<tr data-key="%d"><td>Acaiaca</td><td>A-02-09-7-Extração de rocha</td><td>%s</td><td><a href="/licenciamento/site/view-externo?id=%d">Visualizar</a></td></tr>"""
+    CAPTURA = {"item": "table tbody tr[data-key]", "sem_resultado": "Nenhum resultado foi encontrado", "campos": {
+        "id": "@data-key", "municipio": "td:nth-of-type(1)", "codigo": "td:nth-of-type(2)", "publicacao": "td:nth-of-type(3)", "link": "a@href"},
+        "recortes": {"codigo": r"^([A-H]-\d{2}-\d{2}-\d)"}}
+
+    def test_tabela_com_recorte_link_absoluto_e_parada_por_data(self):
+        datas = {1: "24/12/2026", 2: "01/09/2026", 3: "01/01/2020"}
+        c, s = ler("html-lista", {**self.CAPTURA, "pagina": {"campo": "page", "parar_antes_de": {"campo": "publicacao", "dias": 60}}},
+                   lambda p: (self.TABELA % (self.LINHA % (p["params"]["page"], datas[p["params"]["page"]], 7))).encode())
+        self.assertEqual((len(s.pedidos), c.completa), (2, True))
+        self.assertEqual(c.registros[0].campos, {"id": "1", "municipio": "Acaiaca", "codigo": "A-02-09-7", "publicacao": "24/12/2026",
+                                                 "link": "https://dados.exemplo.gov.br/licenciamento/site/view-externo?id=7"})
+
+    def test_formulario_com_rotulos(self):
+        html = """<ul class='lista-pesquisas'><li><h3><span class='detalhar' data-caminho='https://x/proposicao?id=9'>Requerimento de Comissão - 4409/2026</span></h3>
+          <div><p><strong>Autoria: </strong>Ver.(a) Fulana</p><p><strong>Solicitação: </strong>Pedido de informação</p></div></li></ul>"""
+        c, s = ler("html-lista", {"metodo": "POST", "corpo": {"ano": "{hoje:%Y}"}, "item": "ul.lista-pesquisas > li", "sem_resultado": "Nenhum resultado encontrado",
+                                  "campos": {"titulo": "h3 span.detalhar", "id": "h3 span@data-caminho", "autoria": "Autoria:", "pedido": "Solicitação:", "fase": "Fase Atual:"},
+                                  "recortes": {"id": r"id=(\w+)"}}, lambda p: html.encode())
+        self.assertEqual(s.pedidos[0]["corpo"], {"ano": "2026"})
+        self.assertEqual(c.registros[0].campos, {"titulo": "Requerimento de Comissão - 4409/2026", "id": "9", "autoria": "Ver.(a) Fulana",
+                                                 "pedido": "Pedido de informação", "fase": None})
+
+    def test_vazio_dito_pela_pagina_nao_e_formato_mudado(self):
+        c, _ = ler("html-lista", self.CAPTURA, lambda p: b"<div>Nenhum resultado foi encontrado.</div>")
+        self.assertEqual((c.registros, c.completa), ([], True))
+        for corpo in (b"<div>pagina nova</div>", "<table><tbody><tr data-key=''><td></td></tr></tbody></table>".encode()):
+            with self.assertRaises(ad.ErroAdaptador):
+                ler("html-lista", {**self.CAPTURA, "campos": {"municipio": "td:nth-of-type(1)"}, "recortes": {}}, lambda p: corpo)
+
+    def test_ultima_pagina_repetida_encerra_e_limite_marca_incompleta(self):
+        c, _ = ler("html-lista", {**self.CAPTURA, "pagina": {"campo": "page", "max_paginas": 5}},
+                   lambda p: (self.TABELA % (self.LINHA % (min(p["params"]["page"], 2), "24/12/2026", 7))).encode())
+        self.assertEqual((len(c.registros), c.completa), (2, True))
+        c, _ = ler("html-lista", {**self.CAPTURA, "pagina": {"campo": "page", "max_paginas": 2}},
+                   lambda p: (self.TABELA % (self.LINHA % (p["params"]["page"], "24/12/2026", 7))).encode())
+        self.assertEqual((len(c.registros), c.completa), (2, False))
+
+    def test_json_dentro_da_pagina(self):
+        cap = {"elemento": "params", "lista": "jsonArray", "campos": {"id": "urlTitle"}}
+        c, _ = ler("json-listagem", cap, lambda p: b'<html><script id="params" type="application/json">{"jsonArray":[{"urlTitle":"a-1"}]}</script></html>')
+        self.assertEqual(c.registros[0].campos["id"], "a-1")
+        with self.assertRaises(ad.ErroAdaptador):
+            ler("json-listagem", cap, lambda p: b"<html></html>")
+
+    def test_data_relativa_no_endereco_do_detalhe(self):
+        cap = {"lista": "list", "campos": {"id": "id"}, "expandir": {"url": URL + "/{id}/{hoje-30:%Y}/{hoje-30:%m}", "lista": "list", "campos": {"valor": "v"}}}
+        self.assertEqual(ad.erros_captura("json-listagem", cap), [])
+        _, s = ler("json-listagem", cap, lambda p: {"list": [{"id": 5, "v": 1}]})
+        self.assertTrue(s.pedidos[1]["url"].endswith("/5/2026/11"))
+
+    def test_configuracao_errada_e_recusada(self):
+        for extra, trecho in (({"recortes": {"nao": "(a)"}}, "não é um campo"), ({"recortes": {"id": "a"}}, "um grupo"),
+                              ({"pagina": {"campo": "p", "parar_antes_de": {"campo": "x", "dias": 1}}}, "parar_antes_de"), ({"sem_resultado": ""}, "obrigatório")):
+            self.assertTrue(any(trecho in e for e in ad.erros_captura("html-lista", {**self.CAPTURA, **extra})), extra)
 
 
 if __name__ == "__main__":
