@@ -206,6 +206,7 @@ class TestReguaNaRegra(unittest.TestCase):
         for r in regras:
             cfg = gerar_sementes_regras.configuracao(r)
             self.assertEqual(regras_config.erros_config(cfg), [])
+            self.assertEqual(cfg["temas"], r["temas"])
             crit = cfg["modulos"][r["adaptador"]]["criticidade"]
             self.assertEqual((r["versao"], crit["parametros"]), (2, PAR))
             crit["versao_regra"] = "CRIT-V9"
