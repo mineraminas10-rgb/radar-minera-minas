@@ -1,4 +1,4 @@
--- PENDENTE: não aplicada em produção. Desfaz com 20261229_funcoes_sem_acesso_anonimo_rollback.sql.
+-- APLICADA em produção em 28/12/2026 pelo SQL Editor, com autorização da Raphaela. Não reaplicar. Desfaz com 20261229_funcoes_sem_acesso_anonimo_rollback.sql.
 --
 -- Por que: no catálogo de produção (28/12/2026, só leitura) cinco funções aceitam execução sem login. Duas rodam com o acesso
 -- do dono do banco e respondem, a quem souber o id do evento, se ele tem exceção de revisão e o que impede a publicação:

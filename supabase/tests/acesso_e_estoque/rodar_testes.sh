@@ -27,4 +27,4 @@ $P -At -F ' | ' -c "select case when ok then 'ok   ' else 'FALHA' end, nome, cas
 grep "ERROR" "$TMP/erros.txt" && { echo "HÁ ERRO DE SQL"; exit 1; } || true
 if $P -f "$MIG/20261229_estoque_diversidade_rollback.sql" 2>"$TMP/rb"; then echo "FALHA: rollback apagou escolha editorial"; exit 1; else grep -q rollback_recusado "$TMP/rb" && echo "OK: rollback recusado com mínimo de temas configurado"; fi
 echo "== $($P -At -c "select count(*) from t.res") testes, $($P -At -c "select count(*) from t.res where not ok") falhas"
-[ "$($P -At -c "select count(*) from t.res where not ok")" = 0 ] && [ "$($P -At -c "select count(*) from t.res")" = 34 ]
+[ "$($P -At -c "select count(*) from t.res where not ok")" = 0 ] && [ "$($P -At -c "select count(*) from t.res")" = 48 ]

@@ -1,13 +1,17 @@
 -- Desfaz 20261229_estoque_diversidade.sql: volta a carteira_metas_salvar de 20261227 e retira a medição por tema.
--- Recusa se alguém já configurou um mínimo de temas diferente do padrão, para não apagar escolha editorial.
+-- Recusa se já há escolha editorial ou registro gravado, para não apagar trabalho de ninguém.
 begin;
 do $$ begin
-  if exists (select 1 from public.carteira_metas where min_temas_estoque <> 3) then
-    raise exception 'rollback_recusado: há carteira com mínimo de temas configurado';
+  if exists (select 1 from public.carteira_metas where min_temas_estoque is not null or prioridade_obrigatoria is not null)
+     or exists (select 1 from public.carteira_temas where estoque_minimo is not null or participacao_maxima is not null)
+     or exists (select 1 from public.carteira_estoque_registros) then
+    raise exception 'rollback_recusado: há carteira com diversidade configurada ou déficit registrado';
   end if;
 end $$;
-drop function if exists public.carteira_estoque_diversidade(uuid);
-alter table public.carteira_metas drop column if exists min_temas_estoque;
+drop function if exists public.carteira_estoque_registrar(uuid, text), public.carteira_estoque_diversidade(uuid);
+drop table if exists public.carteira_estoque_registros;
+alter table public.carteira_temas drop column if exists estoque_minimo, drop column if exists participacao_maxima;
+alter table public.carteira_metas drop column if exists min_temas_estoque, drop column if exists prioridade_obrigatoria;
 create or replace function public.carteira_metas_salvar(p_carteira uuid, p_metas jsonb)
 returns jsonb language plpgsql security definer set search_path to 'public', 'pg_catalog' as $f$
 declare v public.carteira_metas; a public.carteira_metas; v_extra text;
