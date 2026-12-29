@@ -11,6 +11,7 @@ Seções da regra (config_json):
   evento        {"tipo_evento", "titulo": "Processo {numero}", "mapa": {"municipio": "campo"}, "fixos": {}, "url": "..."}
   pontuacao     {"base": 0, "gatilhos": [{"nome", "quando": cond, "pontos"}], "redutores": [...],
                  "tetos": [{"nome", "quando": cond, "maximo"}], "pisos": [{"nome", "quando": cond, "minimo"}]}
+                 "impacto": {...} opcional: só o impacto que o texto comprova pontua; gatilhos e redutores viram ajuste (impacto.py)
   encaminhamento {"status_inicial": "em_apuracao", "revisao_inicial": "Pendente",
                   "prioridades_fila": ["A", "B"], "ia": "nunca|clique_humano"}
   recuperacao   {"conferir": [cond], "minimo_registros": 1}                 opcional: o que prova que o ato é o procurado e
@@ -31,6 +32,8 @@ import unicodedata
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta, timezone
 from typing import Any, Dict, List, Mapping, Optional
+
+import impacto
 
 STATUS_INICIAIS = ("novo", "em_apuracao", "rascunho")   # coleta nunca publica nem libera
 IA_ACEITA = ("nunca", "clique_humano")                  # chamada paga automática não existe
@@ -234,8 +237,10 @@ def erros_regra_generica(config: dict) -> List[str]:
     minimo = rec.get("minimo_registros", 1)
     if isinstance(minimo, bool) or not isinstance(minimo, int) or minimo < 1:
         erros.append("recuperacao.minimo_registros: inteiro a partir de 1")
-    pon = secao("pontuacao", {"base", "gatilhos", "redutores", "tetos", "pisos"})
+    pon = secao("pontuacao", {"base", "gatilhos", "redutores", "tetos", "pisos", "impacto"})
     if pon:
+        if "impacto" in pon:
+            erros += impacto.erros(pon["impacto"], pon, campos)
         b = pon.get("base", 0)
         if isinstance(b, bool) or not isinstance(b, (int, float)) or not 0 <= b <= 100:
             erros.append("pontuacao.base: entre 0 e 100")
@@ -310,13 +315,16 @@ def pontuar(config: dict, campos: Mapping[str, Any]) -> tuple:
     gat = {g["nome"]: g["pontos"] for g in p.get("gatilhos", []) if atende(g["quando"], campos)}
     red = {g["nome"]: g["pontos"] for g in p.get("redutores", []) if atende(g["quando"], campos)}
     pontos += sum(gat.values()) + sum(red.values())
+    imp = impacto.avaliar(p["impacto"], campos) if p.get("impacto") else None
+    if imp:  # o ato, o porte e o valor sozinhos valem zero: só ajustam a nota do impacto que o texto comprova
+        pontos = imp["pontos"] + min(float(p["impacto"]["ajuste_maximo"]), pontos) if imp["resultado"] == impacto.COMPROVADO else 0.0
     tetos = {g["nome"]: g["maximo"] for g in p.get("tetos", []) if atende(g["quando"], campos)}
     pisos = {g["nome"]: g["minimo"] for g in p.get("pisos", []) if atende(g["quando"], campos)}
     if tetos:
         pontos = min(pontos, min(tetos.values()))
     if pisos:  # o piso prevalece sobre o teto, como no M9A
         pontos = max(pontos, max(pisos.values()))
-    return max(0.0, min(100.0, pontos)), {"base": p.get("base", 0), "gatilhos": gat, "redutores": red, "tetos": tetos, "pisos": pisos}
+    return max(0.0, min(100.0, pontos)), {"base": p.get("base", 0), "gatilhos": gat, "redutores": red, "tetos": tetos, "pisos": pisos, **({"impacto": imp} if imp else {})}
 
 
 def vigiar(config: dict, campos: Mapping[str, Any]) -> tuple:
@@ -399,5 +407,6 @@ def montar(config: dict, ide: str, campos: Mapping[str, Any], bandas: Mapping[st
     vigiados, impressao = vigiar(config, campos)
     memoria["elegibilidade_fila_editorial"] = {
         "selecionavel": na_fila, "prioridade": prioridade, "ia": enc["ia"],
-        "motivo": "prioridade_da_regra_na_fila" if na_fila else "abaixo_das_prioridades_da_fila"}
+        "motivo": ("prioridade_da_regra_na_fila" if na_fila else "comprovar_causa_e_consequencia"
+                   if (memoria.get("impacto") or {}).get("resultado") == impacto.A_APURAR else "abaixo_das_prioridades_da_fila")}
     return Avaliacao("selecionado", motivo, ide, gravar, pontos, prioridade, memoria, impressao, vigiados)
