@@ -20,6 +20,7 @@ from typing import List, Optional
 from dados_pessoais import sem_cpf
 
 CAMPO = "novidade_material"
+CAMPO_TIPO = "descricao_tipo_evento"
 MAX_TRECHO = 2000
 PAGINA = 1000
 
@@ -34,6 +35,7 @@ class Fato:
     hash_documento: Optional[str] = None
     tipo_marco: str = "documento"          # vocabulário fechado de timeline_processual
     orgao: Optional[str] = None
+    tipo_oficial: Optional[str] = None     # nome do ato no dicionário da fonte; separa atos com o mesmo texto e a mesma data
     identidade: Optional[str] = None       # quando a fonte prova que é outro documento (hash); dispensa comparar o texto
 
 
@@ -74,6 +76,7 @@ def conhecido(sb, evento: dict) -> dict:
     trechos = {(_normal(sem_cpf(t["trecho_literal"])), str(t.get("data_marco") or "")[:10] or None) for t in tl if t.get("trecho_literal")}
     trechos |= {(_normal(sem_cpf(x["trecho_literal"])), None) for x in ev if x.get("trecho_literal") and x["id"] not in com_marco}
     return {"trechos": trechos,
+            "tipos": {_normal(x["trecho_literal"]) for x in ev if x.get("campo_sustentado") == CAMPO_TIPO and x.get("trecho_literal")},
             "impressoes": {x["hash_evidencia"] for x in ev if x.get("campo_sustentado") == CAMPO and x.get("hash_evidencia")},
             "ultima_data": max(datas, default=None), "criado_em": str(evento.get("created_at") or "")[:10] or None}
 
@@ -104,6 +107,29 @@ def separar(fatos: List[Fato], sabido: dict, event_id: str) -> dict:
             vistos.add(marca)
             saida["novos"].append(f)
     return saida
+
+
+def _outro_tipo(fato: Fato, sabido: dict) -> bool:
+    """Texto e data iguais ("Arquivo: rel_226-2024.txt") podem ser atos diferentes do mesmo despacho: o tipo oficial separa."""
+    return bool(fato.tipo_oficial and sabido["tipos"] and _normal(fato.tipo_oficial) not in sabido["tipos"])
+
+
+def atos_novos(sb, evento: dict, fatos: List[Fato]) -> List[int]:
+    """Posições dos fatos que o evento ainda não conhece. Só leitura."""
+    sabido = conhecido(sb, evento)
+    separados = separar(fatos, sabido, evento["id"])
+    return [i for i, f in enumerate(fatos) if any(f is n for n in separados["novos"])
+            or (_outro_tipo(f, sabido) and any(f is n for n in separados["repetidos"]))]
+
+
+def evento_do_mesmo_ato(sb, candidatos: List[dict], fatos: List[Fato]) -> Optional[dict]:
+    """Entre eventos do mesmo processo, o que já tem TODOS estes atos na linha do tempo (mesmo texto, data e tipo oficial)."""
+    for evento in candidatos:
+        sabido = conhecido(sb, evento)
+        trechos = {(t, d) for t, d in sabido["trechos"] if d}
+        if fatos and all(f.data and _ja_registrado(f, trechos) and not _outro_tipo(f, sabido) for f in fatos):
+            return evento
+    return None
 
 
 def _documento(sb, evento: dict, fato: Fato, empresa_id: str) -> Optional[str]:

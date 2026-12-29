@@ -19,6 +19,7 @@ from supabase import create_client, Client
 import classificacao_scm as clsf
 import cartas_config  # classificacao_scm já colocou coletores/comum no caminho
 import dados_pessoais
+import nota_estavel
 import regra_execucao
 
 MODULO = "M9A_anm_movimentacoes"
@@ -201,6 +202,23 @@ def listar_versoes_criticidade_m9a(sb: Client, empresa_id: str, pagina: int = 10
     return {e["id_evento"]: versoes.get(e["id"]) for e in eventos if e.get("id_evento")}
 
 
+def listar_eventos_por_processo(sb: Client, empresa_id: str, pagina: int = 1000) -> dict:
+    """{processo: [eventos M9A]} da empresa. Só leitura. Serve para reconhecer um ato que já está em outro evento."""
+    if not empresa_id:
+        raise RuntimeError("listar_eventos_por_processo exige empresa_id (isolamento por empresa).")
+    saida, inicio = {}, 0
+    while True:
+        lote = (sb.table("events").select("id,id_evento,processo,data_evento,created_at,status_editorial").eq("empresa_id", empresa_id)
+                .eq("modulo", MODULO).order("created_at").order("id").range(inicio, inicio + pagina - 1).execute().data) or []
+        for e in lote:
+            for processo in str(e.get("processo") or "").split(";"):
+                if processo.strip():
+                    saida.setdefault(processo.strip(), []).append(e)
+        if len(lote) < pagina:
+            return saida
+        inicio += pagina
+
+
 def upsert_caso_editorial(sb: Client, id_evento: str, campos_evento: dict, execucao_id: str,
                            empresa_id: Optional[str] = None, fonte_id: Optional[str] = None,
                            recem_criado: bool = False) -> tuple:
@@ -372,11 +390,7 @@ def gravar_score(sb: Client, event_id: str, score_bruto: float, prioridade: str,
     razão documentada em coletores/m8_acidentes/db_writer.py — nenhuma
     fórmula está homologada, e este coletor está prestes a passar a rodar
     de verdade (item 1 da atualização de 01/10/2026)."""
-    # Desliga só o score desta família (SCORE-M9A-%): a criticidade (CRIT-*) e os scores editoriais/manuais do mesmo
-    # evento continuam vigentes. Antes, cada coleta desligava TUDO, inclusive a criticidade.
-    sb.table("event_scores").update({"vigente": False}).eq("event_id", event_id).eq("vigente", True) \
-        .like("versao_score", "SCORE-M9A-%").execute()
-    sb.table("event_scores").insert({
+    linha = {
         "event_id": event_id,
         "score_bruto": score_bruto,
         "versao_score": versao_score,
@@ -393,7 +407,15 @@ def gravar_score(sb: Client, event_id: str, score_bruto: float, prioridade: str,
         "teto_aplicado": teto_aplicado,
         "confianca_evidencial": confianca_evidencial,
         "estagio": estagio,
-    }).execute()
+    }
+    if nota_estavel.ja_vigente(sb, event_id, "SCORE-M9A-%", linha):
+        return "inalterado"
+    # Desliga só o score desta família (SCORE-M9A-%): a criticidade (CRIT-*) e os scores editoriais/manuais do mesmo
+    # evento continuam vigentes. Antes, cada coleta desligava TUDO, inclusive a criticidade.
+    sb.table("event_scores").update({"vigente": False}).eq("event_id", event_id).eq("vigente", True) \
+        .like("versao_score", "SCORE-M9A-%").execute()
+    sb.table("event_scores").insert(linha).execute()
+    return "gravado"
 
 
 # ----------------------------------------------------------------------------

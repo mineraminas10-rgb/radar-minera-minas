@@ -141,6 +141,19 @@ class TestComunicadoCompleto(unittest.TestCase):
             r = m.processar_item(banco, "EXE", "SRC", it, empresa_id="EMP", acessador=object(), config_carteira=cfg or config())
         return r, banco
 
+    def test_mesmo_texto_com_outro_hash_nao_regrava_e_texto_novo_regrava(self):
+        """A Semad devolve o mesmo comunicado com outro hash a cada leitura (RAD-002)."""
+        texto = comunicado("Minério de ferro", "Tombamento de carreta.")
+        _, b = self.processar(texto)
+        contar = lambda: [len(b.linhas(t)) for t in ("event_scores", "evidencias", "events")]
+        antes, alteradas = contar(), len(b.alteradas)
+        for x in b.linhas("evidencias"):      # leitura antiga, sem o hash do texto
+            x.pop("hash_evidencia", None)
+        self.assertEqual(self.processar(texto, banco=b)[0]["acao"], "preservado")
+        self.assertEqual((contar(), len(b.alteradas)), (antes, alteradas))
+        r, _ = self.processar(texto + " Retificação: o minério atingiu o córrego.", banco=b)
+        self.assertNotEqual(r["acao"], "preservado")
+
     def scores_m8(self, banco):
         return [x for x in banco.linhas("event_scores") if str(x["versao_score"]).startswith("SCORE-M8")]
 

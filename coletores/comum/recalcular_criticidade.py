@@ -16,7 +16,7 @@ O M8 se recalcula quando o comunicado é reprocessado pelo próprio coletor M8 (
 """
 import os
 import sys
-from datetime import date
+from datetime import date, datetime
 from typing import Callable, Dict, List, Optional
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -71,7 +71,7 @@ class FonteSupabase:
         linhas = []
         inicio = 0
         while True:
-            pagina = (self.sb.table("event_scores").select("event_id,componentes,versao_score")
+            pagina = (self.sb.table("event_scores").select("event_id,componentes,versao_score,created_at")
                       .eq("vigente", True).like("versao_score", "CRIT-%")
                       .range(inicio, inicio + 999).execute().data or [])
             linhas.extend(pagina)
@@ -88,7 +88,8 @@ class FonteSupabase:
             pendente = (comp.get("provisoria") or str(comp.get("criticidade", "")).startswith("POTENCIAL_")
                         or comp.get("evidencia_suficiente") is False)
             if versao_antiga or pendente:
-                out.append({"event_id": l["event_id"], "versao_score": l.get("versao_score")})
+                out.append({"event_id": l["event_id"], "versao_score": l.get("versao_score"),
+                            **({"nota_de": l["created_at"]} if l.get("created_at") else {})})
         # M9A que NUNCA teve criticidade vigente (o índice antigo de event_scores a recusava; corrigido em 14/12/2026)
         com_crit = {l["event_id"] for l in linhas}
         vistos = {o["event_id"] for o in out}
@@ -111,13 +112,21 @@ class FonteSupabase:
         return r[0] if r else {}
 
     def evidencias(self, event_id: str) -> List[dict]:
-        return (self.sb.table("evidencias").select("campo_sustentado,trecho_literal,superseded")
+        return (self.sb.table("evidencias").select("campo_sustentado,trecho_literal,superseded,created_at")
                 .eq("event_id", event_id).execute().data or [])
 
 
+def _chegou_evidencia(evidencias: List[dict], desde: str) -> bool:
+    quando = datetime.fromisoformat(str(desde).replace("Z", "+00:00"))
+    return any(e.get("created_at") and datetime.fromisoformat(str(e["created_at"]).replace("Z", "+00:00")) > quando
+               for e in _ativas(evidencias))
+
+
 def recalcular_pendentes(sb, par: Optional[dict] = None, hoje: Optional[date] = None, fonte=None,
-                         gravar: Callable = db.gravar_criticidade, limite: Optional[int] = None) -> Dict[str, object]:
-    """Reclassifica os M9A provisórios/pendentes. Devolve um resumo; idempotente (resultado igual = 'inalterado')."""
+                         gravar: Callable = db.gravar_criticidade, limite: Optional[int] = None,
+                         so_com_evidencia_nova: bool = True) -> Dict[str, object]:
+    """Reclassifica os M9A provisórios/pendentes que receberam evidência depois da nota vigente; sem evidência nova a nota
+    fica como está (o tempo passar não é fato novo). `so_com_evidencia_nova=False` é o recálculo manual, pedido por alguém. Devolve um resumo; idempotente (resultado igual = 'inalterado')."""
     par = par or c.carregar_parametros()
     referencia = hoje or date.today()
     fonte = fonte or FonteSupabase(sb)
@@ -125,8 +134,12 @@ def recalcular_pendentes(sb, par: Optional[dict] = None, hoje: Optional[date] = 
     for item in fonte.pendentes()[: limite or None]:
         resumo["examinados"] += 1
         try:
+            evidencias = fonte.evidencias(item["event_id"])
+            if so_com_evidencia_nova and item.get("nota_de") and not _chegou_evidencia(evidencias, item["nota_de"]):
+                resumo["inalterados"] += 1
+                continue
             ev = fonte.evento(item["event_id"])
-            res = reclassificar_m9a(ev, fonte.evidencias(item["event_id"]),
+            res = reclassificar_m9a(ev, evidencias,
                                     c.parametros_do_evento(item.get("versao_score"), par), referencia)
             r = gravar(sb, item["event_id"], res, empresa_id=ev.get("empresa_id"))
             resumo["gravados" if r == "gravado" else "inalterados"] += 1
@@ -153,7 +166,7 @@ def main():
     import db_writer
 
     referencia = date.fromisoformat(args.hoje) if args.hoje else date.today()
-    resultado = recalcular_pendentes(db_writer.get_client(), hoje=referencia, limite=args.limite)
+    resultado = recalcular_pendentes(db_writer.get_client(), hoje=referencia, limite=args.limite, so_com_evidencia_nova=False)
     print({k: v for k, v in resultado.items() if k != "mudancas"})
     if resultado.get("erros"):
         raise SystemExit(1)

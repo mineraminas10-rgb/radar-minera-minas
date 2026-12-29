@@ -27,6 +27,7 @@ _COMUM = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "comum")
 if _COMUM not in sys.path:
     sys.path.insert(0, _COMUM)
 import dados_pessoais  # noqa: E402
+import nota_estavel  # noqa: E402
 import regra_execucao  # noqa: E402
 
 MODULO = "M8_acidentes_ambientais"
@@ -285,11 +286,7 @@ def gravar_score(sb: Client, event_id: str, score_bruto: float, prioridade: str,
     teria liberado automaticamente qualquer evento novo assim que o
     coletor encontrasse um real (o workflow já roda 2x/dia). Só passar
     estagio='final' explicitamente depois de uma homologação formal."""
-    # Desliga só o score desta família (SCORE-M8-%): a criticidade (CRIT-*) e os scores editoriais/manuais do mesmo
-    # evento continuam vigentes. Antes, cada coleta desligava TUDO, inclusive a criticidade.
-    sb.table("event_scores").update({"vigente": False}).eq("event_id", event_id).eq("vigente", True) \
-        .like("versao_score", "SCORE-M8-%").execute()
-    sb.table("event_scores").insert({
+    linha = {
         "event_id": event_id,
         "score_bruto": score_bruto,
         "versao_score": versao_score,
@@ -306,7 +303,15 @@ def gravar_score(sb: Client, event_id: str, score_bruto: float, prioridade: str,
         "teto_aplicado": teto_aplicado,
         "confianca_evidencial": confianca_evidencial,
         "estagio": estagio,
-    }).execute()
+    }
+    if nota_estavel.ja_vigente(sb, event_id, "SCORE-M8-%", linha):
+        return "inalterado"
+    # Desliga só o score desta família (SCORE-M8-%): a criticidade (CRIT-*) e os scores editoriais/manuais do mesmo
+    # evento continuam vigentes. Antes, cada coleta desligava TUDO, inclusive a criticidade.
+    sb.table("event_scores").update({"vigente": False}).eq("event_id", event_id).eq("vigente", True) \
+        .like("versao_score", "SCORE-M8-%").execute()
+    sb.table("event_scores").insert(linha).execute()
+    return "gravado"
 
 
 def gravar_evidencia(sb: Client, event_id: str, documento_id: Optional[str], trecho_literal: str,
@@ -384,6 +389,7 @@ def gravar_evidencias_campo(sb: Client, event_id: str, documento_id: Optional[st
             "trecho_literal": dados_pessoais.sem_cpf(ev["trecho_literal"])[:2000],
             "campo_sustentado": ev["campo"],
             "tipo_afirmacao": "fato",  # é o texto literal do comunicado oficial, não inferência do coletor
+            **({"hash_evidencia": ev["hash_evidencia"]} if ev.get("hash_evidencia") else {}),
             "metodo_extracao": metodo_extracao,
             "confianca": None,
             "empresa_id": empresa_id,
