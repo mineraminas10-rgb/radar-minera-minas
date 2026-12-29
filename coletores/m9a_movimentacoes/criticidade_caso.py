@@ -11,6 +11,7 @@ from datetime import date
 from typing import List, Optional
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "comum"))
+import contexto
 import criticidade as crit
 import relevancia
 
@@ -29,8 +30,16 @@ def _entrada(ato, n_municipios: int, cruzamento: Optional[dict] = None, outros_d
 
 def _precisa_cruzar(r: crit.ResultadoCriticidade, par: dict) -> bool:
     """Só consulta o mapa quando a resposta pode mudar algo: ato que a régua avalia e ainda dentro da validade."""
-    return (relevancia.aplica(par["m9a"].get("relevancia"), r.objeto, r.fase, r.empresa_grande_porte)
+    return ((relevancia.aplica(par["m9a"].get("relevancia"), r.objeto, r.fase, r.empresa_grande_porte)
+             or contexto.aplica(par["m9a"].get("contexto"), r.objeto))
             and r.idade_dias is not None and r.idade_dias <= max(par["m9a"]["atualidade_dias"].values()))
+
+
+def _ordem(r: crit.ResultadoCriticidade, niveis: List[str]) -> float:
+    """Indício a apurar não tem nível: fica acima de BAIXA, para um ato de rotina do mesmo caso não o esconder, e abaixo de MEDIA."""
+    if r.nivel in niveis:
+        return niveis.index(r.nivel)
+    return niveis.index("BAIXA") + 0.5 if (r.contexto or {}).get("entra_na_fila") else -1
 
 
 def criticidade_do_caso(atos: List, par: dict, referencia: date, cruzador=None, documentos=None) -> crit.ResultadoCriticidade:
@@ -45,7 +54,7 @@ def criticidade_do_caso(atos: List, par: dict, referencia: date, cruzador=None, 
         if (cruzador or documentos) and _precisa_cruzar(r, par):
             r = crit.classificar_m9a(_entrada(ato, n_mun, cruzador.cruzar([ato.processo]) if cruzador else None,
                                               documentos(ato.processo) if documentos else None), par, referencia)
-        chave = (par["niveis"].index(r.nivel) if r.nivel in par["niveis"] else -1, r.pontuacao, -(r.idade_dias if r.idade_dias is not None else 10 ** 9))
+        chave = (_ordem(r, par["niveis"]), r.pontuacao, -(r.idade_dias if r.idade_dias is not None else 10 ** 9))
         if melhor is None or chave > melhor_chave:
             melhor, melhor_chave = r, chave
     return melhor

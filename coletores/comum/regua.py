@@ -9,6 +9,7 @@ from __future__ import annotations
 from typing import List
 
 import cartas_config
+import contexto
 import criticidade
 import regra_execucao
 import relevancia
@@ -42,7 +43,7 @@ def erros(par) -> List[str]:
         saida.append("criticidade.parametros.m9a.recorte_territorial.ufs: lista de siglas")
     if not isinstance(par["m9a"]["recorte_territorial"].get("municipios"), list):
         saida.append("criticidade.parametros.m9a.recorte_territorial.municipios: lista (vazia = todos)")
-    return saida + ["criticidade.parametros." + e for e in relevancia.erros(par["m9a"].get("relevancia"), par)]
+    return saida + ["criticidade.parametros." + e for e in [*relevancia.erros(par["m9a"].get("relevancia"), par), *contexto.erros(par["m9a"].get("contexto"), par)]]
 
 
 def carregar(tema: str, modulo: str) -> dict:

@@ -570,7 +570,7 @@ function faixaScore(valor){
 }
 
 const RANK_CRITICIDADE = { CRITICO:6, POTENCIAL_CRITICO_PENDENTE_EVIDENCIA:5, ALTA:4, POTENCIAL_ALTA_PENDENTE_EVIDENCIA:3, MEDIA:2, BAIXA:1, ROTINA:0 };
-const ROTULO_CRITICIDADE = { CRITICO:'Crítico', POTENCIAL_CRITICO_PENDENTE_EVIDENCIA:'Potencial crítico', ALTA:'Alta', POTENCIAL_ALTA_PENDENTE_EVIDENCIA:'Potencial alta', MEDIA:'Média', BAIXA:'Baixa', ROTINA:'Rotina' };
+const ROTULO_CRITICIDADE = { CRITICO:'Crítico', POTENCIAL_CRITICO_PENDENTE_EVIDENCIA:'Potencial crítico', ALTA:'Alta', POTENCIAL_ALTA_PENDENTE_EVIDENCIA:'Potencial alta', MEDIA:'Média', BAIXA:'Baixa', ROTINA:'Rotina', NAO_AVALIAVEL:'A apurar' };
 const STATUS_COM_TRAVA_EDITORIAL = ['pronto_para_publicar','publicado','arquivado','descartado']; // decisão humana já tomada: o corte automático não mexe
 
 // Situação do item na fila a partir da decisão de score + criticidade já calculada (nunca recalcula criticidade).
@@ -1417,6 +1417,7 @@ async function criarCliente(){
 // criticidade; ler da "primeira vigente" deixava o card com "—" quando a outra família vinha antes na resposta.
 /* Régua da carteira (CRIT-V2.0 em diante): por que o ato de empresa grande contou, separando comprovado, potencial e estratégico. */
 function textoRelevancia(componentes){
+  if ((componentes || {}).contexto) return textoContexto(componentes.contexto);
   const r = (componentes || {}).relevancia;
   if (!r) return '';
   const s = r.situacoes || {}, partes = [];
@@ -1437,6 +1438,26 @@ function textoRelevancia(componentes){
   const camadas = (r.cruzamento || {}).camadas_lidas || [];
   if (camadas.length) partes.push(`Mapa consultado em ${String(camadas[0].consultado_em).slice(0, 10).split('-').reverse().join('/')}: ${[...new Set(camadas.map(c => c.fonte))].join('; ')}.`);
   return partes.join(' ');
+}
+
+/* Ato avaliado pela causa e pela consequência (CRIT-V3.0 em diante): separa comprovado, indício e o que ainda não se sabe. */
+function textoContexto(c){
+  const nomes = {ambiental: 'ambiental', seguranca_operacional: 'segurança da operação', irregularidade_administrativa: 'irregularidade administrativa', conflito_territorial: 'conflito territorial', desconhecida: 'o ato não informa'};
+  const lista = v => [...new Set(v)].join('; '), nome = k => nomes[k] || String(k).replaceAll('_', ' ');
+  const partes = [{comprovado: 'Impacto comprovado em documento.', a_apurar: 'Há indícios, mas falta prova: precisa de apuração antes de receber nota.',
+    sem_consequencia: 'Sem consequência comprovada: o ato sozinho não gera matéria.', indeterminado: 'Causa e consequência desconhecidas: o ato sozinho não gera matéria.'}[c.resultado] || ''];
+  partes.push('Causa: ' + lista((c.causa || []).map(nome)) + '.');
+  if ((c.causa_a_confirmar || []).length) partes.push('Causa citada em outro documento do processo, a confirmar: ' + lista(c.causa_a_confirmar.map(nome)) + '.');
+  if ((c.impactos_comprovados || []).length) partes.push('Impacto: ' + lista(c.impactos_comprovados.map(i => `“${i.trecho}” (${i.origem})`)) + '.');
+  const indicios = (c.indicios || []).map(i => i.motivo === 'localizacao' ? `${i.nome} no mapa, sem prova de dano` : `“${i.trecho}” (${i.origem})`);
+  if (indicios.length) partes.push('Indícios a conferir: ' + lista(indicios) + '.');
+  const extensao = {parcial: 'parcial', integral: 'integral', temporaria: 'temporária', definitiva: 'definitiva'};
+  if (Object.keys(c.abrangencia || {}).length) partes.push('Abrangência da decisão: ' + Object.keys(c.abrangencia).map(k => extensao[k] || k).join(', ') + '.');
+  const op = c.operacao || {};
+  if ((op.atividades_afetadas || []).length) partes.push('Operação afetada, segundo documento: ' + lista(op.atividades_afetadas.map(a => `“${a.trecho}”`)) + '.');
+  else if (op.paralisacao_determinada_no_ato) partes.push('O ato manda paralisar, mas não prova que a operação parou.');
+  if ((c.cruzamento || {}).situacao === 'indeterminado' || Object.keys((c.cruzamento || {}).falhas || {}).length) partes.push('Parte do mapa não respondeu; a localização ainda precisa ser conferida.');
+  return partes.filter(Boolean).join(' ');
 }
 
 function criticidadeVigente(scores){

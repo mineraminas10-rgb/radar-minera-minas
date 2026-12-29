@@ -29,14 +29,14 @@ def aplica(cfg: Optional[dict], objeto: str, fase: str, empresa_grande: bool) ->
     return bool(cfg) and objeto in cfg["objetos"] and fase == cfg["fase"] and (empresa_grande or not cfg["exige_empresa_grande"])
 
 
-def _impactos_no_texto(cfg: dict, textos: List[dict]) -> tuple:
+def _impactos_no_texto(cfg: dict, textos: List[dict], tipos: tuple = TIPOS_DE_IMPACTO) -> tuple:
     """(afirmados, a verificar). Termo negado ("sem supressão de vegetação") não conta. Termo com ressalva por perto
     ("risco de", "poderá", "autoriza", "alega") é hipótese, previsão, alegação ou licença: fica como indício, não como prova."""
     from criticidade import _casa, normalizar
     afirmados, a_verificar = [], []
     for t in textos:
         tokens = normalizar(t.get("texto")).split()
-        for tipo in TIPOS_DE_IMPACTO:
+        for tipo in tipos:
             for termo in cfg["termos"][tipo]:
                 tamanho, indicio = len(normalizar(termo.replace("*", "")).split()), None
                 for i in range(len(tokens)):
