@@ -26,11 +26,22 @@ CASOS = {   # processo: (titular, substância, municípios, texto do ato)
 }
 
 
-def dump(d):
+TIPOS = {"1": "AUT PESQ/ALVARÁ DE PESQUISA 03 ANOS PUBL", "2130": "CONC LAV/SUSPENSÃO JUDICIAL DA PORTARIA DE LAVRA PUBL"}
+PADRAO = "Suspende os efeitos da Portaria de Lavra, com paralisação das atividades, por decisão judicial."
+SUSPENSOES = {   # mesmo formato, com o código 2130
+    "001.001/1950": ("VALE S.A.", "MINÉRIO DE FERRO", ["Itabira", "Mariana"], PADRAO),                                          # causa desconhecida
+    "001.002/1950": ("VALE S.A.", "MINÉRIO DE FERRO", ["Itabira"], PADRAO + " Motivo: vício formal na documentação."),       # administrativa
+    "001.003/1950": ("Areal Pequeno Ltda", "AREIA", ["Itabira"], PADRAO + " Constatada contaminação do solo."),               # impacto comprovado
+    "001.004/1950": ("Mineração Miúda Ltda", "AREIA", ["Itabira"], PADRAO + " Há risco de contaminação do solo."),              # potencial
+}
+
+
+def dump(d, casos=None, codigo="1"):
+    CASOS = casos or globals()["CASOS"]
     from test_ingestao_blocos import escrever
     p, m = list(CASOS), {"Ouro Preto": ("1", "MG"), "Itabira": ("2", "MG"), "Mariana": ("4", "MG"), "Nova Lima": ("5", "MG"), "Santos": ("3", "SP")}
     subs, pes = sorted({c[1] for c in CASOS.values()}), sorted({c[0] for c in CASOS.values()})
-    escrever(d, "Evento.txt", [["1", "AUT PESQ/ALVARÁ DE PESQUISA 03 ANOS PUBL"]])
+    escrever(d, "Evento.txt", [list(x) for x in TIPOS.items()])
     escrever(d, "Processo.txt", [[x, "1", "2020", "1", "n", "1", "1", "1", "1", "2020-01-01", "2020-01-01", "12,5"] for x in p])
     escrever(d, "Municipio.txt", [[i, n, uf] for n, (i, uf) in m.items()])
     escrever(d, "ProcessoMunicipio.txt", [[x, m[n][0]] for x in p for n in CASOS[x][2]])
@@ -38,7 +49,7 @@ def dump(d):
     escrever(d, "ProcessoSubstancia.txt", [[x, str(subs.index(CASOS[x][1])), "1", "", "2020-01-01", ""] for x in p])
     escrever(d, "Pessoa.txt", [[str(i), "11111111000111", "J", s] for i, s in enumerate(pes)])
     escrever(d, "ProcessoPessoa.txt", [[x, str(pes.index(CASOS[x][0])), "1", "", "", "", "2020-01-01", ""] for x in p])
-    escrever(d, "ProcessoEvento.txt", [[x, "1", "2026-12-01", CASOS[x][3], ""] for x in p])
+    escrever(d, "ProcessoEvento.txt", [[x, codigo, "2026-12-01", CASOS[x][3], ""] for x in p])
 
 
 def _dentro():
@@ -82,18 +93,18 @@ def _dentro():
     m.novidades.evento_existente = lambda sb, emp, id_evento: {"id": id_evento, "id_evento": id_evento} if id_evento in existentes else None
     m._acrescentar_novidades = lambda *a, **k: []
     with tempfile.TemporaryDirectory() as d:
-        dump(d)
+        dump(d, *((SUSPENSOES, "2130") if os.environ.get("TESTE_SUSPENSOES") else ()))
         r = m.run(d, sb=SB(), env=ENV_OK, tamanho_bloco=3, hoje=date(2026, 12, 28), recalcular_pendentes=False,
                   **json.loads(os.environ.get("TESTE_LOTE") or "{}"))
     print("ERROS", [x["erro"] for x in r["resultados"] if "erro" in x])
     print("RESULTADO " + json.dumps({"scores": scores, "arquivados": sorted(p for p, s in gravados.items() if "arquivado" in s),
                                      "ids": {p: i for i, p in ids.items()}, "pedidos": mapa.pedidos,
                                      "resumo": {k: r["resumo"][k] for k in ("versao_regra_criticidade", "situacoes_de_relevancia", "cruzamento_geografico",
-                                                                             "casos_na_regua_do_acervo", "chamadas_ia", "erros", "novos", "lote", "criterios_da_carteira_para_triagem_humana")}}))
+                                                                             "casos_na_regua_do_acervo", "chamadas_ia", "erros", "avaliados_por_contexto", "novos", "lote", "criterios_da_carteira_para_triagem_humana")}}))
 
 
 class TestReguaDaCarteira(unittest.TestCase):
-    def rodar(self, existentes=None, lote=None):
+    def rodar(self, existentes=None, lote=None, semente="minera-minas-20261228-regua.json", suspensoes=False):
         import gerar_sementes_regras
         import regras_config
 
@@ -103,11 +114,11 @@ class TestReguaDaCarteira(unittest.TestCase):
         def regra(r):
             return regras_config.Regra(id=f"R-{r['chave']}", versao=r.get("versao", 1), nome=r["nome"], tipo_evento=r["tipo_evento"],
                                        config=gerar_sementes_regras.configuracao(r), empresa={"id": "EMP"}, fonte={}, carteira={"id": "CART"})
-        m9a = regra(next(r for r in ler("minera-minas-20261228-regua.json") if r["adaptador"] == "M9A"))
+        m9a = regra(next(r for r in ler(semente) if r["adaptador"] == "M9A"))
         filtro = regra(next(r for r in ler("minera-minas.json") if r["chave"] == "descoberta-p1-p12"))
         with tempfile.TemporaryDirectory() as cartas:
             regras_config.materializar(m9a, [m9a, filtro], cartas)
-            env = {**os.environ, "RADAR_CARTAS_DIR": cartas, "RADAR_REGRA_ID": m9a.id, "RADAR_REGRA_VERSAO": "2",
+            env = {**os.environ, "RADAR_CARTAS_DIR": cartas, "RADAR_REGRA_ID": m9a.id, "RADAR_REGRA_VERSAO": str(m9a.versao), "TESTE_SUSPENSOES": "1" if suspensoes else "",
                    "RADAR_PRESERVAR_EXISTENTES": "1", "TESTE_EXISTENTES": json.dumps(existentes or {}),
                    "TESTE_LOTE": json.dumps(lote or {})}
             r = subprocess.run([sys.executable, "-c", "import test_regua_carteira as t; t._dentro()"], cwd=AQUI, env=env,
@@ -133,6 +144,29 @@ class TestReguaDaCarteira(unittest.TestCase):
         self.assertNotIn("830.002/2026", r["scores"])
         self.assertEqual((r["resumo"]["casos_na_regua_do_acervo"], r["resumo"]["novos"], r["resumo"]["erros"]), (1, 4, 0))
         self.assertFalse([p for p in r["pedidos"] if "830.685" in p or "830.002" in p])
+
+    NOVA = {"semente": "minera-minas-20261229-anm-contexto.json", "suspensoes": True}
+
+    def test_suspensao_judicial_entra_pela_consequencia_e_nao_pelo_ato_ou_porte(self):
+        r = self.rodar(**self.NOVA)
+        self.assertEqual(r["scores"], {
+            "001.001/1950": ["CRIT-V3.0", "ROTINA", 0.0], "001.002/1950": ["CRIT-V3.0", "ROTINA", 0.0],
+            "001.003/1950": ["CRIT-V3.0", "ALTA", 65.0], "001.004/1950": ["CRIT-V3.0", "NAO_AVALIAVEL", 0.0]})
+        self.assertEqual(r["arquivados"], ["001.001/1950", "001.002/1950"])        # o indício fica em apuração, sem ponto
+        self.assertEqual(r["resumo"]["avaliados_por_contexto"], {"indeterminado": 1, "sem_consequencia": 1, "comprovado": 1, "a_apurar": 1})
+        self.assertEqual((r["resumo"]["chamadas_ia"], r["resumo"]["erros"]), (0, 0))
+        # o indício não perde a vaga para ato de rotina quando o lote é curto
+        self.assertEqual(sorted(self.rodar(lote={"limite_casos": 2}, **self.NOVA)["scores"]), ["001.003/1950", "001.004/1950"])
+
+    def test_suspensao_que_ja_esta_no_banco_nao_muda(self):
+        ids = self.rodar(**self.NOVA)["ids"]
+        r = self.rodar({ids["001.001/1950"]: "CRIT-V2.0", ids["001.003/1950"]: "CRIT-V1.4"}, **self.NOVA)
+        self.assertEqual(sorted(r["scores"]), ["001.002/1950", "001.004/1950"])
+
+    def test_os_outros_atos_seguem_iguais_na_versao_nova(self):
+        antes, depois = self.rodar(), self.rodar(semente=self.NOVA["semente"])
+        self.assertEqual({p: v[1:] for p, v in antes["scores"].items()}, {p: v[1:] for p, v in depois["scores"].items()})
+        self.assertEqual(antes["arquivados"], depois["arquivados"])
 
     def test_limite_conta_so_o_que_ainda_nao_esta_no_banco(self):
         """28/12/2026: os mesmos 100 casos de maior nota ocupavam o lote e nenhum ato novo entrava."""

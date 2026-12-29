@@ -193,6 +193,7 @@ class ResultadoCriticidade:
     empresa_grande_porte: bool = False
     pendencia: Optional[str] = None                  # o que falta para virar definitiva
     relevancia: Optional[dict] = None                # situações de relevancia.py (régua da carteira, a partir da V2.0)
+    contexto: Optional[dict] = None                  # causa, impacto e abrangência (contexto.py), a partir da V3.0
     bloqueios: List[str] = field(default_factory=list)  # por que NÃO é selecionável (vazio = selecionável)
 
     def como_componentes(self) -> dict:
@@ -209,6 +210,7 @@ class ResultadoCriticidade:
             "formula_score": "incidente_80_empresa_20",
             "pendencia": self.pendencia, "bloqueios": self.bloqueios,
             **({"relevancia": self.relevancia} if self.relevancia else {}),
+            **({"contexto": self.contexto} if self.contexto else {}),
         }
 
     def resumo_motivos(self) -> str:
@@ -325,6 +327,32 @@ def _nivel_objeto_proposto(objeto: str, tokens: List[str], par9: dict, emp: bool
     return None
 
 
+def _classificar_por_contexto(ctx_mod, entrada: dict, par: dict, idade: Optional[int], objeto: str, fase: str, reforcos: List[str],
+                              motivos: List[str], texto_livre: bool, porte: dict) -> ResultadoCriticidade:
+    """Objeto que a carteira avalia por causa e consequência (m9a.contexto): o ato e o porte, sozinhos, valem zero."""
+    par9, niveis = par["m9a"], par["niveis"]
+    r = ctx_mod.avaliar(par9["contexto"], par9["relevancia"]["situacoes"]["impacto_comprovado"], porte, entrada.get("documentos") or [], entrada.get("cruzamento"))
+    motivos.extend(ctx_mod.motivos(r))
+    a_apurar = r["resultado"] == ctx_mod.A_APURAR
+    antes = nivel = r["nivel"] or (ESTADO_NAO_AVALIAVEL if a_apurar else "ROTINA")
+    incidente = 0.0
+    if r["nivel"]:
+        nivel = _aplicar_idade(nivel, idade, par9["atualidade_dias"], par9["teto_sem_data"], niveis, motivos)
+        incidente = max(0.0, min(float(par["score_final"]["teto_incidente"]), float(r["pontos"])))
+        if nivel != antes:      # ato que envelheceu fica com a nota do nível em que parou
+            incidente = min(incidente, float(par["score_final"]["score_incidente_por_nivel"][nivel]))
+    bonus = r["bonus_porte"] if incidente else 0.0
+    res = ResultadoCriticidade("M9A", nivel, None, round(min(100.0, incidente + bonus), 2), idade, objeto=objeto, fase=fase,
+                               reforcos=reforcos, motivos=motivos, avaliavel=not a_apurar)
+    res.score_incidente, res.bonus_empresa, res.empresa_grande_porte = incidente, bonus, porte["empresa_grande"]
+    res.nivel_antes_idade, res.contexto = antes, r
+    res.evidencia_suficiente = bool(entrada.get("tem_evidencia"))
+    res.pendencia = "comprovar_causa_e_consequencia" if a_apurar else None if res.evidencia_suficiente else "evidencia_estruturada"
+    if texto_livre:
+        res.origem_classificacao, res.provisoria = par9.get("origem_curada", ORIGEM_CURADA), True
+    return _finalizar(res, par)
+
+
 def _classificar_m9a(entrada: dict, par: dict, referencia: date) -> ResultadoCriticidade:
     """`entrada` (todas as chaves opcionais exceto o texto do tipo):
          tipo_scm        nome do tipo no dicionário Evento.txt (DSEvento) — fonte preferida
@@ -389,6 +417,12 @@ def _classificar_m9a(entrada: dict, par: dict, referencia: date) -> ResultadoCri
     if texto_livre:
         motivos.append("classificado_por_texto_livre_sem_tipo_scm")
         motivos.append("classificacao_provisoria_origem_curada")
+
+    if par9.get("contexto"):
+        import contexto as ctx_mod
+        if ctx_mod.aplica(par9["contexto"], objeto):
+            return _classificar_por_contexto(ctx_mod, entrada, par, idade, objeto, fase, reforcos, motivos, texto_livre,
+                                             {"empresa_grande": emp, "area_grande": area_grande, "varios_municipios": n_mun >= 2})
 
     lavra = _contem(tokens, par9["marcadores_lavra"])
     rel = None

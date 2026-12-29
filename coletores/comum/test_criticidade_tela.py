@@ -50,6 +50,25 @@ class TestCriticidadeDaTela(unittest.TestCase):
         self.assertIn("Impacto comprovado", texto({"situacoes": {"impacto_comprovado": [{"trecho": "contaminacao solo"}]}, "cruzamento": None}))
         self.assertIn("indeterminado", texto({"situacoes": {}, "cruzamento": {"situacao": "indeterminado", "falhas": {"x": "y"}}}))
 
+    def test_card_explica_causa_impacto_e_indicio(self):
+        import test_contexto as t
+        html = (RAIZ / "index.html").read_text(encoding="utf-8")
+        funcoes = "\n".join(re.search(rf"^function {n}\(.*?^}}", html, re.S | re.M).group(0) for n in ("textoRelevancia", "textoContexto"))
+
+        def texto(r):
+            js = f"{funcoes}\nconsole.log(textoRelevancia({json.dumps(r.como_componentes())}))"
+            return subprocess.run(["node", "-e", js], capture_output=True, text=True, check=True).stdout.strip()
+        comprovado = texto(t.ato(doc="Laudo confirma contaminação do rio"))
+        self.assertIn("Impacto comprovado em documento.", comprovado)
+        self.assertIn("(Sentença, Justiça Federal (evento x))", comprovado)
+        self.assertIn("não prova que a operação parou", comprovado)
+        indicio = texto(t.ato(cruzamento=t.NO_MAPA))
+        self.assertIn("falta prova", indicio)
+        self.assertIn("Causa: o ato não informa.", indicio)
+        self.assertIn("Parque no mapa, sem prova de dano", indicio)
+        self.assertNotIn("Impacto comprovado", indicio)
+        self.assertIn("o ato sozinho não gera matéria", texto(t.ato("Motivo: vício formal na documentação.", **t.GRANDE)))
+
     def test_o_card_usa_a_funcao(self):
         html = (RAIZ / "index.html").read_text(encoding="utf-8")
         self.assertIn("const criticidade = criticidadeVigente(e.event_scores)", html)

@@ -74,7 +74,7 @@ def gerar_id_evento(chave_caso: str) -> str:
     return f"anm-m9a-{chave_caso[:16]}"
 
 
-def _preclassificar_carteira(atos: list, config: dict) -> dict:
+def _preclassificar_carteira(atos: list, config: dict, crit=None) -> dict:
     """Pré-score sem escrita para ordenar o lote pelo score/bandas da carteira."""
     primeiro = atos[0]
     municipios = len({a.municipio for a in atos if a.municipio})
@@ -102,6 +102,10 @@ def _preclassificar_carteira(atos: list, config: dict) -> dict:
     criterio_ok, _ = carteira_config.criterios_atendidos(contexto, config)
     # Ordenação de lote pela faixa M9A, sem apresentá-la como prioridade da carteira.
     prioridade = faixa
+    por_contexto = _nota_por_contexto(crit)
+    if por_contexto:    # indício a apurar tem nota zero, mas precisa entrar no lote para alguém conferir
+        score = scoring.calcular_score_normalizado(por_contexto[0])
+        prioridade = min(scoring.PRIORIDADES_FILA) if crit.contexto["entra_na_fila"] else "D"
     return {"score": score, "prioridade": prioridade, "criterio_ok": criterio_ok,
             "componentes_disponiveis": not pesos_nao_aplicados,
             "pesos_nao_aplicados": pesos_externos_nao_aplicados}
@@ -121,6 +125,16 @@ def _entra_por_porte(crit) -> bool:
     entra_na_fila de cada situação de relevância."""
     return crit is not None and crit.selecionavel and (
         crit_mod.MOTIVO_PORTE_E_MATERIA in crit.motivos or bool((crit.relevancia or {}).get("entra_na_fila")))
+
+
+def _nota_por_contexto(crit) -> Optional[tuple]:
+    """Ato que a carteira avalia por causa e consequência (m9a.contexto): a nota de sinais do módulo, que pontua a natureza do
+    ato, a área e o porte, não vale para ele. Devolve (nota 0-10, faixa, justificativa) tirada só da régua da carteira."""
+    if crit is None or not crit.contexto:
+        return None
+    nota = round(crit.pontuacao / 10, 2)
+    faixa = next((f for f in ("A", "B", "C") if nota >= scoring.LIMITES_FAIXA[f]), "D")
+    return nota, faixa, [f"avaliado por causa e consequência: {crit.contexto['resultado']}"]
 
 
 def processar_caso(sb, execucao_id: str, atos: list, empresa_id=None, fonte_id=None,
@@ -167,7 +181,10 @@ def processar_caso(sb, execucao_id: str, atos: list, empresa_id=None, fonte_id=N
         evidencias_por_ato.append(signals.extrair_evidencias_campo(linha))
     evidencias_caso = [ev for grupo in evidencias_por_ato for ev in grupo]
 
-    score, faixa, justificativa = scoring.score_m9a(sig_agregado)
+    por_contexto = _nota_por_contexto(crit)
+    if por_contexto:
+        sig_agregado = scoring.SignaisM9A()
+    score, faixa, justificativa = por_contexto or scoring.score_m9a(sig_agregado)
     score_norm_base = scoring.calcular_score_normalizado(score)
     score_carteira = score_norm_base
     # O módulo M9A segue SCORE-M9A-V0.3 (incidente primeiro; relevância da empresa é fator secundário).
@@ -189,11 +206,14 @@ def processar_caso(sb, execucao_id: str, atos: list, empresa_id=None, fonte_id=N
     criterio_ok, criterios_pendentes = carteira_config.criterios_atendidos(contexto_carteira, config_carteira)
     ato_titularidade_sem_impacto = signals.titularidade_sem_impacto_publico(atos)
     na_banda = prioridade_carteira in scoring.PRIORIDADES_FILA
-    elegivel_fila = (na_banda or _entra_por_porte(crit)) and criterio_ok and not pesos_nao_aplicados and not ato_titularidade_sem_impacto
+    entra = crit.contexto["entra_na_fila"] if por_contexto else (na_banda or _entra_por_porte(crit))
+    elegivel_fila = entra and criterio_ok and not pesos_nao_aplicados and not ato_titularidade_sem_impacto
     if not criterio_ok or ato_titularidade_sem_impacto:
         motivo_fila = ("ato_de_titularidade_sem_impacto_publico_explicito" if ato_titularidade_sem_impacto else "criterio_da_carteira_nao_atendido:" + ",".join(criterios_pendentes))
     elif pesos_nao_aplicados:
         motivo_fila = "score_ponderado_pendente:" + ",".join(pesos_nao_aplicados)
+    elif por_contexto:
+        motivo_fila = "avaliado_por_causa_e_consequencia:" + crit.contexto["resultado"]
     elif not na_banda and elegivel_fila:
         motivo_fila = ((crit.relevancia or {}).get("principal") or "empresa_de_grande_porte_com_materia_relevante")
     elif not na_banda:
@@ -561,19 +581,21 @@ def run(caminho_microdados: str, ambiente: str = "piloto", limite_casos: int = N
                         None if intocado else cruzador, documentos if outros.get("usar") and not intocado else None)
                 resumo["situacoes_de_relevancia"] = dict(Counter(
                     s for c in crits.values() if c.relevancia for s in (c.relevancia["situacoes"] or ["nenhuma"])))
+                resumo["avaliados_por_contexto"] = dict(Counter(c.contexto["resultado"] for c in crits.values() if c.contexto))
                 resumo["resultados_de_impacto"] = dict(Counter(
                     c.relevancia["resultado"] for c in crits.values() if c.relevancia and c.relevancia["resultado"]))
                 resumo["cruzamento_geografico"] = dict(Counter(
-                    c.relevancia["cruzamento"]["situacao"] for c in crits.values() if c.relevancia and c.relevancia["cruzamento"]))
+                    r["cruzamento"]["situacao"] for c in crits.values() for r in (c.relevancia or c.contexto,) if r and r.get("cruzamento")))
                 ordem = sorted(range(len(itens)), key=lambda i: (
-                    -(par["niveis"].index(crits[i].nivel) if crits[i].nivel in par["niveis"] else -1), -crits[i].pontuacao,
+                    -criticidade_caso._ordem(crits[i], par["niveis"]), -crits[i].pontuacao,
                     (crits[i].idade_dias if crits[i].idade_dias is not None else 10 ** 9),
                     consolidacao.chave_caso_editorial(itens[i][0])))
                 itens_ord, crits_ord = [itens[i] for i in ordem], [crits[i] for i in ordem]
                 dist, dispensados, aceitos, aceitos_crit = {}, {}, [], []
                 for a_caso, c in zip(itens_ord, crits_ord):
                     dist[c.nivel] = dist.get(c.nivel, 0) + 1
-                    if c.nivel in niveis_aceitos:
+                    # indício a apurar não tem nível, mas entra: é o caso que alguém precisa conferir
+                    if c.nivel in niveis_aceitos or (c.contexto or {}).get("entra_na_fila"):
                         aceitos.append(a_caso)
                         aceitos_crit.append(c)
                     else:
@@ -614,7 +636,7 @@ def run(caminho_microdados: str, ambiente: str = "piloto", limite_casos: int = N
                 # Ordenação determinística: critérios configurados, componentes disponíveis,
                 # faixa M9A e score-base; o offset permite retomar lotes sem repetir casos.
                 # A criticidade global deixa de ordenar a fila deste cliente.
-                pre = [_preclassificar_carteira(caso, config_carteira) for caso in itens]
+                pre = [_preclassificar_carteira(caso, config_carteira, c) for caso, c in zip(itens, crits_lista)]
                 ordem = sorted(range(len(itens)), key=lambda i: (
                     not pre[i]["criterio_ok"],
                     not pre[i]["componentes_disponiveis"],

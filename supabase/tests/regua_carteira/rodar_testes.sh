@@ -41,3 +41,13 @@ igual "$(foto)" "$antes" "rollback não mexe em mais nada"
 $P -f "$M.sql"
 $P -c "insert into public.event_scores (event_id, empresa_id, versao_score, regra_evento_id) select e.id, e.empresa_id, 'CRIT-V2.0', r.id from public.events e, public.regras_evento r where e.id_evento = 'antigo' and r.versao = 2 and r.chave = 'movimentacoes-anm'"
 if $P -f "${M}_rollback.sql" 2>"$TMP/rb"; then falha "rollback apagou regra já usada"; else grep -q rollback_recusado "$TMP/rb" && echo "ok    | rollback recusado depois que a regra gerou nota"; fi
+# 20261229: versão 4 da ANM (suspensão judicial por causa e consequência) entra desligada, sem tocar no que já existe
+N="$MIG/20261229_sementes_regras_minera_minas_anm_contexto"
+foto_n() { $P -At -c "select md5(coalesce(string_agg(t::text, '|' order by t::text), '')) from (select r::text t from public.regras_evento r where versao < 4 union all select e::text from public.events e union all select s::text from public.event_scores s) x"; }
+antes="$(foto_n)"
+$P -f "$N.sql"; $P -f "$N.sql"
+igual "$($P -At -c "select string_agg(chave || ' ' || ativo || ' ' || status_homologacao || ' ' || (config_json #>> '{modulos,M9A,criticidade,parametros,versao_regra}'), ', ') from public.regras_evento where versao = 4")" "movimentacoes-anm false rascunho CRIT-V3.0" "aplicada duas vezes: só um rascunho v4, desligado, com a régua dentro"
+igual "$(foto_n)" "$antes" "versões anteriores, eventos e notas idênticos"
+$P -f "${N}_rollback.sql"
+igual "$($P -At -c "select count(*) from public.regras_evento where versao = 4")" "0" "rollback retira só a v4"
+igual "$(foto_n)" "$antes" "rollback da v4 não mexe em mais nada"

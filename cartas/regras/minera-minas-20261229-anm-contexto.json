@@ -1,0 +1,31 @@
+{
+  "schema": "radar-sementes-regras/1",
+  "empresa": "minera-minas",
+  "lote": "20261229",
+  "sufixo": "anm_contexto",
+  "nota": "Versão 4 da regra de atos da ANM: suspensão judicial de lavra avaliada pela causa, pelo contexto e pela consequência (régua CRIT-V3.0). Janela, limite, filtro e os demais atos iguais aos da versão 3.",
+  "regras": [
+    {
+      "carteira": "3 · Direitos e regulação",
+      "fonte": "cda24b27-5a09-4b44-87f1-daa1100608d7",
+      "nome": "Movimentações de direitos minerários da ANM",
+      "tipo_evento": "movimentacao_scm_anm",
+      "chave": "movimentacoes-anm",
+      "temas": [
+        "atos-anm",
+        "concessao-de-lavra",
+        "caducidade-e-disponibilidade"
+      ],
+      "adaptador": "M9A",
+      "carta_base": "direitos-minerarios",
+      "usa_filtro": "descoberta-p1-p12",
+      "descricao": "Atos da ANM que mudam direito minerário em Minas Gerais.",
+      "versao": 4,
+      "regua": "crit-v3-0",
+      "parametros": {
+        "janela_dias": 60,
+        "limite_ineditos": 100
+      }
+    }
+  ]
+}
