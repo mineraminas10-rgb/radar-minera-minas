@@ -71,7 +71,7 @@ jobs:
       - run: pip install -r coletores/m6_outorgas/requirements.txt -r coletores/m8_acidentes/requirements.txt -r coletores/m9a_movimentacoes/requirements.txt
       - name: Testes das regras
         working-directory: coletores/comum
-        run: python -m unittest test_motor_regras test_adaptadores test_regra_execucao test_regras_js test_carta_paridade test_agenda test_novidades test_execucao_generica test_sessoes_emendas test_enriquecimento test_recuperacao -v
+        run: python -m unittest test_motor_regras test_adaptadores test_regra_execucao test_regras_js test_carta_paridade test_agenda test_novidades test_execucao_generica test_sessoes_emendas test_enriquecimento test_recuperacao test_relevancia -v
       - name: Regras de hoje
         id: plano
         run: python coletores/coletor.py planejar-regras --empresas "$EMPRESAS" $EXTRA $AGORA $DATA || echo "::warning::há regra inválida; as válidas seguem"

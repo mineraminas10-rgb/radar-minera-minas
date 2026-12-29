@@ -1,12 +1,12 @@
 """Componentes técnicos de coleta que uma regra pode usar.
 
 O catálogo está em adaptadores.json (o mesmo arquivo alimenta a tela de regras). Aqui ficam o acesso ao catálogo e
-os adaptadores genéricos, que leem um FORMATO (lista em JSON, CKAN, CSV, Diário da ALMG) e devolvem registros
+os adaptadores genéricos, que leem um FORMATO (lista em JSON, página HTML, CKAN, CSV, Diário da ALMG) e devolvem registros
 normalizados. Nenhum adaptador conhece empresa, carteira, filtro editorial, peso ou destino: isso é da regra.
 
     capturar(adaptador, captura, url_fonte, acessador) -> Captura(registros, completa, avisos)
 
-Endereço, valor de parâmetro ou de corpo aceita data relativa: "{hoje}" e "{hoje-30}" viram AAAAMMDD; outro formato vai depois
+Endereço (também o do detalhe), valor de parâmetro ou de corpo aceita data relativa: "{hoje}" e "{hoje-30}" viram AAAAMMDD; outro formato vai depois
 de dois-pontos ("{hoje-30:%Y-%m-%d}").
 
 `completa` é False quando a leitura parou antes do fim (limite de páginas): a ausência de um registro não pode ser
@@ -24,7 +24,7 @@ import zipfile
 from dataclasses import dataclass, field
 from datetime import date, timedelta
 from typing import Any, Dict, List, Optional
-from urllib.parse import parse_qs, quote, urlparse, urlunparse
+from urllib.parse import parse_qs, quote, urljoin, urlparse, urlunparse
 
 AQUI = os.path.dirname(os.path.abspath(__file__))
 CAMINHO_CATALOGO = os.path.join(AQUI, "adaptadores.json")
@@ -119,9 +119,23 @@ def erros_captura(adaptador: str, captura: dict) -> List[str]:
             erros.append("captura.expandir.max_itens: inteiro a partir de 1")
         if exp.get("vazio", "manter") not in ("manter", "descartar"):
             erros.append("captura.expandir.vazio: manter ou descartar")
+    recortes = captura.get("recortes")
+    for nome, padrao in (recortes.items() if isinstance(recortes, dict) else ()):
+        if not isinstance(campos, dict) or nome not in campos:
+            erros.append(f"captura.recortes.{nome}: não é um campo lido")
+        try:
+            if re.compile(padrao).groups != 1:
+                erros.append(f"captura.recortes.{nome}: a expressão precisa de um grupo")
+        except (re.error, TypeError):
+            erros.append(f"captura.recortes.{nome}: expressão inválida")
     pagina = captura.get("pagina")
     if isinstance(pagina, dict):
-        desconhecidas = set(pagina) - {"onde", "campo", "inicio", "passo", "max_paginas", "total_paginas", "total_registros"}
+        html = adaptador == "html-lista"
+        desconhecidas = set(pagina) - {"onde", "campo", "inicio", "passo", "max_paginas", *(["parar_antes_de"] if html else ["total_paginas", "total_registros"])}
+        parar = pagina.get("parar_antes_de")
+        if html and parar is not None and not (isinstance(parar, dict) and set(parar) == {"campo", "dias"} and isinstance(campos, dict)
+                                               and parar["campo"] in campos and type(parar["dias"]) is int and parar["dias"] > 0):
+            erros.append("captura.pagina.parar_antes_de: campo (data lida) e dias (inteiro a partir de 1)")
         if desconhecidas:
             erros.append(f"captura.pagina: chaves desconhecidas {sorted(desconhecidas)}")
         if not pagina.get("campo"):
@@ -171,11 +185,17 @@ def com_datas(valor: Any, hoje: date) -> Any:
     return _RE_HOJE.sub(trocar, valor)
 
 
-def _json(resposta) -> Any:
+def _json(resposta, elemento: Optional[str] = None) -> Any:
     if resposta.status == 204:  # "sem conteúdo": a fonte respondeu e não há registros
         return None
+    texto = resposta.texto
+    if elemento:
+        achado = re.search(rf"<script\b[^>]*\bid=[\"']{re.escape(elemento)}[\"'][^>]*>(.*?)</script>", texto, re.S | re.I)
+        if not achado:
+            raise ErroAdaptador(f"a página {resposta.url_final} não traz o elemento {elemento!r}: o formato da fonte mudou?")
+        texto = achado.group(1)
     try:
-        return json.loads(resposta.texto)
+        return json.loads(texto)
     except ValueError as e:
         raise ErroAdaptador(f"a resposta de {resposta.url_final} não é JSON: {e}") from None
 
@@ -184,6 +204,9 @@ def _url_e_parametros(url: str) -> tuple:
     p = urlparse(url)
     params = {k: v[-1] for k, v in parse_qs(p.query, keep_blank_values=True).items()}
     return urlunparse(p._replace(query="")), params
+
+
+_RE_MARCACAO = re.compile(r"</?[a-zA-Z][^>]*>")
 
 
 def _json_listagem(captura: dict, url_fonte: str, acessador) -> Captura:
@@ -201,7 +224,7 @@ def _json_listagem(captura: dict, url_fonte: str, acessador) -> Captura:
             alvo[pag["campo"]] = numero
         r = (acessador.post_json(url, corpo, params=params or None, metodo_acesso="regra_json") if metodo == "POST"
              else acessador.get(url, params=params or None, metodo_acesso="regra_json"))
-        dado = _json(r)
+        dado = _json(r, captura.get("elemento"))
         lista = [] if dado is None else no_caminho(dado, captura["lista"])
         if isinstance(lista, dict):
             lista = [lista]
@@ -213,7 +236,11 @@ def _json_listagem(captura: dict, url_fonte: str, acessador) -> Captura:
         doc = r.registro.get("url_requisitada") or url
         if lista and pag and lista[0] == primeira_anterior:
             raise ErroAdaptador(f"{url} repetiu a mesma página: a paginação configurada não funciona nesta fonte")
-        saida.registros += [Registro(_campos(i, captura["campos"]), doc, r.registro["hash"], _trecho(i)) for i in lista]
+        for i in lista:
+            campos = _campos(i, captura["campos"])
+            if captura.get("elemento"):   # lista tirada de página: o texto pode vir com a marcação do destaque da busca
+                campos = {k: _RE_MARCACAO.sub("", v) if isinstance(v, str) else v for k, v in campos.items()}
+            saida.registros.append(Registro(campos, doc, r.registro["hash"], _trecho(i)))
         if not pag:
             return saida
         if not lista:
@@ -287,20 +314,43 @@ def _listagem_expandida(captura: dict, url_fonte: str, acessador) -> Captura:
     return saida
 
 
+def _recursos_do_conjunto(url: str, captura: dict, acessador) -> List[str]:
+    """Portal que publica um arquivo novo por mês ou ano: os mais recentes do conjunto, pela data do próprio portal."""
+    base = url.rsplit("/", 1)[0]
+    d = _json(acessador.get(f"{base}/package_show", {"id": captura["conjunto"]}, metodo_acesso="regra_json")) or {}
+    recursos = [r for r in no_caminho(d, "result.resources") or [] if r.get("datastore_active") and r.get("id")]
+    if not recursos:
+        raise ErroAdaptador(f"o conjunto {captura['conjunto']!r} não tem arquivo com leitura por API")
+    recursos.sort(key=lambda r: str(r.get("last_modified") or r.get("created") or ""), reverse=True)
+    return [r["id"] for r in recursos[:captura.get("ultimos_recursos", 1)]]
+
+
 def _ckan(captura: dict, url_fonte: str, acessador) -> Captura:
     url, params = _url_e_parametros(captura.get("url") or url_fonte)
     params.update(captura.get("parametros") or {})
-    if captura.get("resource_id"):
-        params["resource_id"] = captura["resource_id"]
-    if not params.get("resource_id"):
+    if captura.get("conjunto") and captura.get("resource_id"):
+        raise ErroAdaptador("ckan-datastore: informe resource_id ou conjunto, não os dois")
+    if captura.get("conjunto"):
+        ids = _recursos_do_conjunto(url, captura, acessador)
+    else:
+        ids = [captura.get("resource_id") or params.get("resource_id")]
+    if not ids[0]:
         raise ErroAdaptador("ckan-datastore sem resource_id (nem na regra, nem no endereço da fonte)")
     limite = captura.get("limite", 1000)
     params["limit"] = limite
     params.pop("offset", None)
-    return _json_listagem({
-        "url": url, "parametros": params, "lista": "result.records", "campos": captura["campos"],
-        "pagina": {"campo": "offset", "inicio": 0, "passo": limite, "total_registros": "result.total",
-                   "max_paginas": captura.get("max_paginas", MAX_PAGINAS_PADRAO)}}, url, acessador)
+    saida = Captura()
+    for recurso in ids:
+        c = _json_listagem({
+            "url": url, "parametros": {**params, "resource_id": recurso}, "lista": "result.records", "campos": captura["campos"],
+            "pagina": {"campo": "offset", "inicio": 0, "passo": limite, "total_registros": "result.total",
+                       "max_paginas": captura.get("max_paginas", MAX_PAGINAS_PADRAO)}}, url, acessador)
+        saida.registros += c.registros
+        saida.paginas += c.paginas
+        saida.avisos += c.avisos
+        saida.falhas += c.falhas
+        saida.completa = saida.completa and c.completa
+    return saida
 
 
 def _csv(captura: dict, url_fonte: str, acessador) -> Captura:
@@ -339,13 +389,86 @@ def _almg_diario(captura: dict, url_fonte: str, acessador, hoje: Optional[date] 
     return m11_captura.capturar(captura, url_fonte, acessador, hoje)
 
 
-_GENERICOS = {"json-listagem": _listagem_expandida, "ckan-datastore": _ckan, "csv-tabela": _csv, "almg-diario": _almg_diario}
+def _campo_html(item, caminho: str, base: str) -> Optional[str]:
+    if caminho.endswith(":"):   # "Situação:" -> o que vem depois do rótulo, no menor trecho que começa por ele
+        textos = [" ".join(e.get_text(" ").split()) for e in item.find_all(True)]
+        com_rotulo = [t for t in textos if t.startswith(caminho) and t != caminho]
+        return min(com_rotulo, key=len)[len(caminho):].strip() if com_rotulo else None
+    seletor, _, atributo = caminho.partition("@")
+    alvo = item.select_one(seletor) if seletor.strip() not in ("", ".") else item
+    if alvo is None:
+        return None
+    if atributo:
+        valor = alvo.get(atributo)
+        return urljoin(base, valor) if valor and atributo in ("href", "src") else valor
+    return " ".join(alvo.get_text(" ").split())
+
+
+def _html_lista(captura: dict, url_fonte: str, acessador, hoje: Optional[date] = None) -> Captura:
+    """Resultados de uma página HTML. Sem itens, só vale como "não há" se a página disser isso (sem_resultado)."""
+    from bs4 import BeautifulSoup
+    from motor_regras import data as ler_data
+    pag, saida = captura.get("pagina") or {}, Captura()
+    parar, formulario = pag.get("parar_antes_de"), captura.get("metodo") == "POST"
+    recortes = {n: re.compile(p) for n, p in (captura.get("recortes") or {}).items()}
+    for endereco in dict.fromkeys([captura.get("url") or url_fonte, *(captura.get("mais_urls") or [])]):
+        url, params_url = _url_e_parametros(endereco)
+        params, corpo = {**params_url, **(captura.get("parametros") or {})}, dict(captura.get("corpo") or {})
+        alvo = corpo if pag.get("onde") == "corpo" else params
+        numero_pagina, anterior, fim = pag.get("inicio", 1), None, False
+        for _ in range(pag.get("max_paginas", MAX_PAGINAS_PADRAO) if pag else 1):
+            if pag:
+                alvo[pag["campo"]] = numero_pagina
+            r = (acessador.post_formulario(url, corpo, params=params or None, metodo_acesso="regra_html") if formulario
+                 else acessador.get(url, params=params or None, metodo_acesso="regra_html"))
+            arvore = BeautifulSoup(r.corpo, "html.parser")
+            itens = arvore.select(captura["item"])
+            saida.paginas += 1
+            if captura["sem_resultado"].casefold() in " ".join(arvore.get_text(" ").split()).casefold():
+                fim = True
+                break
+            if not itens:
+                # Página curta é recado do site ("Pesquisa de fonte não autorizada."), não lista com outro formato.
+                recado = " ".join(arvore.get_text(" ").split())
+                motivo = f"a fonte respondeu: {recado}" if 0 < len(recado) <= 200 else "o formato da fonte mudou?"
+                raise ErroAdaptador(f"nenhum item em {captura['item']!r} na página {url}: {motivo}")
+            doc, lidos = r.registro.get("url_requisitada") or url, []
+            for i in itens:
+                campos = {n: _campo_html(i, c, r.url_final or url) for n, c in captura["campos"].items()}
+                for n, padrao in recortes.items():
+                    achado = padrao.search(campos[n] or "")
+                    campos[n] = achado.group(1).strip() if achado and achado.group(1) else None
+                lidos.append(Registro(campos, doc, r.registro["hash"], " ".join(i.get_text(" ").split())))
+            if all(v in (None, "") for x in lidos for v in x.campos.values()):
+                raise ErroAdaptador(f"os itens de {url} vieram sem nenhum dos campos: o formato da fonte mudou?")
+            trechos = [str(i) for i in itens]
+            if trechos == anterior:   # há busca que, passada a última página, devolve a mesma
+                fim = True
+                break
+            saida.registros += lidos
+            anterior = trechos
+            if not pag:
+                fim = True
+                break
+            if parar:
+                datas = [d for d in (ler_data(x.campos.get(parar["campo"])) for x in lidos) if d]
+                if datas and max(datas) < (hoje or date.today()) - timedelta(days=parar["dias"]):   # lista do mais novo para o mais antigo
+                    fim = True
+                    break
+            numero_pagina += pag.get("passo", 1)
+        if not fim:
+            saida.completa = False
+            saida.avisos.append(f"leitura de {url} parou no limite de páginas; pode haver mais registros na fonte")
+    return saida
+
+
+_GENERICOS = {"json-listagem": _listagem_expandida, "html-lista": _html_lista, "ckan-datastore": _ckan, "csv-tabela": _csv, "almg-diario": _almg_diario}
 
 
 def capturar(adaptador: str, captura: dict, url_fonte: str, acessador: Optional[Any], hoje: Optional[date] = None) -> Captura:
     if adaptador not in _GENERICOS:
         raise ErroAdaptador(f"{adaptador!r} não é um adaptador genérico (aceitos: {sorted(_GENERICOS)})")
-    datas = {k: com_datas(captura[k], hoje or date.today()) for k in ("url", "mais_urls", "parametros", "corpo") if captura.get(k)}
-    if adaptador == "almg-diario":
-        return _almg_diario({**captura, **datas}, url_fonte, acessador, hoje)
+    datas = {k: com_datas(captura[k], hoje or date.today()) for k in ("url", "mais_urls", "parametros", "corpo", "expandir") if captura.get(k)}
+    if adaptador in ("almg-diario", "html-lista"):
+        return _GENERICOS[adaptador]({**captura, **datas}, url_fonte, acessador, hoje)
     return _GENERICOS[adaptador]({**captura, **datas}, url_fonte, acessador)

@@ -98,6 +98,15 @@ class TestAcesso(unittest.TestCase):
             ac.get(URL)
         self.assertEqual(logs[0]["resultado"], "barreira")
 
+    def test_aviso_de_recaptcha_no_rodape_nao_e_barreira_mas_o_desafio_continua_sendo(self):
+        aviso = "<footer>Este site é protegido pelo reCAPTCHA (aplicam-se sua Política de Privacidade)</footer>"
+        ac, s, logs = mk(FakeResp(body=f"<html><article>Edição</article>{aviso}</html>".encode()))
+        self.assertIn("Edição", ac.get(URL).texto)
+        for desafio in ('<div class="g-recaptcha"></div>', "<p>Resolva o captcha para continuar</p>", '<script src="/recaptcha/api.js"></script>'):
+            ac, s, logs = mk(FakeResp(body=f"<html>{desafio}{aviso}</html>".encode()))
+            with self.assertRaises(a.BarreiraDeAcesso):
+                ac.get(URL)
+
     def test_erro_5xx_tenta_poucas_vezes_depois_registra(self):
         ac, s, logs = mk(FakeResp(status=503), FakeResp(status=503), FakeResp(status=503))
         with self.assertRaises(a.AcessoInterrompido):

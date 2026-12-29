@@ -55,7 +55,7 @@ MODULOS: Dict[str, dict] = {
         "pacotes_sistema": [],
         "testes": ["test_scoring.py", "test_consolidacao.py", "test_classificacao_scm.py", "test_signals.py",
                    "test_checklist_editorial.py", "test_ingestao_blocos.py", "test_baixar_scm.py",
-                   "test_main_run.py"],
+                   "test_main_run.py", "test_regua_carteira.py"],
         "parametros": {
             "limite_casos": ("--limite-casos", int),
             "offset_casos": ("--offset-casos", int),

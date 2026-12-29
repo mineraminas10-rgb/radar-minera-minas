@@ -449,6 +449,15 @@ def executar(sb, grupo: Grupo, ambiente: str, id_manifesto: str, hoje: date, ses
     return saida
 
 
+def _id_no_registro(config: dict, ide: Optional[str]) -> Optional[str]:
+    """O registro da execução é público. Quando a identidade leva o nome do titular, o que ficou fora do filtro (que
+    pode ser pessoa física) sai como código curto, que ainda permite comparar duas leituras."""
+    nome = (config["evento"].get("mapa") or {}).get("empresa")
+    if not ide or nome not in config["identidade"]["campos"]:
+        return ide
+    return config["identidade"]["prefixo"] + hashlib.sha256(ide.encode()).hexdigest()[:10]
+
+
 def simular(grupo: Grupo, hoje: date, sessao=None, captura: Optional[adaptadores.Captura] = None) -> List[dict]:
     """O que cada regra faria com a leitura de agora, e em que etapa ela para. Não escreve no banco."""
     agora = datetime.now(timezone.utc)
@@ -473,6 +482,6 @@ def simular(grupo: Grupo, hoje: date, sessao=None, captura: Optional[adaptadores
                       "avisos": captura.avisos, "situacoes": cont,
                       "selecionados": [{"id_evento": a.id_evento, "titulo": a.campos_evento["titulo_fato"], "pontos": a.pontos,
                                         "prioridade": a.prioridade} for a in avs if a.situacao == "selecionado"],
-                      "fora": [{"id_evento": a.id_evento, "motivo": a.motivo} for a in avs
+                      "fora": [{"id_evento": _id_no_registro(r.config, a.id_evento), "motivo": a.motivo} for a in avs
                                if a.situacao not in ("selecionado",)][:200]})
     return saida

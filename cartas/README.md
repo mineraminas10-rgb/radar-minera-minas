@@ -65,13 +65,16 @@ disponíveis até duas rodadas aprovadas do coletor único.
 
 ## O que ainda não está na carta-base
 
-Estes valores continuam escritos dentro do corpo de funções, sem nome próprio, e só
-entram na carta depois de virarem constantes (etapa 2):
+Conferido em 28/12/2026. Continuam só no código:
 
-- M8: limites de nível do vínculo (8, 5, 2) e da gravidade (7, 4, 1) em `m8_acidentes/scoring.py`.
-- M6: tetos das travas (59 e 79) e redutor de 10 a 25 pontos em `m6_outorgas/scoring.py`.
-- M9A: cerca de 50 termos de "titularidade sem impacto" na linha 150 de `coletores/main.py`.
-- Valores padrão dos workflows (limite de casos, piso de criticidade, máximo de requisições).
+- Prompts da IA assistida (`supabase/functions/_shared/prompts.ts`): têm versão própria e só mudam com deploy da função.
+- Valores padrão dos workflows (limite de casos, piso de criticidade, máximo de requisições): são limites de execução; quem dispara pode trocar.
+
+Já saíram do código: as palavras "barragem" e "rompimento" e os indícios lidos na descrição do comunicado (`acidentes-ambientais`,
+`gravidade.termo_barragem`, `gravidade.termo_rompimento` e `leitura_texto.indicios_da_descricao`); quais prioridades entram na fila
+(já vinha de `encaminhamento.prioridades_fila`; o arquivo antigo `fila_editorial.py`, sem uso, foi apagado); os limites do redutor do M6 (`outorgas-agua`, `score.redutor_limites_pontos`) e os termos dos atos do M11
+(`modulos.M11.atos` e a regra da carteira). O que sobrou no M11 (`ATOS_OBRIGATORIOS` e `TIPOS_RETIRADA`) só diz quais listas
+a carta precisa trazer; nenhum termo editorial está lá.
 
 Também ficam de fora, de propósito, por serem técnicos da fonte: URLs, seletores HTML,
 expressões regulares de extração, tamanhos de download e `HOSTS_OFICIAIS`.
@@ -85,10 +88,13 @@ Etapa 1: apagar a pasta `cartas/` e o arquivo `coletores/comum/test_carta_parida
 
 ## Regras por carteira (`cartas/regras/`)
 
-`cartas/regras/<empresa>.json` descreve as regras de cada carteira. `coletores/comum/gerar_sementes_regras.py` transforma esses arquivos nas migrações `supabase/migrations_pendentes/20261226_sementes_regras_*.sql`; depois de aplicadas, a regra que vale é a do banco (`regras_evento`), editada na tela da carteira.
+`cartas/regras/<empresa>.json` descreve as regras de cada carteira. `coletores/comum/gerar_sementes_regras.py` transforma esses arquivos nas migrações `supabase/migrations_pendentes/*_sementes_regras_*.sql`; depois de aplicadas, a regra que vale é a do banco (`regras_evento`), editada na tela da carteira.
+
+Cadastradas em produção em 28/12/2026, desligadas e como rascunho; não reaplicar: `20261228_sementes_regras_minera_minas_regua.sql`, `20261228_sementes_regras_minera_minas_temas.sql` e `20261229_sementes_regras_minera_minas_temas_2.sql`. O cabeçalho desses arquivos é gerado, por isso o registro fica aqui. Também cadastradas em 28/12, desligadas; não reaplicar: `20261230_sementes_regras_minera_minas_autos.sql` e `20261230_sementes_regras_minera_minas_ajustes.sql` (versão 2 de áreas da ANM, pilhas e comunidades).
 
 - Precedência: a regra vence a carta-base (só com `herda: "carta-base"`); a carteira manda nas bandas, pesos e critério; a fonte manda no endereço e em estar ativa.
 - Regra nova nasce desligada. Só liga depois de homologada; regra ligada não é editada, ganha versão nova.
 - O contrato de cada adaptador está em `coletores/comum/adaptadores.json`.
+- Régua de criticidade da carteira: a partir da `CRIT-V2.0` ela mora inteira na regra (`modulos.<módulo>.criticidade.parametros`): pesos, gatilhos, termos, recorte territorial (`m9a.recorte_territorial`), camadas de mapa e distâncias (`m9a.relevancia`). `cartas/reguas/*.json` é só o texto de partida das sementes; coleta por regra sem esses parâmetros para com erro, sem cair em valor do código. A rodada diária segue na régua em arquivo até as regras serem ativadas.
 - Ver sem gravar: `python coletores/coletor.py planejar-regras --incluir-em-homologacao` e `python coletores/coletor.py rodar-regras --simular`.
 - Gravar exige `RADAR_REGRAS_ORIGEM=supabase`. Sem ela, vale a rodada diária pelas cartas, como antes.

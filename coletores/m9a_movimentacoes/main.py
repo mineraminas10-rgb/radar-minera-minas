@@ -24,13 +24,15 @@ import os
 import re
 import sys
 import time
-from collections import defaultdict
+from collections import Counter, defaultdict
 from datetime import datetime, timezone
 from typing import Optional
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "comum"))
 
+import acesso
 import diagnostico
+import documentos_processo
 import log_busca
 import pre_ia
 import rotas
@@ -43,6 +45,8 @@ import db_writer
 import criticidade as crit_mod
 import criticidade_db
 import criticidade_caso
+import cruzamento_geografico
+import regua
 import recalcular_criticidade
 import carteira_config
 import novidades
@@ -103,11 +107,20 @@ def _preclassificar_carteira(atos: list, config: dict) -> dict:
             "pesos_nao_aplicados": pesos_externos_nao_aplicados}
 
 
+def _registrar_busca(sb, registro: dict, execucao_id, source_id, empresa_id) -> None:
+    try:
+        log_busca.gravar(sb, registro, execucao_id, source_id, empresa_id)
+    except Exception as e:  # noqa: BLE001 - o registro da consulta nunca derruba a coleta
+        print(f"[M9A] aviso: log_busca do cruzamento não gravado ({e})")
+
+
 def _entra_por_porte(crit) -> bool:
     """CRIT-V1.4: alvará ou servidão já concedidos a empresa grande, com matéria relevante, entram na fila mesmo
     abaixo das bandas A/B da carteira. Sem isso o caso novo nasceria arquivado e a criticidade MEDIA não teria efeito
-    na seleção. Só o porte da empresa não leva ninguém à fila."""
-    return crit is not None and crit.selecionavel and crit_mod.MOTIVO_PORTE_E_MATERIA in crit.motivos
+    na seleção. Só o porte da empresa não leva ninguém à fila. Na régua da carteira (V2.0), quem decide é
+    entra_na_fila de cada situação de relevância."""
+    return crit is not None and crit.selecionavel and (
+        crit_mod.MOTIVO_PORTE_E_MATERIA in crit.motivos or bool((crit.relevancia or {}).get("entra_na_fila")))
 
 
 def processar_caso(sb, execucao_id: str, atos: list, empresa_id=None, fonte_id=None,
@@ -182,7 +195,7 @@ def processar_caso(sb, execucao_id: str, atos: list, empresa_id=None, fonte_id=N
     elif pesos_nao_aplicados:
         motivo_fila = "score_ponderado_pendente:" + ",".join(pesos_nao_aplicados)
     elif not na_banda and elegivel_fila:
-        motivo_fila = "empresa_de_grande_porte_com_materia_relevante"
+        motivo_fila = ((crit.relevancia or {}).get("principal") or "empresa_de_grande_porte_com_materia_relevante")
     elif not na_banda:
         motivo_fila = "abaixo_das_bandas_A_B_da_carteira"
     else:
@@ -407,7 +420,7 @@ def run(caminho_microdados: str, ambiente: str = "piloto", limite_casos: int = N
         raise ValueError("offset_casos não pode ser negativo")
     if offset_casos and limite_casos is None:
         raise ValueError("offset_casos exige limite_casos para formar lotes")
-    par = parametros or crit_mod.carregar_parametros()
+    par = parametros or regua.carregar("direitos-minerarios", "M9A")
     referencia = hoje or date.today()
     if somente_existentes:
         # Atualizar o que já existe NÃO depende da idade nem da criticidade de hoje: sem janela de data e sem piso
@@ -484,7 +497,8 @@ def run(caminho_microdados: str, ambiente: str = "piloto", limite_casos: int = N
                       f"(janela de data: {data_minima or 'sem filtro'})")
             df_recorte, est = ingestao_scm.carregar_recorte_m9a_em_blocos(
                 caminho_microdados, tamanho_bloco=tamanho_bloco, max_linhas_evento=max_linhas_evento,
-                data_minima=data_minima, processos_permitidos=processos_permitidos)
+                data_minima=data_minima, processos_permitidos=processos_permitidos,
+                **par["m9a"].get("recorte_territorial", {}))
             resumo["brutos"], resumo["dentro_recorte"] = est["brutos"], est["dentro_recorte"]
             resumo["ingestao"] = est
             print(f"[M9A] eventos lidos={est['brutos']} fora da janela de data (>= {data_minima})={est.get('fora_por_data', 0)} fora de MG={est['fora_de_mg']} "
@@ -521,13 +535,34 @@ def run(caminho_microdados: str, ambiente: str = "piloto", limite_casos: int = N
                 # primeira chave do caso (estável). Sem isso, --limite-casos pegaria os casos na ordem do arquivo.
                 # Caso que já existe é reclassificado na versão em que nasceu; a versão vigente vale só para caso novo.
                 versoes = db_writer.listar_versoes_criticidade_m9a(sb, empresa_id)
-                par_acervo = crit_mod.parametros_do_evento(None, par)
+                par_por_versao = {v: crit_mod.parametros_do_evento(v, par) for v in {None, *versoes.values()}}
+                cruzador = cruzamento_geografico.cruzador_da_regua(par, acesso.Acessador(
+                    "M9A", source_id=source_id, sink=lambda reg: _registrar_busca(sb, reg, execucao_id, source_id, empresa_id)))
+                preservar = regra_execucao.preservar_existentes()     # evento que não será tocado não gasta consulta ao mapa
+                outros = (((par["m9a"].get("relevancia") or {}).get("situacoes") or {}).get("impacto_comprovado") or {}).get("outros_documentos") or {}
+
+                def documentos(processo):
+                    try:
+                        return documentos_processo.trechos(sb, empresa_id, processo, outros["tipos_afirmacao"])
+                    except Exception as e:  # noqa: BLE001 - sem os outros documentos o caso segue só com o ato, e a falha fica contada
+                        print(f"[M9A] aviso: não li outros documentos do processo {processo}: {e}")
+                        resumo["documentos_do_processo_nao_lidos"] = resumo.get("documentos_do_processo_nao_lidos", 0) + 1
+                        return []
                 resumo["casos_na_regua_do_acervo"] = 0
                 for i, a_caso in enumerate(itens):
                     id_caso = gerar_id_evento(consolidacao.chave_caso_editorial(a_caso[0]))
                     do_acervo = id_caso in versoes and versoes[id_caso] != par["versao_regra"]
                     resumo["casos_na_regua_do_acervo"] += do_acervo
-                    crits[i] = criticidade_caso.criticidade_do_caso(a_caso, par_acervo if do_acervo else par, referencia)
+                    intocado = do_acervo or (preservar and id_caso in versoes)
+                    crits[i] = criticidade_caso.criticidade_do_caso(
+                        a_caso, par_por_versao[versoes[id_caso]] if do_acervo else par, referencia,
+                        None if intocado else cruzador, documentos if outros.get("usar") and not intocado else None)
+                resumo["situacoes_de_relevancia"] = dict(Counter(
+                    s for c in crits.values() if c.relevancia for s in (c.relevancia["situacoes"] or ["nenhuma"])))
+                resumo["resultados_de_impacto"] = dict(Counter(
+                    c.relevancia["resultado"] for c in crits.values() if c.relevancia and c.relevancia["resultado"]))
+                resumo["cruzamento_geografico"] = dict(Counter(
+                    c.relevancia["cruzamento"]["situacao"] for c in crits.values() if c.relevancia and c.relevancia["cruzamento"]))
                 ordem = sorted(range(len(itens)), key=lambda i: (
                     -(par["niveis"].index(crits[i].nivel) if crits[i].nivel in par["niveis"] else -1), -crits[i].pontuacao,
                     (crits[i].idade_dias if crits[i].idade_dias is not None else 10 ** 9),

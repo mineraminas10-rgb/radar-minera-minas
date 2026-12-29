@@ -96,7 +96,7 @@ class _Fonte:
         self._ev = evidencias
 
     def pendentes(self):
-        return [{"event_id": "E1"}]
+        return [{"event_id": "E1", "versao_score": PAR["versao_regra"]}]
 
     def evento(self, _):
         return ANGLO

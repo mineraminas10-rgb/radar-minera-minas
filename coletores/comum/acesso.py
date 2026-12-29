@@ -27,6 +27,9 @@ ASSINATURAS_BARREIRA = (
     "g-recaptcha", "h-captcha", "hcaptcha", "cf-turnstile", "cf-challenge", "captcha",
     "attention required! | cloudflare", "just a moment...", "access denied", "px-captcha",
 )
+# Aviso de rodapé ("Este site é protegido pelo reCAPTCHA"): a página veio inteira e nada foi pedido a quem lê. Só esta frase
+# é ignorada; caixa de verificação, script ou desafio na mesma página continuam valendo como barreira.
+_RE_AVISO_CAPTCHA = re.compile(r"(?:este site é )?protegid[oa] pel[oa] (?:google )?recaptcha\b")
 EXTENSOES_DOCUMENTO = (".pdf", ".doc", ".docx", ".xls", ".xlsx", ".odt", ".ods", ".csv", ".txt")
 
 
@@ -66,7 +69,7 @@ def _descricao_erro(erro: Exception) -> str:
 def detectar_barreira_no_corpo(ctype: str, corpo: bytes) -> Optional[str]:
     if not (ctype.startswith("text/html") or ctype == "" or "xhtml" in ctype):
         return None
-    amostra = corpo[:200_000].decode("utf-8", "ignore").lower()
+    amostra = _RE_AVISO_CAPTCHA.sub(" ", corpo[:200_000].decode("utf-8", "ignore").lower())
     for a in ASSINATURAS_BARREIRA:
         if a in amostra:
             return f"assinatura_antibot:{a}"
@@ -192,6 +195,11 @@ class Acessador:
         """Consulta (somente leitura) em API que recebe os filtros no corpo. Mesmas regras de rota, barreira e registro."""
         return self._requisitar("POST", url, params, corpo, metodo_acesso, max_bytes)
 
+    def post_formulario(self, url: str, corpo: dict, params: Optional[dict] = None, metodo_acesso: str = "http_post_form",
+                        max_bytes: int = 50_000_000) -> Resposta:
+        """Busca pública que só responde a formulário (somente leitura). Mesmas regras de rota, barreira e registro."""
+        return self._requisitar("FORM", url, params, corpo, metodo_acesso, max_bytes)
+
     def _requisitar(self, metodo: str, url: str, params: Optional[dict], corpo_json: Optional[dict], metodo_acesso: str,
                     max_bytes: int) -> Resposta:
         reg = self._novo(url, params, metodo_acesso)
@@ -210,8 +218,8 @@ class Acessador:
             reg["tentativa"] = tent
             self.n += 1
             try:
-                if metodo == "POST":
-                    r = self.s.post(url, params=params, json=corpo_json, timeout=self.timeout,
+                if metodo in ("POST", "FORM"):
+                    r = self.s.post(url, params=params, **{"json" if metodo == "POST" else "data": corpo_json}, timeout=self.timeout,
                                     headers=self.cabecalhos, allow_redirects=False)
                 else:
                     r = self.s.get(url, params=params, timeout=self.timeout, headers=self.cabecalhos, allow_redirects=True)

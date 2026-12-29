@@ -15,6 +15,14 @@ O comunicado oficial tem cabeçalho rotulado e regular ("MODALIDADE DO ACIDENTE:
 import re
 from datetime import datetime, timedelta, timezone
 from typing import Optional
+# Valores editoriais: lidos da carta (cartas/base/*.json); o valor escrito abaixo é o padrão do código,
+# usado só com RADAR_CARTAS_ORIGEM=codigo. Ver coletores/comum/cartas_config.py.
+import os as _os_cartas
+import sys as _sys_cartas
+_COMUM_CARTAS = _os_cartas.path.join(_os_cartas.path.dirname(_os_cartas.path.abspath(__file__)), "..", "comum")
+if _COMUM_CARTAS not in _sys_cartas.path:
+    _sys_cartas.path.insert(0, _COMUM_CARTAS)
+import cartas_config  # noqa: E402
 
 FUSO_BRASILIA = timezone(timedelta(hours=-3))
 
@@ -118,6 +126,7 @@ _TEMAS = {
     "solo": r"\bsolo\b",
     "incendio": r"incendi|fogo|explos",
 }
+_TEMAS = cartas_config.valor("acidentes-ambientais", "modulos.M8.leitura_texto.indicios_da_descricao", _TEMAS)
 _INCERTEZA = re.compile(r"possibilidade|poss[ií]vel|poss[ií]vel\s+que|pode(?:ria|m)?\s+ter|risco\s+de|suspeit|em\s+apura|"
                         r"ainda\s+n[ãa]o|n[ãa]o\s+(?:se\s+)?(?:sabe|h[áa]\s+informa)|sem\s+informa", re.IGNORECASE)
 _NEGACAO = re.compile(r"\bsem\b|\bn[ãa]o\b|nenhum|n[ãa]o\s+foi|inexist|aus[êe]ncia", re.IGNORECASE)

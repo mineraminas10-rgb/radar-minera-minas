@@ -40,11 +40,14 @@ from datetime import date, datetime
 from typing import Dict, Iterable, List, Optional, Sequence
 
 VERSAO_REGRA = "CRIT-V1.4"
+# Réguas guardadas em arquivo. A partir da V2.0 a régua mora na regra da carteira (regua.py) e não aparece aqui.
 # Versão em que o acervo foi pontuado. Evento que já existia continua nela; a vigente vale só para evento novo.
 VERSAO_ACERVO = "CRIT-V1.3"
 _NIVEIS_PADRAO = ["ROTINA", "BAIXA", "MEDIA", "ALTA", "CRITICO"]
 _CAMINHO_PARAMETROS_V1 = os.path.join(os.path.dirname(os.path.abspath(__file__)), "criticidade_parametros_v1_4.json")
 _CAMINHO_PARAMETROS_ACERVO = os.path.join(os.path.dirname(os.path.abspath(__file__)), "criticidade_parametros_v1_3.json")
+VERSOES_DE_ARQUIVO = {VERSAO_ACERVO: _CAMINHO_PARAMETROS_ACERVO, VERSAO_REGRA: _CAMINHO_PARAMETROS_V1}
+ANTERIORES_AO_ACERVO = ("CRIT-V1.0", "CRIT-V1.1", "CRIT-V1.2")     # as únicas que ainda sobem para a VERSAO_ACERVO
 ESTADO_NAO_AVALIAVEL = "NAO_AVALIAVEL"
 ESTADO_POTENCIAL_CRITICO = "POTENCIAL_CRITICO_PENDENTE_EVIDENCIA"
 ESTADO_POTENCIAL_ALTA = "POTENCIAL_ALTA_PENDENTE_EVIDENCIA"
@@ -65,7 +68,7 @@ def parametros_do_evento(versao_gravada: Optional[str], par: dict) -> dict:
     os do acervo. Assim uma versão nova da régua não reclassifica o acervo; isso exige decisão própria."""
     if versao_gravada == par["versao_regra"]:
         return par
-    return carregar_parametros(_CAMINHO_PARAMETROS_ACERVO)
+    return carregar_parametros(VERSOES_DE_ARQUIVO.get(versao_gravada, _CAMINHO_PARAMETROS_ACERVO))
 
 
 # ----------------------------------------------------------------------------
@@ -189,6 +192,7 @@ class ResultadoCriticidade:
     bonus_empresa: float = 0.0
     empresa_grande_porte: bool = False
     pendencia: Optional[str] = None                  # o que falta para virar definitiva
+    relevancia: Optional[dict] = None                # situações de relevancia.py (régua da carteira, a partir da V2.0)
     bloqueios: List[str] = field(default_factory=list)  # por que NÃO é selecionável (vazio = selecionável)
 
     def como_componentes(self) -> dict:
@@ -204,6 +208,7 @@ class ResultadoCriticidade:
             "empresa_grande_porte": self.empresa_grande_porte,
             "formula_score": "incidente_80_empresa_20",
             "pendencia": self.pendencia, "bloqueios": self.bloqueios,
+            **({"relevancia": self.relevancia} if self.relevancia else {}),
         }
 
     def resumo_motivos(self) -> str:
@@ -327,6 +332,8 @@ def _classificar_m9a(entrada: dict, par: dict, referencia: date) -> ResultadoCri
          data_ato        data do ato (ISO ou dd/mm/aaaa)
          titular, substancia, area_ha (float ou texto), n_municipios (int)
          tem_evidencia   True se existe evidência/URL oficial do ato
+         documentos      [{texto, origem}] onde procurar impacto descrito (só réguas com m9a.relevancia)
+         cruzamento      resultado de cruzamento_geografico.Cruzador.cruzar (idem)
     `referencia` é a data de hoje passada explicitamente (reprodutibilidade)."""
     par9 = par["m9a"]
     niveis = par["niveis"]
@@ -384,6 +391,7 @@ def _classificar_m9a(entrada: dict, par: dict, referencia: date) -> ResultadoCri
         motivos.append("classificacao_provisoria_origem_curada")
 
     lavra = _contem(tokens, par9["marcadores_lavra"])
+    rel = None
 
     # P1 — pedido/protocolo e fase negativa nunca passam de BAIXA
     if fase in ("pedido", "negativa"):
@@ -437,6 +445,15 @@ def _classificar_m9a(entrada: dict, par: dict, referencia: date) -> ResultadoCri
                 motivos.append(MOTIVO_PORTE_E_MATERIA)
                 if _idx(nivel, niveis) < _idx(piso["nivel"], niveis):
                     nivel = piso["nivel"]
+        if par9.get("relevancia"):
+            import relevancia as rel_mod
+            if rel_mod.aplica(par9["relevancia"], objeto, fase, emp):
+                rel = rel_mod.avaliar(par9["relevancia"], {"mineral": est, "area_min": area_ok, "varios_municipios": n_mun >= 2},
+                                      entrada.get("documentos") or [], entrada.get("cruzamento"))
+                motivos.extend(rel_mod.motivos(rel))
+                for s in rel["situacoes"]:
+                    if _idx(nivel, niveis) < _idx(par9["relevancia"]["situacoes"][s]["nivel"], niveis):
+                        nivel = par9["relevancia"]["situacoes"][s]["nivel"]
         if fase == "indefinida" and _idx(nivel, niveis) > _idx(par9["teto_fase_indefinida"], niveis):
             nivel = par9["teto_fase_indefinida"]
             motivos.append(f"fase_indefinida_teto_{nivel}")
@@ -456,6 +473,11 @@ def _classificar_m9a(entrada: dict, par: dict, referencia: date) -> ResultadoCri
         motivos.append("sem_evidencia_estruturada_nao_selecionavel")
     nivel_score = potencial or nivel
     score_incidente = float(score_por_nivel.get(nivel_score, 0))
+    if rel:
+        # Os pontos de uma situação valem enquanto o ato mantém o nível dela; ato que envelheceu volta à nota do nível.
+        cfg = par9["relevancia"]["situacoes"]
+        score_incidente = max([score_incidente] + [float(cfg[s]["pontos"]) for s in rel["situacoes"]
+                                                   if _idx(cfg[s]["nivel"], niveis) <= _idx(nivel_score, niveis)])
     pontuacao, bonus_empresa = _score_complementar(
         score_incidente, emp, objeto not in ("outro", "edital_disponibilidade") and fase not in ("pedido", "negativa"), par
     )
@@ -466,6 +488,7 @@ def _classificar_m9a(entrada: dict, par: dict, referencia: date) -> ResultadoCri
     res.empresa_grande_porte = emp
     res.nivel_potencial = potencial
     res.nivel_antes_idade = nivel_antes_idade
+    res.relevancia = rel
     res.evidencia_suficiente = tem_ev
     if not tem_ev:
         res.pendencia = "evidencia_estruturada"

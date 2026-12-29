@@ -1,0 +1,871 @@
+{
+  "schema": "radar-sementes-regras/1",
+  "empresa": "minera-minas",
+  "lote": "20261230",
+  "sufixo": "ajustes",
+  "nota": "Versão 2 de três regras, corrigida pela leitura real de 28/12/2026 em simulação. Áreas da ANM: o arquivo começa com marca de ordem de bytes e a versão 1 não abria. Pilhas: a consulta por A-05-0 traz também unidade de tratamento de minério (A-05-01), que não é pilha nem cava. Quilombos e terras indígenas: os quatro atos escolhidos eram de outros Estados; a versão 2 lê também o órgão e só aceita ato que cite Minas. Ato de Brasília sobre Minas cujo trecho de busca não cite o Estado fica de fora, com o motivo registrado.",
+  "regras": [
+    {
+      "carteira": "6 · Mercado e arrecadação",
+      "fonte": "abe249ed-f8d7-573c-b44c-2bc52a871aa1",
+      "nome": "Áreas de Minas arrematadas em leilão da ANM",
+      "tipo_evento": "area_arrematada_anm",
+      "versao": 2,
+      "config": {
+        "schema": "radar-regra/1",
+        "chave": "areas-arrematadas-anm",
+        "adaptador": "csv-tabela",
+        "descricao": "Áreas de mineração em Minas arrematadas por empresa a partir da 9ª rodada de disponibilidade, somadas por comprador. Pessoa física fica de fora.",
+        "temas": [
+          "investimentos-e-negocios"
+        ],
+        "execucao": {
+          "dias_semana": [
+            "qua"
+          ],
+          "timeout_minutos": 15,
+          "ordem": 71,
+          "intervalo_maximo_horas": 336
+        },
+        "captura": {
+          "separador": ";",
+          "codificacao": "utf-8-sig",
+          "campos": {
+            "rodada": "Rodada",
+            "area": "NumeroArea",
+            "processo": "ProcessoMinerario",
+            "situacao": "Situacao",
+            "modalidade": "Modalidade",
+            "regime": "RegimeDisponibilidade",
+            "municipio": "Municipio",
+            "uf": "UnidadeFederacao",
+            "hectares": "AreaPoligonal",
+            "valor": "ValorLanceVencedorReais",
+            "comprador": "NomeVencedor",
+            "documento": "CpfCnpjVencedor"
+          }
+        },
+        "identidade": {
+          "prefixo": "sople-arremate-",
+          "campos": [
+            "rodada",
+            "comprador"
+          ]
+        },
+        "filtros": {
+          "incluir": [
+            {
+              "nome": "minas_gerais",
+              "campo": "uf",
+              "igual": [
+                "Minas Gerais"
+              ]
+            },
+            {
+              "nome": "arrematada",
+              "campo": "situacao",
+              "igual": [
+                "Arrematada"
+              ]
+            },
+            {
+              "nome": "da_9a_rodada_em_diante",
+              "campo": "rodada",
+              "minimo": 9
+            },
+            {
+              "nome": "comprador_e_empresa",
+              "campos": [
+                "documento"
+              ],
+              "termos": [
+                "/"
+              ]
+            }
+          ],
+          "excluir": []
+        },
+        "agrupar": {
+          "somar": [
+            "valor"
+          ],
+          "juntar": [
+            "municipio"
+          ]
+        },
+        "novidade": {
+          "vigiar": [
+            "quantidade",
+            "valor"
+          ]
+        },
+        "evento": {
+          "tipo_evento": "area_arrematada_anm",
+          "titulo": "{comprador} arremata {quantidade} área(s) de mineração em Minas por R$ {valor} (rodada {rodada})",
+          "mapa": {
+            "empresa": "comprador",
+            "municipio": "municipio",
+            "modalidade": "modalidade"
+          },
+          "fixos": {},
+          "url": "https://dadosabertos.anm.gov.br/SOPLE/"
+        },
+        "pontuacao": {
+          "redutores": [],
+          "tetos": [],
+          "pisos": [],
+          "base": 10,
+          "gatilhos": [
+            {
+              "nome": "a_partir_de_500_mil",
+              "quando": {
+                "campo": "valor",
+                "minimo": 500000
+              },
+              "pontos": 30
+            },
+            {
+              "nome": "a_partir_de_5_milhoes",
+              "quando": {
+                "campo": "valor",
+                "minimo": 5000000
+              },
+              "pontos": 25
+            },
+            {
+              "nome": "dez_areas_ou_mais",
+              "quando": {
+                "campo": "quantidade",
+                "minimo": 10
+              },
+              "pontos": 15
+            }
+          ]
+        },
+        "encaminhamento": {
+          "status_inicial": "em_apuracao",
+          "revisao_inicial": "Pendente",
+          "prioridades_fila": [
+            "A",
+            "B"
+          ],
+          "ia": "clique_humano"
+        },
+        "enriquecimento": {
+          "trilhas": [
+            {
+              "chave": "cronologia",
+              "pergunta": "Quanto tempo separa os atos registrados?",
+              "etapa": "reanalise",
+              "operacao": "cronologia"
+            },
+            {
+              "chave": "mudancas",
+              "pergunta": "O que mudou entre as leituras da fonte?",
+              "etapa": "reanalise",
+              "operacao": "mudancas"
+            },
+            {
+              "chave": "recorrencia",
+              "pergunta": "Quem aparece aqui já apareceu em outros eventos do Radar?",
+              "etapa": "reanalise",
+              "operacao": "recorrencia"
+            },
+            {
+              "chave": "quem-compra",
+              "pergunta": "Quem controla a empresa e o que ela pretende extrair?",
+              "etapa": "fontes_complementares",
+              "fonte": "Junta Comercial, site da empresa e edital da rodada"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "carteira": "2 · Emergências e geotecnia",
+      "fonte": "534977f0-661b-5085-ad13-4cf32255caae",
+      "nome": "Licenças de pilhas de rejeito e estéril",
+      "tipo_evento": "licenca_pilha",
+      "versao": 2,
+      "config": {
+        "schema": "radar-regra/1",
+        "chave": "licencas-pilhas-semad",
+        "adaptador": "html-lista",
+        "descricao": "Decisão sobre pilha de rejeito ou estéril e outras estruturas de código A-05 no ano corrente.",
+        "temas": [
+          "pilhas-e-cavas"
+        ],
+        "execucao": {
+          "dias_semana": [
+            "seg",
+            "ter",
+            "qua",
+            "qui",
+            "sex"
+          ],
+          "timeout_minutos": 15,
+          "ordem": 31,
+          "intervalo_maximo_horas": 96
+        },
+        "captura": {
+          "parametros": {
+            "LicencaSearch[atividade_id]": "A-05-0",
+            "LicencaSearch[ano]": "{hoje:%Y}"
+          },
+          "item": "table tbody tr[data-key]",
+          "sem_resultado": "Não foram encontrados resultados",
+          "pagina": {
+            "campo": "page",
+            "inicio": 1,
+            "passo": 1,
+            "max_paginas": 40
+          },
+          "campos": {
+            "id": "a[href*=view-externo]@href",
+            "regional": "td:nth-of-type(1)",
+            "municipio": "td:nth-of-type(2)",
+            "empreendimento": "td:nth-of-type(3)",
+            "processo": "td:nth-of-type(5)",
+            "modalidade": "td:nth-of-type(7)",
+            "classe": "td:nth-of-type(8)",
+            "atividade": "td:nth-of-type(9)",
+            "publicacao": "td:nth-of-type(12)",
+            "decisao": "td:nth-of-type(13)"
+          },
+          "recortes": {
+            "id": "id=(\\d+)"
+          }
+        },
+        "identidade": {
+          "prefixo": "semad-pilha-",
+          "campos": [
+            "id"
+          ]
+        },
+        "filtros": {
+          "incluir": [],
+          "excluir": [
+            {
+              "nome": "cadastro_simplificado",
+              "campo": "modalidade",
+              "igual": [
+                "LAS Cadastro"
+              ]
+            },
+            {
+              "nome": "tratamento_de_minerio",
+              "campos": [
+                "atividade"
+              ],
+              "termos": [
+                "A-05-01"
+              ]
+            }
+          ],
+          "janela": {
+            "campo": "publicacao",
+            "dias_atras": 45,
+            "incluir_futuro": true,
+            "sem_data": "pendencia"
+          }
+        },
+        "novidade": {
+          "vigiar": [
+            "decisao"
+          ]
+        },
+        "evento": {
+          "tipo_evento": "licenca_pilha",
+          "titulo": "Licença {decisao} para {atividade}, em {municipio} ({classe})",
+          "mapa": {
+            "empreendimento": "empreendimento",
+            "municipio": "municipio",
+            "processo": "processo",
+            "modalidade": "modalidade",
+            "classe": "classe",
+            "atividade": "atividade",
+            "decisao": "decisao",
+            "data_publicacao": "publicacao",
+            "resumo_factual": "atividade"
+          },
+          "fixos": {},
+          "url": "https://sistemas.meioambiente.mg.gov.br/licenciamento/site/view-externo?id={id}"
+        },
+        "pontuacao": {
+          "base": 30,
+          "gatilhos": [
+            {
+              "nome": "classe_5_ou_6",
+              "quando": {
+                "campo": "classe",
+                "igual": [
+                  "classe 5",
+                  "classe 6"
+                ]
+              },
+              "pontos": 25
+            },
+            {
+              "nome": "classe_4",
+              "quando": {
+                "campo": "classe",
+                "igual": [
+                  "classe 4"
+                ]
+              },
+              "pontos": 15
+            },
+            {
+              "nome": "pilha",
+              "quando": {
+                "campos": [
+                  "atividade"
+                ],
+                "termos": [
+                  "pilha"
+                ]
+              },
+              "pontos": 15
+            },
+            {
+              "nome": "indeferida_ou_arquivada",
+              "quando": {
+                "campos": [
+                  "decisao"
+                ],
+                "termos": [
+                  "indeferid",
+                  "arquiva",
+                  "cancel",
+                  "suspen"
+                ]
+              },
+              "pontos": 15
+            }
+          ],
+          "redutores": [],
+          "tetos": [],
+          "pisos": []
+        },
+        "encaminhamento": {
+          "status_inicial": "em_apuracao",
+          "revisao_inicial": "Pendente",
+          "prioridades_fila": [
+            "A",
+            "B"
+          ],
+          "ia": "clique_humano"
+        },
+        "enriquecimento": {
+          "trilhas": [
+            {
+              "chave": "cronologia",
+              "pergunta": "Quanto tempo separa os atos registrados?",
+              "etapa": "reanalise",
+              "operacao": "cronologia"
+            },
+            {
+              "chave": "mudancas",
+              "pergunta": "O que mudou entre as leituras da fonte?",
+              "etapa": "reanalise",
+              "operacao": "mudancas"
+            },
+            {
+              "chave": "recorrencia",
+              "pergunta": "Quem aparece aqui já apareceu em outros eventos do Radar?",
+              "etapa": "reanalise",
+              "operacao": "recorrencia"
+            },
+            {
+              "chave": "tamanho",
+              "pergunta": "Qual a altura, o volume e a distância de casas e cursos d'água?",
+              "etapa": "fontes_complementares",
+              "fonte": "Parecer único e estudo ambiental"
+            },
+            {
+              "chave": "quem-e",
+              "pergunta": "Quem é o empreendedor? A consulta mascara o nome",
+              "etapa": "fontes_complementares",
+              "fonte": "Camada de licenças da IDE-Sisema"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "carteira": "7 · Território e patrimônio",
+      "fonte": "1b38d667-db8b-5cfe-b617-a6c9c2fe06b0",
+      "nome": "Atos sobre quilombos e terras indígenas",
+      "tipo_evento": "ato_comunidade_tradicional",
+      "versao": 2,
+      "config": {
+        "schema": "radar-regra/1",
+        "chave": "dou-comunidades",
+        "adaptador": "json-listagem",
+        "descricao": "Ato do Incra, da Funai ou da Palmares sobre território nos últimos 7 dias. Sai quando o trecho mostra que é de outro Estado.",
+        "temas": [
+          "comunidades"
+        ],
+        "execucao": {
+          "dias_semana": [
+            "seg",
+            "ter",
+            "qua",
+            "qui",
+            "sex"
+          ],
+          "timeout_minutos": 15,
+          "ordem": 47,
+          "intervalo_maximo_horas": 96
+        },
+        "captura": {
+          "url": "https://www.in.gov.br/consulta/-/buscar/dou?q=%22comunidade%20remanescente%20de%20quilombo%22&s=todos&exactDate=semana&sortType=0&delta=75",
+          "mais_urls": [
+            "https://www.in.gov.br/consulta/-/buscar/dou?q=%22RTID%22&s=todos&exactDate=semana&sortType=0&delta=75",
+            "https://www.in.gov.br/consulta/-/buscar/dou?q=%22terra%20ind%C3%ADgena%22&s=todos&exactDate=semana&sortType=0&delta=75"
+          ],
+          "elemento": "_br_com_seatecnologia_in_buscadou_BuscaDouPortlet_params",
+          "lista": "jsonArray",
+          "campos": {
+            "id": "urlTitle",
+            "titulo": "title",
+            "texto": "content",
+            "tipo": "artType",
+            "orgao": "hierarchyStr",
+            "data": "pubDate",
+            "secao": "pubName"
+          }
+        },
+        "identidade": {
+          "prefixo": "dou-comunidade-",
+          "campos": [
+            "id"
+          ]
+        },
+        "filtros": {
+          "incluir": [
+            {
+              "nome": "orgao_do_tema",
+              "campos": [
+                "orgao"
+              ],
+              "termos": [
+                "colonização e reforma agrária",
+                "povos indígenas",
+                "fundação cultural palmares",
+                "ministério da justiça"
+              ]
+            },
+            {
+              "nome": "ato_de_territorio",
+              "campo": "tipo",
+              "igual": [
+                "Portaria",
+                "Edital",
+                "Despacho",
+                "Decreto",
+                "Resolução",
+                "Aviso",
+                "Portaria Conjunta"
+              ]
+            },
+            {
+              "nome": "cita_minas",
+              "campos": [
+                "titulo",
+                "texto",
+                "orgao"
+              ],
+              "termos": [
+                "minas gerais",
+                "/mg",
+                "(mg)"
+              ]
+            }
+          ],
+          "excluir": [
+            {
+              "nome": "outro_estado_sigla",
+              "campos": [
+                "titulo",
+                "texto"
+              ],
+              "termos": [
+                "/AC ",
+                "/AC,",
+                "/AC.",
+                "/AC;",
+                "/AC)",
+                "/AC-",
+                "/AL ",
+                "/AL,",
+                "/AL.",
+                "/AL;",
+                "/AL)",
+                "/AL-",
+                "/AM ",
+                "/AM,",
+                "/AM.",
+                "/AM;",
+                "/AM)",
+                "/AM-",
+                "/AP ",
+                "/AP,",
+                "/AP.",
+                "/AP;",
+                "/AP)",
+                "/AP-",
+                "/BA ",
+                "/BA,",
+                "/BA.",
+                "/BA;",
+                "/BA)",
+                "/BA-",
+                "/CE ",
+                "/CE,",
+                "/CE.",
+                "/CE;",
+                "/CE)",
+                "/CE-",
+                "/DF ",
+                "/DF,",
+                "/DF.",
+                "/DF;",
+                "/DF)",
+                "/DF-",
+                "/ES ",
+                "/ES,",
+                "/ES.",
+                "/ES;",
+                "/ES)",
+                "/ES-",
+                "/GO ",
+                "/GO,",
+                "/GO.",
+                "/GO;",
+                "/GO)",
+                "/GO-",
+                "/MA ",
+                "/MA,",
+                "/MA.",
+                "/MA;",
+                "/MA)",
+                "/MA-",
+                "/MS ",
+                "/MS,",
+                "/MS.",
+                "/MS;",
+                "/MS)",
+                "/MS-",
+                "/MT ",
+                "/MT,",
+                "/MT.",
+                "/MT;",
+                "/MT)",
+                "/MT-",
+                "/PA ",
+                "/PA,",
+                "/PA.",
+                "/PA;",
+                "/PA)",
+                "/PA-",
+                "/PB ",
+                "/PB,",
+                "/PB.",
+                "/PB;",
+                "/PB)",
+                "/PB-",
+                "/PE ",
+                "/PE,",
+                "/PE.",
+                "/PE;",
+                "/PE)",
+                "/PE-",
+                "/PI ",
+                "/PI,",
+                "/PI.",
+                "/PI;",
+                "/PI)",
+                "/PI-",
+                "/PR ",
+                "/PR,",
+                "/PR.",
+                "/PR;",
+                "/PR)",
+                "/PR-",
+                "/RJ ",
+                "/RJ,",
+                "/RJ.",
+                "/RJ;",
+                "/RJ)",
+                "/RJ-",
+                "/RN ",
+                "/RN,",
+                "/RN.",
+                "/RN;",
+                "/RN)",
+                "/RN-",
+                "/RO ",
+                "/RO,",
+                "/RO.",
+                "/RO;",
+                "/RO)",
+                "/RO-",
+                "/RR ",
+                "/RR,",
+                "/RR.",
+                "/RR;",
+                "/RR)",
+                "/RR-",
+                "/RS ",
+                "/RS,",
+                "/RS.",
+                "/RS;",
+                "/RS)",
+                "/RS-",
+                "/SC ",
+                "/SC,",
+                "/SC.",
+                "/SC;",
+                "/SC)",
+                "/SC-",
+                "/SE ",
+                "/SE,",
+                "/SE.",
+                "/SE;",
+                "/SE)",
+                "/SE-",
+                "/SP ",
+                "/SP,",
+                "/SP.",
+                "/SP;",
+                "/SP)",
+                "/SP-",
+                "/TO ",
+                "/TO,",
+                "/TO.",
+                "/TO;",
+                "/TO)",
+                "/TO-"
+              ]
+            },
+            {
+              "nome": "outro_estado_sigla_com_traco",
+              "campos": [
+                "titulo",
+                "texto"
+              ],
+              "termos": [
+                "- AC",
+                "- AL",
+                "- AM",
+                "- AP",
+                "- BA",
+                "- CE",
+                "- DF",
+                "- ES",
+                "- GO",
+                "- MA",
+                "- MS",
+                "- MT",
+                "- PA",
+                "- PB",
+                "- PE",
+                "- PI",
+                "- PR",
+                "- RJ",
+                "- RN",
+                "- RO",
+                "- RR",
+                "- RS",
+                "- SC",
+                "- SE",
+                "- SP",
+                "- TO"
+              ],
+              "palavra_inteira": true
+            },
+            {
+              "nome": "outro_estado_nome",
+              "campos": [
+                "titulo",
+                "texto",
+                "orgao"
+              ],
+              "termos": [
+                "Acre",
+                "Alagoas",
+                "Amapá",
+                "Amazonas",
+                "Bahia",
+                "Ceará",
+                "Espírito Santo",
+                "Goiás",
+                "Maranhão",
+                "Mato Grosso",
+                "Estado do Pará",
+                "Paraíba",
+                "Paraná",
+                "Pernambuco",
+                "Piauí",
+                "Rio de Janeiro",
+                "Rio Grande do Norte",
+                "Rio Grande do Sul",
+                "Rondônia",
+                "Roraima",
+                "Santa Catarina",
+                "São Paulo",
+                "Sergipe",
+                "Tocantins"
+              ],
+              "palavra_inteira": true
+            },
+            {
+              "nome": "ato_de_pessoal",
+              "campos": [
+                "titulo",
+                "texto"
+              ],
+              "termos": [
+                "portaria de pessoal",
+                "nomear",
+                "exonerar",
+                "designar",
+                "dispensar o servidor",
+                "dispensar a servidora",
+                "substituto eventual",
+                "aposentadoria"
+              ]
+            }
+          ],
+          "janela": {
+            "campo": "data",
+            "dias_atras": 10,
+            "incluir_futuro": true,
+            "sem_data": "pendencia"
+          }
+        },
+        "novidade": {
+          "vigiar": [
+            "data"
+          ]
+        },
+        "evento": {
+          "tipo_evento": "ato_comunidade_tradicional",
+          "titulo": "{titulo}: {tipo} sobre território tradicional",
+          "mapa": {
+            "data_publicacao": "data",
+            "data_evento": "data",
+            "instrumento": "tipo",
+            "resumo_factual": "texto"
+          },
+          "fixos": {},
+          "url": "https://www.in.gov.br/web/dou/-/{id}"
+        },
+        "pontuacao": {
+          "base": 20,
+          "gatilhos": [
+            {
+              "nome": "cita_minas",
+              "quando": {
+                "campos": [
+                  "titulo",
+                  "texto",
+                  "orgao"
+                ],
+                "termos": [
+                  "minas gerais",
+                  "/mg",
+                  "(mg)"
+                ]
+              },
+              "pontos": 35
+            },
+            {
+              "nome": "reconhece_ou_delimita",
+              "quando": {
+                "campos": [
+                  "texto"
+                ],
+                "termos": [
+                  "reconhece e declara",
+                  "delimit",
+                  "demarca",
+                  "identificação e delimitação",
+                  "título"
+                ]
+              },
+              "pontos": 20
+            },
+            {
+              "nome": "mineracao",
+              "quando": {
+                "campos": [
+                  "titulo",
+                  "texto"
+                ],
+                "termos": [
+                  "minera",
+                  "garimp",
+                  "cfem",
+                  "barragem de rejeito",
+                  "barragens de rejeito",
+                  "terras raras",
+                  "lítio",
+                  "nióbio"
+                ]
+              },
+              "pontos": 25
+            }
+          ],
+          "redutores": [],
+          "tetos": [],
+          "pisos": []
+        },
+        "encaminhamento": {
+          "status_inicial": "em_apuracao",
+          "revisao_inicial": "Pendente",
+          "prioridades_fila": [
+            "A",
+            "B"
+          ],
+          "ia": "clique_humano"
+        },
+        "enriquecimento": {
+          "trilhas": [
+            {
+              "chave": "cronologia",
+              "pergunta": "Quanto tempo separa os atos registrados?",
+              "etapa": "reanalise",
+              "operacao": "cronologia"
+            },
+            {
+              "chave": "mudancas",
+              "pergunta": "O que mudou entre as leituras da fonte?",
+              "etapa": "reanalise",
+              "operacao": "mudancas"
+            },
+            {
+              "chave": "recorrencia",
+              "pergunta": "Quem aparece aqui já apareceu em outros eventos do Radar?",
+              "etapa": "reanalise",
+              "operacao": "recorrencia"
+            },
+            {
+              "chave": "onde",
+              "pergunta": "O território fica em Minas? O trecho da busca pode não dizer",
+              "etapa": "fontes_complementares",
+              "fonte": "Íntegra do ato no Diário Oficial"
+            },
+            {
+              "chave": "sobreposicao",
+              "pergunta": "Há processo minerário sobre o território?",
+              "etapa": "fontes_complementares",
+              "fonte": "SIGMINE, Incra e Funai"
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

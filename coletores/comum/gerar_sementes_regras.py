@@ -28,6 +28,7 @@ import regras_config  # noqa: E402
 
 DIR_REGRAS = os.path.join(RAIZ, "cartas", "regras")
 DIR_SQL = os.path.join(RAIZ, "supabase", "migrations_pendentes")
+DIR_REGUAS = os.path.join(RAIZ, "cartas", "reguas")
 LOTE_PADRAO = "20261226"
 ESPACO = uuid.uuid5(uuid.NAMESPACE_URL, "radar-regra/1")
 
@@ -44,6 +45,13 @@ def configuracao(regra: dict) -> dict:
     ex = carta["execucao"]
     cfg["execucao"] = {k: ex[k] for k in ("dias_semana", "timeout_minutos", "parametros")}
     cfg["modulos"] = carta["modulos"]
+    if regra.get("regua"):      # a régua de criticidade vai inteira dentro da regra da carteira
+        with open(os.path.join(DIR_REGUAS, f"{regra['regua']}.json"), encoding="utf-8") as f:
+            par = json.load(f)
+        cfg["modulos"][regra["adaptador"]]["criticidade"] = {
+            "versao_regra": par["versao_regra"], "versao_parametros": par["versao_parametros"], "parametros": par}
+    if regra.get("temas"):      # temas já cadastrados na carteira que esta regra cobre
+        cfg["temas"] = regra["temas"]
     if regra.get("usa_filtro"):
         cfg["usa_filtro"] = regra["usa_filtro"]
     return cfg
@@ -75,7 +83,7 @@ def linhas(dados: dict) -> tuple:
             erros.append("tipo_evento diferente do que a configuração grava")
         if erros:
             raise SystemExit(f"{emp}/{cfg.get('chave')}: " + "; ".join(erros))
-        regras.append({"id": _id(emp, r["carteira"], cfg["chave"], "1"), "nome": r["nome"], "carteira": r["carteira"],
+        regras.append({"id": _id(emp, r["carteira"], cfg["chave"], str(r.get("versao", 1))), "versao": r.get("versao", 1), "nome": r["nome"], "carteira": r["carteira"],
                        "fonte": r.get("fonte") or por_apelido[r["fonte_nova"]]["id"], "tipo_evento": r["tipo_evento"], "config": cfg})
     return fontes, regras
 
@@ -132,7 +140,7 @@ def sql(dados: dict, arquivo: str) -> str:
               f"  select id into strict v_cart from public.carteiras where empresa_id = v_emp and nome = {_txt(r['carteira'])};",
               f"  select id into strict v_fonte from public.sources where empresa_id = v_emp and id = {_txt(r['fonte'])};",
               "  insert into public.regras_evento (id, nome, fonte_id, carteira_id, tipo_evento, versao, ativo, status_homologacao, config_json, observacoes)",
-              f"  values ({_txt(r['id'])}, {_txt(r['nome'])}, v_fonte, v_cart, {_txt(r['tipo_evento'])}, 1, false, 'rascunho',",
+              f"  values ({_txt(r['id'])}, {_txt(r['nome'])}, v_fonte, v_cart, {_txt(r['tipo_evento'])}, {r['versao']}, false, 'rascunho',",
               f"          {_json(r['config'])},", f"          {_txt('Cadastro inicial de ' + '/'.join((lote[6:8], lote[4:6], lote[:4])) + '.')})", "  on conflict (id) do nothing;"]
     for t in temas(dados):
         pai = f"(select id from public.carteira_temas where carteira_id = v_cart and chave = {_txt(t['pai'])})" if t.get("pai") else "null"

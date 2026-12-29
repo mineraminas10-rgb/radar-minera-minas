@@ -5,7 +5,7 @@
   "alimenta_modulos": [
     "M8"
   ],
-  "versao": "base-2026-12-26.1",
+  "versao": "base-2026-12-28.1",
   "status": "rascunho",
   "fonte_dos_valores": "Constantes do código em main f91aef8 (29/11/2026), copiadas sem alteração. Conferidas por coletores/comum/test_carta_paridade.py.",
   "cartas_em_texto": [
@@ -155,6 +155,8 @@
           "risco à comunidade",
           "risco a comunidade"
         ],
+        "termo_barragem": "barragem",
+        "termo_rompimento": "rompimento",
         "termos_contexto_risco_barragem": [
           "risco",
           "rompimento",
@@ -201,6 +203,14 @@
           "nenhum ",
           "nenhuma "
         ],
+        "indicios_da_descricao": {
+          "curso_dagua": "c[óo]rrego|rio\\b|ribeir[ãa]o|c[óo]rrego|curso\\s+d['’]?\\s*[áa]gua|drenagem|lago|lagoa|represa|nascente|leito",
+          "vitimas": "v[ií]tima|[óo]bito|morte\\b|morreu|ferid[oa]s?|fatal",
+          "evacuacao": "evacua|desaloj|retirad[ao]s?\\s+(?:de\\s+)?(?:suas\\s+)?(?:casas|resid)",
+          "bloqueio_via": "interdi|bloque(?:io|ad)|via\\s+fechada",
+          "solo": "\\bsolo\\b",
+          "incendio": "incendi|fogo|explos"
+        },
         "janela_negacao_caracteres": 25,
         "janela_trecho_caracteres": 60
       },

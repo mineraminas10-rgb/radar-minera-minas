@@ -99,6 +99,9 @@ MAPA = {
         ("modulos", "M8", "encaminhamento", "prioridades_fila"): ("m8_acidentes", "scoring", "PRIORIDADES_FILA"),
         ("modulos", "M8", "gravidade", "termos_contexto_risco_barragem"): ("m8_acidentes", "signals", "_KW_CONTEXTO_RISCO_BARRAGEM"),
         ("modulos", "M8", "gravidade", "janela_contexto_barragem_caracteres"): ("m8_acidentes", "signals", "_JANELA_CONTEXTO_BARRAGEM_CHARS"),
+        ("modulos", "M8", "gravidade", "termo_barragem"): ("m8_acidentes", "signals", "_KW_BARRAGEM"),
+        ("modulos", "M8", "gravidade", "termo_rompimento"): ("m8_acidentes", "signals", "_KW_ROMPIMENTO"),
+        ("modulos", "M8", "leitura_texto", "indicios_da_descricao"): ("m8_acidentes", "campos_comunicado", "_TEMAS"),
         ("modulos", "M8", "gravidade", "termos_suspeita"): ("m8_acidentes", "signals", "_KW_SUSPEITA"),
         ("modulos", "M8", "gravidade", "janela_suspeita_caracteres"): ("m8_acidentes", "signals", "_JANELA_SUSPEITA_CHARS"),
         ("modulos", "M8", "gravidade", "termos_fora_da_operacao"): ("m8_acidentes", "signals", "_KW_FORA_DA_OPERACAO"),
@@ -117,6 +120,7 @@ MAPA = {
         ("modulos", "M6", "execucao", "max_documentos_sem_atos_tolerados"): ("m6_outorgas", "main", "MAX_DOCUMENTOS_SEM_ATOS_TOLERADOS"),
         ("modulos", "M6", "score", "teto_sem_decisao_pontos"): ("m6_outorgas", "scoring", "TETO_SEM_DECISAO"),
         ("modulos", "M6", "score", "teto_vinculo_presumido_pontos"): ("m6_outorgas", "scoring", "TETO_VINCULO_PRESUMIDO"),
+        ("modulos", "M6", "score", "redutor_limites_pontos"): ("m6_outorgas", "scoring", "REDUTOR_LIMITES"),
         ("modulos", "M6", "classificacao", "regras_verbo"): ("m6_outorgas", "signals", "_REGRAS_VERBO"),
         ("modulos", "M6", "vinculo", "termos_palavra_inteira"): ("m6_outorgas", "signals", "_TERMOS_PALAVRA_INTEIRA"),
         ("modulos", "M6", "encaminhamento", "status_por_vinculo"): ("m6_outorgas", "signals", "STATUS_POR_VINCULO"),
@@ -206,7 +210,7 @@ def folhas(d: dict, prefixo=()):
 # Blocos que são um único valor (dicionário de pesos/portas), não uma seção.
 _DICTS_FOLHA = {"pesos", "redutores", "pesos_vinculo", "redutores_vinculo", "pesos_gravidade",
                 "maximos_pontos", "portas_texto", "portas_estruturadas", "criticidade", "limites_vinculo",
-                "limites_gravidade", "limites_faixa", "status_por_vinculo", "tipo_marco_por_ato"}
+                "limites_gravidade", "limites_faixa", "status_por_vinculo", "tipo_marco_por_ato", "indicios_da_descricao"}
 _SECOES_COM_VALORES = ("modulos", "filtro")
 
 

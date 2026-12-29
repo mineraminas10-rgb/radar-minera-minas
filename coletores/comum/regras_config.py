@@ -153,10 +153,20 @@ def _livre(caminho: str) -> bool:
     return bool(_LIVRES & set(caminho.split(".")[:-1]))
 
 
+def _traz_regua(bloco: Any) -> bool:
+    """O módulo traz a régua de criticidade inteira dentro da regra (criticidade.parametros)?"""
+    criticidade = bloco.get("criticidade") if isinstance(bloco, dict) else None
+    return isinstance(criticidade, dict) and "parametros" in criticidade
+
+
 def _formato_da_carta(tema: str, secao: str, corpo: dict, herda: bool) -> List[str]:
     """A configuração do módulo tem as mesmas seções da carta-base: nada faltando e nada desconhecido."""
-    base = _secoes(carta_base(tema)[secao])
-    dada = _secoes(corpo)
+    base, dada = carta_base(tema)[secao], copy.deepcopy(corpo)
+    # Régua inteira dentro da regra: substitui a referência a arquivo da carta-base (conferida por regua.py).
+    for bloco in base:
+        if _traz_regua(dada.get(bloco)):
+            base[bloco]["criticidade"] = dada[bloco]["criticidade"] = {}
+    base, dada = _secoes(base), _secoes(dada)
     erros = [f"{secao}.{c}: chave desconhecida para {tema}" for c in dada if c not in base and not _livre(c)]
     if not herda:
         faltam = [c for c in base if c not in dada and not _livre(c)]
@@ -215,9 +225,18 @@ def _erros_config(config: Any) -> List[str]:
         if herda not in (None, "carta-base"):
             erros.append(f"herda: {herda!r} (aceito: 'carta-base')")
         erros += _formato_da_carta(item["tema"], "modulos", modulos, herda == "carta-base")
+        if _traz_regua(modulos[adaptador]):
+            import regua
+            criticidade = modulos[adaptador]["criticidade"]
+            par = criticidade["parametros"]
+            erros += regua.erros(par)
+            if isinstance(par, dict) and any(criticidade.get(k) != par.get(k) for k in ("versao_regra", "versao_parametros")):
+                erros.append(f"modulos.{adaptador}.criticidade: versão diferente da que está em parametros")
         if not erros:
             from validar_cartas import _conteudo
-            _conteudo(f"modulos.{adaptador}", completar(config)["modulos"][adaptador], erros)
+            bloco = {k: v for k, v in completar(config)["modulos"][adaptador].items()
+                     if k != "criticidade" or "parametros" not in v}     # a régua tem conferência própria (regua.py)
+            _conteudo(f"modulos.{adaptador}", bloco, erros)
         erros += [e.replace(f"{item['tema']}.", "", 1) for e in erros_execucao(item["tema"], _como_carta(config, item, "x"))]
         if item.get("filtro") and not config.get("usa_filtro"):
             erros.append(f"usa_filtro: {adaptador} aplica o filtro de descoberta; diga a chave da regra de filtro")

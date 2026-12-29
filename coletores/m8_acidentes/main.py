@@ -43,6 +43,7 @@ import checklist_editorial
 import db_writer
 import criticidade as crit_mod
 import criticidade_db
+import regua
 import carteira_config
 import cartas_config
 import novidades
@@ -146,7 +147,7 @@ def _gravar_criticidade_m8(sb, event_id: str, item, empresa_id, status: str, fai
     try:
         from datetime import date
         if _PARAMETROS_CRIT is None:
-            _PARAMETROS_CRIT = crit_mod.carregar_parametros()
+            _PARAMETROS_CRIT = regua.carregar("acidentes-ambientais", "M8")
         sinais = {}
         if sig_gravidade is not None:
             sinais = {

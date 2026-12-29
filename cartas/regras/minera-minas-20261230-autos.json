@@ -1,0 +1,295 @@
+{
+  "schema": "radar-sementes-regras/1",
+  "empresa": "minera-minas",
+  "lote": "20261230",
+  "sufixo": "autos",
+  "nota": "Uma regra em rascunho para o último tema descoberto, autos de infração. Serviço de dados abertos do Ibama conferido em 28/12/2026: 544 autos contra empresas em Minas desde janeiro de 2025, 15 deles ligados à mineração. Filtros e pontos dependem de validação editorial.",
+  "fontes_novas": {
+    "ibama_autos": {
+      "nome": "Ibama: autos de infração (serviço de dados abertos, diário)",
+      "url_base": "https://pamgia.ibama.gov.br/server/rest/services/app_dadosabertos/adm_auto_infracao_p/MapServer/0/query",
+      "metodo_captura": "GET · JSON",
+      "categoria": "Fiscalização ambiental · dados abertos",
+      "escopo": "Autos de infração federais por município, com tipo, valor e descrição. A regra pede só pessoa jurídica: nome e CPF de pessoa física não são lidos."
+    }
+  },
+  "regras": [
+    {
+      "carteira": "5 · Fiscalização e justiça",
+      "nome": "Autos de infração do Ibama ligados à mineração",
+      "tipo_evento": "auto_infracao_ibama",
+      "config": {
+        "schema": "radar-regra/1",
+        "chave": "autos-ibama-mineracao",
+        "adaptador": "json-listagem",
+        "descricao": "Auto de infração do Ibama contra empresa em Minas cuja descrição ou nome cita mineração, lavra, garimpo, rejeito ou barragem. Autos do Estado ficam de fora: a consulta estadual não traz registros recentes.",
+        "temas": [
+          "autos-de-infracao"
+        ],
+        "execucao": {
+          "dias_semana": [
+            "ter",
+            "sex"
+          ],
+          "timeout_minutos": 15,
+          "ordem": 80,
+          "intervalo_maximo_horas": 120
+        },
+        "captura": {
+          "parametros": {
+            "where": "uf='MG' AND tp_pessoa_infrator='PJ' AND dat_hora_auto_infracao >= timestamp '{hoje-180:%Y-%m-%d} 00:00:00'",
+            "outFields": "num_auto_infracao,tipo_auto,val_auto_infracao,municipio,dat_hora_auto_infracao,nome_infrator,cpf_cnpj_infrator,des_auto_infracao,ds_enquadramento_administrativo,num_processo,sit_cancelado",
+            "returnGeometry": "false",
+            "orderByFields": "dat_hora_auto_infracao DESC, num_auto_infracao",
+            "resultRecordCount": 1000,
+            "f": "json"
+          },
+          "lista": "features",
+          "pagina": {
+            "campo": "resultOffset",
+            "inicio": 0,
+            "passo": 1000,
+            "max_paginas": 5
+          },
+          "campos": {
+            "numero": "attributes.num_auto_infracao",
+            "tipo": "attributes.tipo_auto",
+            "valor": "attributes.val_auto_infracao",
+            "municipio": "attributes.municipio",
+            "data": "attributes.dat_hora_auto_infracao",
+            "autuado": "attributes.nome_infrator",
+            "cnpj": "attributes.cpf_cnpj_infrator",
+            "descricao": "attributes.des_auto_infracao",
+            "enquadramento": "attributes.ds_enquadramento_administrativo",
+            "processo": "attributes.num_processo",
+            "cancelado": "attributes.sit_cancelado"
+          }
+        },
+        "identidade": {
+          "prefixo": "ibama-auto-",
+          "campos": [
+            "numero"
+          ]
+        },
+        "filtros": {
+          "incluir": [
+            {
+              "nome": "cita_mineracao",
+              "campos": [
+                "descricao",
+                "autuado"
+              ],
+              "termos": [
+                "minera",
+                "minério",
+                "lavra a céu",
+                "lavra garimpeira",
+                "lavra subterrânea",
+                "lavra sem",
+                "garimp",
+                "rejeito",
+                "barragem",
+                "pilha de estéril",
+                "extração de areia",
+                "extração de ouro",
+                "extração de cascalho",
+                "extração de argila",
+                "extração de granito",
+                "extração de quartz"
+              ]
+            }
+          ],
+          "excluir": [
+            {
+              "nome": "agua_mineral",
+              "campos": [
+                "descricao",
+                "autuado"
+              ],
+              "termos": [
+                "água mineral",
+                "águas minerais"
+              ]
+            }
+          ],
+          "janela": {
+            "campo": "data",
+            "dias_atras": 180,
+            "incluir_futuro": false,
+            "sem_data": "pendencia"
+          }
+        },
+        "novidade": {
+          "vigiar": [
+            "valor",
+            "cancelado",
+            "tipo"
+          ]
+        },
+        "evento": {
+          "tipo_evento": "auto_infracao_ibama",
+          "titulo": "Ibama autua {autuado} em {municipio}: {tipo}, R$ {valor}",
+          "mapa": {
+            "empresa": "autuado",
+            "cnpj": "cnpj",
+            "municipio": "municipio",
+            "processo": "processo",
+            "data_evento": "data",
+            "resumo_factual": "descricao",
+            "decisao": "enquadramento"
+          },
+          "fixos": {},
+          "url": "https://www.gov.br/ibama/pt-br/servicos/consultas/autuacoes-e-embargos"
+        },
+        "pontuacao": {
+          "base": 30,
+          "gatilhos": [
+            {
+              "nome": "a_partir_de_50_mil",
+              "quando": {
+                "campo": "valor",
+                "minimo": 50000
+              },
+              "pontos": 20
+            },
+            {
+              "nome": "a_partir_de_500_mil",
+              "quando": {
+                "campo": "valor",
+                "minimo": 500000
+              },
+              "pontos": 20
+            },
+            {
+              "nome": "sem_licenca_ou_titulo",
+              "quando": {
+                "campos": [
+                  "descricao"
+                ],
+                "termos": [
+                  "sem licença",
+                  "sem a licença",
+                  "sem autoriz",
+                  "sem a autoriz",
+                  "sem título",
+                  "sem titulo",
+                  "em desacordo"
+                ]
+              },
+              "pontos": 10
+            },
+            {
+              "nome": "barragem_ou_rejeito",
+              "quando": {
+                "campos": [
+                  "descricao"
+                ],
+                "termos": [
+                  "barragem",
+                  "rejeito"
+                ]
+              },
+              "pontos": 25
+            }
+          ],
+          "redutores": [
+            {
+              "nome": "auto_cancelado",
+              "quando": {
+                "campo": "cancelado",
+                "igual": [
+                  "S"
+                ]
+              },
+              "pontos": -30
+            },
+            {
+              "nome": "transporte_de_carga",
+              "quando": {
+                "campos": [
+                  "descricao"
+                ],
+                "termos": [
+                  "transportar produt",
+                  "transportar carga"
+                ]
+              },
+              "pontos": -10
+            }
+          ],
+          "tetos": [],
+          "pisos": []
+        },
+        "encaminhamento": {
+          "status_inicial": "em_apuracao",
+          "revisao_inicial": "Pendente",
+          "prioridades_fila": [
+            "A",
+            "B"
+          ],
+          "ia": "clique_humano"
+        },
+        "enriquecimento": {
+          "trilhas": [
+            {
+              "chave": "cronologia",
+              "pergunta": "Quanto tempo separa os atos registrados?",
+              "etapa": "reanalise",
+              "operacao": "cronologia"
+            },
+            {
+              "chave": "mudancas",
+              "pergunta": "O que mudou entre as leituras da fonte?",
+              "etapa": "reanalise",
+              "operacao": "mudancas"
+            },
+            {
+              "chave": "recorrencia",
+              "pergunta": "Quem aparece aqui já apareceu em outros eventos do Radar?",
+              "etapa": "reanalise",
+              "operacao": "recorrencia"
+            },
+            {
+              "chave": "direitos-da-empresa",
+              "pergunta": "Que atos da ANM envolvem a mesma empresa?",
+              "etapa": "fontes_complementares",
+              "regras": [
+                "movimentacoes-anm"
+              ],
+              "por": "cnpj"
+            },
+            {
+              "chave": "licenca",
+              "pergunta": "A empresa tem licença estadual ou pedido em análise no município?",
+              "etapa": "fontes_complementares",
+              "regras": [
+                "licencas-mineracao-semad",
+                "pautas-copam-cmi"
+              ],
+              "por": "municipio"
+            },
+            {
+              "chave": "defesa",
+              "pergunta": "A empresa recorreu, pagou ou pediu conciliação? Qual a posição dela?",
+              "etapa": "fontes_complementares",
+              "fonte": "Processo no SEI do Ibama e posição da empresa"
+            }
+          ]
+        }
+      },
+      "fonte_nova": "ibama_autos"
+    }
+  ],
+  "lacunas": [
+    {
+      "carteira": "5 · Fiscalização e justiça",
+      "tema": "autos-de-infracao",
+      "motivo": "Autos do Estado (Semad, Feam, IEF, Igam): a consulta geral CAP informa atualização diária, mas a busca por data de lavratura devolveu 114.566 autos de 2020 e nenhum de 2024, 2025 ou 2026 em 28/12/2026."
+    },
+    {
+      "carteira": "5 · Fiscalização e justiça",
+      "tema": "autos-de-infracao",
+      "motivo": "Autos da ANM: os eventos já vêm no arquivo diário lido pelo M9A, que hoje os separa como fora do escopo. Aproveitá-los pede ajuste no M9A, não uma nova coleta."
+    }
+  ]
+}

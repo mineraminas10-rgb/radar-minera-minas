@@ -111,9 +111,19 @@ function errosCaptura(item, nome, captura) {
     if (x.max_itens !== undefined && !(Number.isInteger(x.max_itens) && x.max_itens >= 1)) erros.push('captura.expandir.max_itens: inteiro a partir de 1');
     if (x.vazio !== undefined && !['manter', 'descartar'].includes(x.vazio)) erros.push('captura.expandir.vazio: manter ou descartar');
   }
+  Object.entries(obj(captura.recortes) ? captura.recortes : {}).forEach(([n, r]) => {
+    if (!obj(captura.campos) || !(n in captura.campos)) erros.push('captura.recortes.' + n + ': não é um campo lido');
+    try {
+      if (typeof r !== 'string') throw new Error();
+      if (new RegExp(r + '|').exec('').length !== 2) erros.push('captura.recortes.' + n + ': a expressão precisa de um grupo');
+    } catch (e) { erros.push('captura.recortes.' + n + ': expressão inválida'); }
+  });
   const p = captura.pagina;
   if (obj(p)) {
-    const d = extras(p, ['onde', 'campo', 'inicio', 'passo', 'max_paginas', 'total_paginas', 'total_registros']);
+    const html = nome === 'html-lista', parar = p.parar_antes_de;
+    const d = extras(p, ['onde', 'campo', 'inicio', 'passo', 'max_paginas'].concat(html ? ['parar_antes_de'] : ['total_paginas', 'total_registros']));
+    if (html && parar !== undefined && parar !== null && !(obj(parar) && Object.keys(parar).sort().join() === 'campo,dias' && obj(captura.campos)
+      && parar.campo in captura.campos && Number.isInteger(parar.dias) && parar.dias > 0)) erros.push('captura.pagina.parar_antes_de: campo (data lida) e dias (inteiro a partir de 1)');
     if (d.length) erros.push('captura.pagina: chaves desconhecidas ' + d.join(', '));
     if (!p.campo) erros.push('captura.pagina.campo: obrigatório');
     if (!['parametros', 'corpo'].includes(p.onde === undefined ? 'parametros' : p.onde)) erros.push("captura.pagina.onde: use 'parametros' ou 'corpo'");
@@ -211,10 +221,28 @@ const LIVRES = ['tipo_marco_por_ato', 'portas_texto', 'portas_estruturadas'];
 const livre = c => c.split('.').slice(0, -1).some(p => LIVRES.includes(p));
 
 /* Mesma conferência de coletores/comum/agenda.py. */
+// Critérios de falas, respostas, posições coletivas e atos: mesmo contrato de coletores/comum/manifestacoes.py.
+function errosManifestacoes(c) {
+  const onde = 'enriquecimento.manifestacoes', cheio = x => typeof x === 'string' && !!x.trim(), sim = x => x === undefined || typeof x === 'boolean';
+  if (!obj(c)) return [onde + ': precisa ser um objeto'];
+  const textos = (x, vazia) => Array.isArray(x) && (vazia || x.length > 0) && x.every(cheio), opc = x => x === undefined || textos(x, true);
+  const unicos = l => new Set(l).size === l.length, erros = [], CLASSES = ['desdobramento', 'coletiva', 'resposta_direta', 'independente'];
+  if (extras(c, ['territorio', 'papeis', 'consequencias', 'tratamentos', 'exige_cobertura']).length) erros.push(onde + ': chaves desconhecidas');
+  const t = c.territorio, p = c.papeis, fs = obj(t) ? t.faixas : null, ts = c.tratamentos;
+  if (!obj(t) || extras(t, ['ufs', 'faixas']).length || !textos(t.ufs)) erros.push(onde + '.territorio: informe ufs e faixas');
+  if (!Array.isArray(fs) || !fs.length || fs.some(f => !obj(f) || extras(f, ['minimo', 'rotulo', 'exige_efeito_local']).length || !Number.isInteger(f.minimo) || f.minimo < 0 || !cheio(f.rotulo) || !sim(f.exige_efeito_local)) || !unicos(fs.map(f => f.minimo))) erros.push(onde + '.territorio.faixas: cada uma com minimo inteiro sem repetir, rotulo e exige_efeito_local opcional');
+  if (!obj(p) || extras(p, ['contam', 'coletivos']).length || !textos(p.contam) || !opc(p.coletivos)) erros.push(onde + '.papeis: contam e coletivos são listas de textos');
+  if (!opc(c.consequencias)) erros.push(onde + '.consequencias: lista de textos');
+  if (!sim(c.exige_cobertura)) erros.push(onde + '.exige_cobertura: verdadeiro ou falso');
+  if (!Array.isArray(ts) || !ts.length || ts.some(x => !obj(x) || extras(x, ['chave', 'rotulo', 'classes', 'papeis', 'exige_acrescimo']).length || !cheio(x.chave) || !cheio(x.rotulo) || !opc(x.classes) || (x.classes || []).some(k => !CLASSES.includes(k)) || !opc(x.papeis) || !sim(x.exige_acrescimo)) || !unicos(ts.map(x => x.chave))) erros.push(onde + '.tratamentos: cada um com chave sem repetir, rotulo e, se quiser, classes, papeis e exige_acrescimo');
+  return erros;
+}
+
 function errosEnriquecimento(c) {
   if (!obj(c)) return ['enriquecimento: precisa ser um objeto'];
   const erros = [], cheio = x => typeof x === 'string' && !!x.trim(), ETAPAS = ['reanalise', 'fontes_complementares'];
-  const d = extras(c, ['familias', 'trilhas']); if (d.length) erros.push('enriquecimento: chaves desconhecidas ' + d.join(', '));
+  const d = extras(c, ['familias', 'trilhas', 'manifestacoes']); if (d.length) erros.push('enriquecimento: chaves desconhecidas ' + d.join(', '));
+  if ('manifestacoes' in c) erros.push(...errosManifestacoes(c.manifestacoes));
   const f = c.familias === undefined ? [] : c.familias, ts = c.trilhas === undefined ? [] : c.trilhas, vistas = new Set();
   if (!Array.isArray(f) || !f.every(cheio)) erros.push('enriquecimento.familias: lista de textos');
   if (!Array.isArray(ts)) return erros.concat('enriquecimento.trilhas: precisa ser uma lista');
@@ -254,6 +282,13 @@ function errosAgenda(e) {
   return erros;
 }
 
+const trazRegua = bloco => obj(bloco) && obj(bloco.criticidade) && 'parametros' in bloco.criticidade;
+function errosRegua(adaptador, crit) {
+  const p = crit.parametros;
+  if (!obj(p)) return ['criticidade.parametros: precisa ser um objeto'];
+  return ['versao_regra', 'versao_parametros'].some(k => crit[k] !== p[k]) ? ['modulos.' + adaptador + '.criticidade: versão diferente da que está em parametros'] : [];
+}
+
 /* Erros da regra. `base` é a carta-base do módulo (cartas/base/<tema>.json); sem ela, o formato do módulo não é conferido aqui. */
 function errosConfig(cfg, catalogo, base) {
   if (!obj(cfg)) return ['a configuração precisa ser um objeto'];
@@ -286,7 +321,9 @@ function errosConfig(cfg, catalogo, base) {
   }
   const formato = (secao, corpo, herda) => {
     if (!base) return;
-    const b = secoes(base[secao]), c = secoes(corpo);
+    // Régua inteira dentro da regra (criticidade.parametros): não tem par na carta-base; a coleta confere campo a campo.
+    const semRegua = (parte, ref) => Object.fromEntries(Object.entries(parte).map(([k, v]) => [k, trazRegua(ref[k]) ? { ...v, criticidade: {} } : v]));
+    const b = secoes(semRegua(base[secao], corpo)), c = secoes(semRegua(corpo, corpo));
     Object.keys(c).filter(k => !(k in b) && !livre(k)).forEach(k => erros.push(secao + '.' + k + ': chave desconhecida para ' + item.tema));
     Object.keys(c).filter(k => k in b && b[k] !== null).forEach(k => {
       if (obj(c[k]) !== obj(b[k]) || (Array.isArray(c[k]) && !Array.isArray(b[k]))) erros.push(secao + '.' + k + ': formato diferente do esperado');
@@ -301,6 +338,7 @@ function errosConfig(cfg, catalogo, base) {
     if (!obj(cfg.modulos) || Object.keys(cfg.modulos).join() !== cfg.adaptador) return erros.concat('modulos: precisa ter exatamente o bloco ' + cfg.adaptador);
     if (![undefined, null, 'carta-base'].includes(cfg.herda)) erros.push("herda: aceito 'carta-base'");
     formato('modulos', cfg.modulos, cfg.herda === 'carta-base');
+    if (trazRegua(cfg.modulos[cfg.adaptador])) erros.push(...errosRegua(cfg.adaptador, cfg.modulos[cfg.adaptador].criticidade));
     if (item.filtro && !cfg.usa_filtro) erros.push('usa_filtro: ' + cfg.adaptador + ' aplica o filtro de descoberta; diga a chave da regra de filtro');
   } else if (item.tipo === 'generico') erros.push(...errosCaptura(item, cfg.adaptador, cfg.captura || {}), ...('sessao' in cfg ? errosSessao(cfg.sessao, camposLidos(cfg)) : []), ...errosRegraGenerica(cfg));
   else if (!obj(cfg.filtro)) erros.push('filtro: ausente');
@@ -328,7 +366,7 @@ function lerAmostra(cfg, texto) {
     return linhas.slice(1).map(l => { const v = partir(l); return Object.fromEntries(Object.entries(c.campos).map(([n, col]) => [n, cab.includes(col) ? v[cab.indexOf(col)] ?? null : null])); });
   }
   const bruto = JSON.parse(texto), caminho = cfg.adaptador === 'ckan-datastore' ? 'result.records' : (c.lista || '.');
-  if (cfg.adaptador === 'almg-diario') { if (!Array.isArray(bruto)) throw new Error('cole uma lista de atos já lidos'); return bruto; }
+  if (['almg-diario', 'html-lista'].includes(cfg.adaptador)) { if (!Array.isArray(bruto)) throw new Error('cole uma lista de registros já lidos, em JSON'); return bruto; }
   let lista = Array.isArray(bruto) && caminho !== '.' ? bruto : noCaminho(bruto, caminho);
   if (obj(lista)) lista = [lista];
   if (!Array.isArray(lista)) throw new Error('não há lista em "' + caminho + '" nesta amostra');
@@ -420,6 +458,6 @@ async function avaliarTodos(cfg, registros, bandas, hoje) {
   }
   return saida;
 }
-const api = { errosConfig, simular, avaliar, avaliarTodos, camposLidos, numero, data, DIAS, FORMAS };
+const api = { errosEnriquecimento, errosConfig, simular, avaliar, avaliarTodos, camposLidos, numero, data, DIAS, FORMAS };
 if (typeof module !== 'undefined' && module.exports) module.exports = api; else raiz.RegrasMotor = api;
 })(typeof window === 'undefined' ? globalThis : window);

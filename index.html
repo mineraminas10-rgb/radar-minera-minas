@@ -1415,6 +1415,30 @@ async function criarCliente(){
 // ---------------------------------------------------------------------------
 // Um evento pode ter mais de uma nota vigente (uma por família: CRIT-*, SCORE-M8-*, SCORE-M9A-*...). Só a família CRIT guarda a
 // criticidade; ler da "primeira vigente" deixava o card com "—" quando a outra família vinha antes na resposta.
+/* Régua da carteira (CRIT-V2.0 em diante): por que o ato de empresa grande contou, separando comprovado, potencial e estratégico. */
+function textoRelevancia(componentes){
+  const r = (componentes || {}).relevancia;
+  if (!r) return '';
+  const s = r.situacoes || {}, partes = [];
+  if (s.impacto_comprovado) partes.push('Impacto comprovado (descrito em documento): ' + [...new Set(s.impacto_comprovado.map(i => `“${i.trecho}”`))].join('; ') + '.');
+  const contexto = i => i.contexto ? ` (${Object.entries(i.contexto).map(([k, v]) => `${k}: ${v}`).join('; ')})` : '';
+  const noMapa = s.impacto_potencial || [], perto = noMapa.filter(i => i.relacao === 'proximidade'), dentro = noMapa.filter(i => i.relacao !== 'proximidade');
+  if (dentro.length) partes.push('Impacto potencial por sobreposição no mapa, sem prova de dano: ' + dentro.map(i =>
+    (i.relacao === 'dentro_da_area' ? `${i.nome}, dentro da área do processo` : `${i.nome}, ${Number(i.sobreposicao_ha).toLocaleString('pt-BR')} ha sobrepostos`) + contexto(i)).join('; ') + '.');
+  if (perto.length) partes.push('Impacto potencial por proximidade, critério editorial que não indica proibição nem dano: ' + perto.map(i =>
+    `${i.nome}, a ${Number(i.distancia_km).toLocaleString('pt-BR')} km` + contexto(i)).join('; ') + '.');
+  if (s.relevancia_estrategica) partes.push('Relevância estratégica: ' + s.relevancia_estrategica.map(c =>
+    ({mineral: 'mineral estratégico', area_min: 'área acima do mínimo', varios_municipios: 'mais de um município'})[c] || c).join(', ') + '.');
+  if (!partes.length) partes.push('Empresa grande, mas sem impacto comprovado, impacto potencial ou relevância estratégica.');
+  if ((r.indicios_a_verificar || []).length) partes.push('Indício a verificar, sem prova: ' + [...new Set(r.indicios_a_verificar.map(i => `“${i.trecho}”`))].join('; ') + '.');
+  if (r.resultado === 'sem_sobreposicao') partes.push('Sem sobreposição nas camadas analisadas.');
+  if ((r.cruzamento || {}).situacao === 'indeterminado') partes.push('Impacto pela localização indeterminado: faltou dado do mapa, a localização ainda precisa ser conferida.');
+  else if (Object.keys((r.cruzamento || {}).falhas || {}).length) partes.push('Parte das camadas do mapa não respondeu.');
+  const camadas = (r.cruzamento || {}).camadas_lidas || [];
+  if (camadas.length) partes.push(`Mapa consultado em ${String(camadas[0].consultado_em).slice(0, 10).split('-').reverse().join('/')}: ${[...new Set(camadas.map(c => c.fonte))].join('; ')}.`);
+  return partes.join(' ');
+}
+
 function criticidadeVigente(scores){
   const crit = (scores || []).find(s => s.vigente && String(s.versao_score || '').startsWith('CRIT-') && s.componentes && s.componentes.criticidade);
   return crit ? crit.componentes.criticidade : null;
@@ -1853,6 +1877,7 @@ function cardHTML(item){
   const explicacaoScore = [
     item.versaoScore ? `<div class="sub"><strong>Versão:</strong> ${esc(item.versaoScore)}</div>` : '',
     ['CRIT-V1.3', 'CRIT-V1.4'].includes(item.versaoScore) ? `<div class="sub" style="margin-top:6px;"><strong>Regra ${esc(item.versaoScore)}:</strong> ${esc(item.componentes?.score_incidente ?? 0)}/80 pelo incidente e impacto + ${esc(item.componentes?.bonus_empresa ?? 0)}/20 pelo porte da empresa. A empresa só acrescenta pontos quando há um fato pontuável.${item.versaoScore === 'CRIT-V1.4' ? ' Alvará de pesquisa ou servidão já concedidos a empresa grande ficam no mínimo em criticidade média quando a matéria também é relevante (mineral estratégico, 500 hectares ou mais, ou mais de um município).' : ''}</div>` : '',
+    textoRelevancia(item.componentes) ? `<div class="sub" style="margin-top:6px;">${esc(textoRelevancia(item.componentes))}</div>` : '',
     item.justificativaScore ? `<div class="resumo" style="margin-top:8px;"><strong>Justificativa do score:</strong> ${esc(item.justificativaScore)}</div>` : '',
     e.justificativa_editorial ? `<div class="resumo" style="margin-top:8px;"><strong>Justificativa editorial:</strong> ${esc(e.justificativa_editorial)}</div>` : ''
   ].join('');
