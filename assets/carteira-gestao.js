@@ -69,10 +69,10 @@ function desenhar() {
       <p class="sub">${i.eventos_sem_tema} de ${i.eventos_janela} fatos da janela não se encaixam em nenhum tema.</p>` : '<p class="sub">Nenhum tema cadastrado.</p>'}
     ${e.temas.some(t => t.situacao === 'suspenso') ? '<p class="sub">Suspensos: ' + e.temas.filter(t => t.situacao === 'suspenso').map(t => dono ? `<button class="smallBtn" type="button" data-tema="${esc(t.id)}">${esc(t.nome)}</button>` : esc(t.nome)).join(' ') + '</p>' : ''}
     ${i.fontes.length ? `<h4>Fontes</h4><div style="overflow-x:auto"><table class="miniTable"><thead><tr><th>Fonte</th><th>Fatos</th><th>Participação</th><th>Última leitura</th></tr></thead><tbody>${i.fontes.map(f => `<tr><td>${esc(f.nome)}${f.ativa ? '' : ' <span class="badge">inativa</span>'}</td><td>${f.eventos_janela}</td><td>${f.participacao}%</td><td>${esc(quando(f.ultima_leitura) + (f.ultima_situacao ? ' (' + f.ultima_situacao + ')' : ''))}</td></tr>`).join('')}</tbody></table></div>` : ''}
-    <div class="actions" style="margin-top:10px"><button class="smallBtn" type="button" data-g="acervo">Ver acervo que pode virar matéria</button> <button class="smallBtn" type="button" data-g="dossies">Ver enriquecimento pendente</button>
+    <div class="actions" style="margin-top:10px"><button class="smallBtn" type="button" data-g="acervo">Ver acervo que pode virar matéria</button> <button class="smallBtn" type="button" data-g="dossies">Ver enriquecimento pendente</button> <button class="smallBtn" type="button" data-g="ia">IA da carteira</button>
       ${dono ? '<button class="smallBtn" type="button" data-g="metas">Alterar metas</button> <button class="smallBtn" type="button" data-g="tema">+ Novo tema</button>' : ''}</div>
     <div id="gestaoArea"></div>`;
-  const area = $('gestaoArea'), faz = { acervo, dossies, metas, registrar, registros, tema: a => tema(a, null) };
+  const area = $('gestaoArea'), faz = { acervo, dossies, metas, registrar, registros, ia: a => ia(a), tema: a => tema(a, null) };
   const rodar = f => Promise.resolve().then(f).catch(x => { area.innerHTML = '<div class="regraErro">' + esc(x.message || String(x)) + '</div>'; });
   corpo.querySelectorAll('[data-g]').forEach(b => { b.onclick = () => rodar(() => faz[b.dataset.g](area)); });
   corpo.querySelectorAll('[data-tema]').forEach(b => { b.onclick = () => rodar(() => tema(area, e.temas.find(t => t.id === b.dataset.tema))); });
@@ -155,6 +155,55 @@ function tema(area, t) {
     if (error) throw error;
     if (!data || !data.length) throw new Error(MSG_SEM_PERMISSAO);
   });
+}
+// IA da carteira: janelas de atualidade e texto do prompt, um registro por módulo, versionado. Nada aqui chama IA.
+const CLASSE = [['fato_novo', 'Fato novo'], ['desdobramento', 'Desdobramento'], ['historico', 'Histórico']];
+const PARTE = [['orientacao', 'Orientação do módulo'], ['abordagem', 'Como escrever título, subtítulo e pré-release'], ['criterios', 'Critérios de relevância e de gatilho']];
+async function ia(area, modulo) {
+  const eu = e, dono = master(); area.innerHTML = '<p class="sub">Procurando…</p>';
+  const { data, error } = await sb.from('carteira_ia').select('modulo, versao, atualidade, prompt, observacao, created_at').eq('carteira_id', eu.carteira.id).eq('vigente', true).order('modulo');
+  if (!vigente(eu)) return;
+  if (error) { if (!falta(error)) throw error; area.innerHTML = '<p class="sub">A configuração de IA por carteira ainda não foi instalada neste banco (migração 20261231 pendente).</p>'; return; }
+  if (!data.length) { area.innerHTML = '<p class="sub">Esta carteira não tem configuração de IA. Sem ela, nenhum fato desta carteira vai para a IA.</p>'; return; }
+  const c = data.find(x => x.modulo === modulo) || data[0], a = c.atualidade, ler = dono ? '' : ' disabled';
+  area.innerHTML = `<div class="regraForm"><h4>IA de ${esc(eu.carteira.nome)}</h4>
+    ${data.length > 1 ? '<div class="actions">' + data.map(x => `<button class="smallBtn" type="button" data-mod="${esc(x.modulo)}"${x === c ? ' disabled' : ''}>${esc(x.modulo.toUpperCase())}</button>`).join(' ') + '</div>' : ''}
+    <p class="sub">Módulo ${esc(c.modulo.toUpperCase())}, versão ${c.versao}, de ${esc(quando(c.created_at))}. Salvar cria uma versão nova e não refaz nenhuma análise já feita.</p>
+    <h4>Atualidade</h4><div class="row3">${campo('dias_fato_novo', 'Fato novo: ato de até (dias)', a.dias_fato_novo, 'sem história anterior no Radar', 'number')}${campo('dias_desdobramento', 'Desdobramento: ato de até (dias)', a.dias_desdobramento, 'em caso que já tinha história', 'number')}${campo('dias_mesmo_fato', 'Mesmo fato: atos com até (dias) de diferença', a.dias_mesmo_fato, 'decisão e publicação contam uma vez', 'number')}</div>
+    <div class="field"><label>O que pode ir para a IA</label>${CLASSE.map(([k, n]) => `<label style="display:inline-block;margin-right:14px"><input type="checkbox" data-classe="${k}"${a.classes.includes(k) ? ' checked' : ''}> ${n}</label>`).join('')}</div>
+    ${campo('marcos', 'Marcos do processo que renovam o caso', a.marcos.join('; '), 'separados por ponto e vírgula; vazio: só a data do evento e novidade comprovada')}
+    <div class="actions"><button class="smallBtn" type="button" data-simular>Ver quantos fatos cada classe tem</button></div><div class="sub" data-conta></div>
+    <h4>Texto do prompt</h4><p class="sub">As travas ficam no sistema e não mudam aqui: só usar o dossiê, citar a evidência, não inventar, não dar nota e não liberar publicação.</p>
+    ${PARTE.map(([k, n]) => `<div class="field"><label>${esc(n)}</label><textarea style="width:100%" rows="${k === 'orientacao' ? 3 : 8}" data-c="${k}">${esc(c.prompt[k])}</textarea></div>`).join('')}
+    ${dono ? campo('observacao', 'Motivo da mudança', '') : ''}<div class="regraErros"></div>
+    ${dono ? '<button class="smallBtn" type="button" data-ok>Salvar</button> ' : ''}<button class="smallBtn" type="button" data-nao>Fechar</button></div>`;
+  if (ler) area.querySelectorAll('textarea, input').forEach(x => { x.disabled = true; });
+  const v = k => area.querySelector(`[data-c="${k}"]`).value.trim(), erro = x => { area.querySelector('.regraErros').innerHTML = x ? '<div class="regraErro">' + esc(x.message || String(x)) + '</div>' : ''; };
+  const atualidade = () => {
+    const classes = [...area.querySelectorAll('[data-classe]')].filter(x => x.checked).map(x => x.dataset.classe);
+    if (!classes.length) throw new Error('Escolha ao menos uma classe.');
+    return { dias_fato_novo: inteiro(v('dias_fato_novo'), 'Fato novo', 1, 365), dias_desdobramento: inteiro(v('dias_desdobramento'), 'Desdobramento', 1, 730), dias_mesmo_fato: inteiro(v('dias_mesmo_fato'), 'Mesmo fato', 0, 90), marcos: lista(v('marcos')), classes };
+  };
+  area.querySelectorAll('[data-mod]').forEach(b => { b.onclick = () => ia(area, b.dataset.mod).catch(x => { area.innerHTML = '<div class="regraErro">' + esc(x.message || String(x)) + '</div>'; }); });
+  area.querySelector('[data-nao]').onclick = () => { area.innerHTML = ''; };
+  area.querySelector('[data-simular]').onclick = async b => {
+    b.target.disabled = true; erro(null);
+    try {
+      const r = await sb.rpc('carteira_ia_simular', { p_carteira: eu.carteira.id, p_modulo: c.modulo, p_atualidade: atualidade() });
+      if (!vigente(eu)) return; if (r.error) throw r.error;
+      const n = r.data.classes;
+      area.querySelector('[data-conta]').textContent = `${r.data.total} fatos em apuração: ${n.fato_novo} fato(s) novo(s), ${n.desdobramento} desdobramento(s), ${n.historico} histórico(s) e ${n.sem_data} sem data. Ainda sem análise e nas classes marcadas: ${r.data.sem_ia_nas_classes}.`;
+    } catch (x) { erro(x); } finally { b.target.disabled = false; }
+  };
+  if (dono) area.querySelector('[data-ok]').onclick = async b => {
+    b.target.disabled = true; erro(null);
+    try {
+      exigir();
+      const r = await sb.rpc('carteira_ia_salvar', { p_carteira: eu.carteira.id, p_modulo: c.modulo, p_atualidade: atualidade(), p_prompt: Object.fromEntries(PARTE.map(([k]) => [k, v(k)])), p_observacao: v('observacao') || null });
+      if (r.error) throw r.error;
+      if (vigente(eu)) await ia(area, c.modulo);
+    } catch (x) { b.target.disabled = false; erro(x); }
+  };
 }
 window.CarteiraGestao = { abrir };
 })();

@@ -23,6 +23,7 @@ import json
 import os
 import re
 import sys
+from collections import Counter
 from typing import Dict, List, Optional
 
 AQUI = os.path.dirname(os.path.abspath(__file__))
@@ -88,20 +89,24 @@ def montar_fila(eventos: List[dict], elegibilidades: List[dict], scores: List[di
         por_ev.setdefault(s["event_id"], []).append(s)
     eleg = {e.get("event_id"): e for e in elegibilidades if isinstance(e, dict)}
     fila, so_clique, dispensados, dois_scores = [], [], 0, []
+    classes = Counter()    # fato novo, desdobramento e histórico: quem classifica é o banco, com as janelas da carteira
     for ev in eventos:
         e = eleg.get(ev["id"]) or {}
         vig = por_ev.get(ev["id"], [])
+        classe = (e.get("atualidade") or {}).get("classe")
+        if classe:
+            classes[classe] += 1
         if len({s.get("prioridade") for s in vig}) > 1:
             dois_scores.append(ev.get("id_evento") or ev["id"])
         if e.get("elegivel") is not True:
             dispensados += 1
             continue
         faixa = faixa_do_evento(vig)
-        item = {"event_id": ev["id"], "id_evento": ev.get("id_evento"), "modulo": ev.get("modulo"), "faixa": faixa,
+        item = {"event_id": ev["id"], "id_evento": ev.get("id_evento"), "modulo": ev.get("modulo"), "faixa": faixa, "atualidade": classe,
                 "ja_analisado_pela_ia": e.get("ia_sucesso_previo") is True}
         (so_clique if faixa == FAIXA_SO_CLIQUE_HUMANO else fila).append(item)
     return {"pronto_para_ia": fila, "faixa_d_so_clique_humano": so_clique, "dispensados_pre_ia": dispensados,
-            "com_prioridades_diferentes": dois_scores, "lidos": len(eventos)}
+            "com_prioridades_diferentes": dois_scores, "lidos": len(eventos), "por_atualidade": dict(sorted(classes.items()))}
 
 
 def ler_banco(sb, empresa_id: str) -> dict:
@@ -126,6 +131,8 @@ def resumo_md(empresa: str, fila: dict, erros_prompt: List[str]) -> str:
     linhas.append(f"- Prontos para a IA (fora da faixa D): {len(fila['pronto_para_ia'])}")
     linhas.append(f"- Faixa D (só com clique humano, nunca em lote): {len(fila['faixa_d_so_clique_humano'])}")
     linhas.append(f"- Dispensados pela regra pré-IA: {fila['dispensados_pre_ia']}")
+    if fila["por_atualidade"]:
+        linhas.append("- Atualidade: " + ", ".join(f"{k} {n}" for k, n in fila["por_atualidade"].items()))
     if fila["com_prioridades_diferentes"]:
         linhas.append(f"- Com prioridades vigentes diferentes (aguarda decisão da ordem dos scores): {len(fila['com_prioridades_diferentes'])}")
     return "\n".join(linhas) + "\n"

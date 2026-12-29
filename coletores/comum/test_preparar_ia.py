@@ -35,24 +35,24 @@ class TestVersaoDoPrompt(unittest.TestCase):
         self.assertEqual(p.checar_prompts(self.raiz), [])
 
     def test_site_pedindo_versao_inexistente_bloqueia(self):
-        self.trocar("index.html", "m8: 'M8_ANALISE_EDITORIAL_V5'", "m8: 'M8_ANALISE_EDITORIAL_V6'")
+        self.trocar("index.html", "m8: 'M8_ANALISE_EDITORIAL_V6'", "m8: 'M8_ANALISE_EDITORIAL_V7'")
         erros = p.checar_prompts(self.raiz)
-        self.assertTrue(any("M8_ANALISE_EDITORIAL_V6" in e and "prompts.ts" in e for e in erros), erros)
+        self.assertTrue(any("M8_ANALISE_EDITORIAL_V7" in e and "prompts.ts" in e for e in erros), erros)
 
     def test_versao_sem_hash_congelado_bloqueia(self):
         arq = os.path.join(self.raiz, "supabase/functions/tests/prompts_congelados.json")
         with open(arq, encoding="utf-8") as f:
             d = json.load(f)
-        d.pop("M9A_ANALISE_EDITORIAL_V5")
+        d.pop("M9A_ANALISE_EDITORIAL_V6")
         with open(arq, "w", encoding="utf-8") as f:
             json.dump(d, f)
         self.assertTrue(any("congelado" in e for e in p.checar_prompts(self.raiz)))
 
     def test_versao_inativa_no_catalogo_bloqueia(self):
         self.trocar("supabase/functions/_shared/prompts.ts",
-                    "{ nome: 'M6_ANALISE_EDITORIAL', versao: 'V5', modulo: 'm6', operacao: 'analise_editorial', ativo: true",
-                    "{ nome: 'M6_ANALISE_EDITORIAL', versao: 'V5', modulo: 'm6', operacao: 'analise_editorial', ativo: false")
-        self.assertTrue(any("M6_ANALISE_EDITORIAL_V5" in e for e in p.checar_prompts(self.raiz)))
+                    "{ nome: 'M6_ANALISE_EDITORIAL', versao: 'V6', modulo: 'm6', operacao: 'analise_editorial', ativo: true",
+                    "{ nome: 'M6_ANALISE_EDITORIAL', versao: 'V6', modulo: 'm6', operacao: 'analise_editorial', ativo: false")
+        self.assertTrue(any("M6_ANALISE_EDITORIAL_V6" in e for e in p.checar_prompts(self.raiz)))
 
 
 class TestFila(unittest.TestCase):
@@ -69,6 +69,19 @@ class TestFila(unittest.TestCase):
         self.assertEqual([i["id_evento"] for i in f["pronto_para_ia"]], ["A1", "A3"])
         self.assertEqual([i["id_evento"] for i in f["faixa_d_so_clique_humano"]], ["A2"])
         self.assertEqual(f["dispensados_pre_ia"], 1)
+
+    def test_resumo_separa_fato_novo_desdobramento_e_historico(self):
+        elig = [{"event_id": "e1", "elegivel": True, "atualidade": {"classe": "fato_novo"}}, {"event_id": "e2", "elegivel": True, "atualidade": {"classe": "desdobramento"}},
+                {"event_id": "e3", "elegivel": False, "atualidade": {"classe": "historico"}}, {"event_id": "e4", "elegivel": False, "atualidade": {"classe": "historico"}}]
+        f = p.montar_fila(self.EV, elig, [])
+        self.assertEqual(f["por_atualidade"], {"desdobramento": 1, "fato_novo": 1, "historico": 2})
+        self.assertEqual([i["atualidade"] for i in f["pronto_para_ia"]], ["fato_novo", "desdobramento"])
+        self.assertIn("historico 2", p.resumo_md("x", f, []))
+
+    def test_banco_sem_a_classificacao_nao_mostra_atualidade(self):
+        f = p.montar_fila(self.EV, self.ELIG, [])
+        self.assertEqual(f["por_atualidade"], {})
+        self.assertNotIn("Atualidade", p.resumo_md("x", f, []))
 
     def test_dois_scores_com_um_d_fica_do_lado_seguro(self):
         sc = [{"event_id": "e1", "prioridade": "B", "estagio": "final"}, {"event_id": "e1", "prioridade": "D", "estagio": "preliminar"}]

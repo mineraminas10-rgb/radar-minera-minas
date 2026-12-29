@@ -12,7 +12,11 @@ export type MotivoBloqueio =
   | 'continuidade_sem_mudanca_material'
   | 'enriquecimento_ja_concluido'
   | 'bloqueado_por_falta_de_documento'
-  | 'tarefa_sem_linguagem_natural';
+  | 'tarefa_sem_linguagem_natural'
+  | 'atualidade_sem_configuracao'
+  | 'sem_data_do_fato'
+  | 'fato_historico'
+  | 'classe_fora_da_carteira';
 
 // Resultado das etapas determinísticas que já rodaram ANTES (feitas pelo coletor/módulo).
 export interface PreIa {
@@ -25,6 +29,11 @@ export interface PreIa {
   enriquecimento_ja_concluido?: boolean;          // 7  mesmo estado já enriquecido
   bloqueado_por_falta_de_documento?: boolean;     // 9  a IA não pode suprir documento ausente
   tarefa_sem_linguagem_natural?: boolean;         // 10 não exige interpretação de linguagem natural
+  // atualidade editorial: calculada no banco (app_private.evento_atualidade) com os parâmetros da carteira
+  atualidade_sem_configuracao?: boolean;          // a carteira não tem configuração de IA para o módulo
+  sem_data_do_fato?: boolean;                     // nenhuma data comprovada de ato até hoje
+  fato_historico?: boolean;                       // último ato mais antigo que a janela da carteira
+  classe_fora_da_carteira?: boolean;              // a carteira não aceita esta classe (fato novo / desdobramento)
 }
 
 // Ordem de verificação = ordem da lista do pedido (itens 1-7, 9, 10).
@@ -38,6 +47,10 @@ const ORDEM: Array<[keyof PreIa, MotivoBloqueio]> = [
   ['enriquecimento_ja_concluido', 'enriquecimento_ja_concluido'],
   ['bloqueado_por_falta_de_documento', 'bloqueado_por_falta_de_documento'],
   ['tarefa_sem_linguagem_natural', 'tarefa_sem_linguagem_natural'],
+  ['atualidade_sem_configuracao', 'atualidade_sem_configuracao'],
+  ['sem_data_do_fato', 'sem_data_do_fato'],
+  ['fato_historico', 'fato_historico'],
+  ['classe_fora_da_carteira', 'classe_fora_da_carteira'],
 ];
 
 export interface GateEntrada {

@@ -2982,10 +2982,11 @@ const PILOTO_RECENTES = 250; // eventos mais recentes listados; consulta aceita 
 const PILOTO_EXTRAS_MAX = 100; // IDs manuais
 const PILOTO_CODIGO_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{2,79}$/;
 const PILOTO_MODULOS = ['M6_outorgas', 'M8_acidentes_ambientais', 'M9A_anm_movimentacoes'];
-const PILOTO_PROMPT = { m6: 'M6_ANALISE_EDITORIAL_V5', m8: 'M8_ANALISE_EDITORIAL_V5', m9a: 'M9A_ANALISE_EDITORIAL_V5' };
+// V6: o texto editorial é o da carteira do evento (tabela carteira_ia); no código fica só o contrato técnico
+const PILOTO_PROMPT = { m6: 'M6_ANALISE_EDITORIAL_V6', m8: 'M8_ANALISE_EDITORIAL_V6', m9a: 'M9A_ANALISE_EDITORIAL_V6' };
 // recusas que interrompem o lote inteiro (as demais só encerram aquele caso — e nunca há nova tentativa)
 const PILOTO_FATAIS = ['api_pausada', 'api_nao_configurada', 'credencial_ausente', 'modelo_nao_definido', 'modelo_sem_preco', 'limite_atingido',
-  'limite_ia_do_lote', 'limite_ia_zero', 'usar_api_real_desligado', 'sem_permissao', 'nao_autenticado', 'trocar_senha', 'erro_provider', 'operacao_desconhecida', 'prompt_desconhecido'];
+  'limite_ia_do_lote', 'limite_ia_zero', 'usar_api_real_desligado', 'sem_permissao', 'nao_autenticado', 'trocar_senha', 'erro_provider', 'operacao_desconhecida', 'prompt_desconhecido', 'prompt_fora_da_carteira'];
 const PILOTO_SECOES = [['fato_confirmado', 'Fato confirmado'], ['contexto_documental', 'Contexto documental'], ['gatilho_pontuavel', 'Gatilho pontuável · classificação assistida'], ['avaliacao_editorial', 'Avaliação editorial'],
   ['hipotese_apuracao', 'Hipótese de apuração'], ['lacunas', 'Lacunas'], ['perguntas_redacao', 'Perguntas para a redação'], ['proposta_abordagem', 'Proposta de abordagem']];
 const pilotoState = { dados: null, itens: [], sel: new Set(), rodando: false, usarReal: true, limite: PILOTO_MAX, loteId: null, resultado: null, extras: [], extrasMsg: '' };
@@ -2999,7 +3000,15 @@ const ptMotivoDispensa = {
   continuidade_sem_mudanca_material: 'sem mudança material', enriquecimento_ja_concluido: 'IA já concluída para este evento',
   bloqueado_por_falta_de_documento: 'sem documento/evidência', tarefa_sem_linguagem_natural: 'não exige linguagem natural',
   evento_de_outra_empresa_ou_inexistente: 'evento de outra empresa ou inexistente',
+  fato_historico: 'fato histórico: o último ato é mais antigo que a janela da carteira', sem_data_do_fato: 'sem data comprovada do fato',
+  classe_fora_da_carteira: 'a carteira não envia esta classe para a IA', atualidade_sem_configuracao: 'a carteira não tem configuração de IA para este módulo',
 };
+const ptAtualidade = { fato_novo: 'Fato novo', desdobramento: 'Desdobramento', historico: 'Histórico', sem_data: 'Sem data', sem_configuracao: 'Sem configuração' };
+function atualidadeUI(a){
+  if (!a) return '—';
+  const dia = d => String(d).slice(0, 10).split('-').reverse().join('/');
+  return `<b>${esc(ptAtualidade[a.classe] || a.classe)}</b>${a.data_fato ? `<br><span class="sub">ato de ${esc(dia(a.data_fato))}, há ${esc(a.dias)} dia(s)${a.data_anterior ? '; anterior em ' + esc(dia(a.data_anterior)) : ''}</span>` : ''}`;
+}
 
 // Resposta estruturada (7 seções) em HTML — usada no painel e no detalhe do evento.
 function iaRespostaHTML(texto){
@@ -3101,6 +3110,7 @@ function pilotoDesenhar(){
     return `<tr><td><input type="checkbox" data-pil="${esc(e.id)}"${i.executavel ? '' : ' disabled'}${pilotoState.sel.has(e.id) ? ' checked' : ''}></td>
       <td>${esc(rotuloModulo(e.modulo))}</td><td>${esc((e.titulo_fato || e.id_evento).slice(0, 80))}<br><span class="sub">${esc(e.id_evento)} · ${esc(e.municipio || '')}${i.extra ? ' · incluído pelo código' : ''}</span></td>
       <td>${sc ? esc(sc.score_relevancia ?? '—') + ' / ' + esc(sc.prioridade || '—') + '<br><span class="sub">' + esc(sc.estagio || '') + (sc.versao_score ? ' · ' + esc(sc.versao_score) : '') + '</span>' : '—'}</td>
+      <td>${atualidadeUI(el.atualidade)}</td>
       <td><b>${esc(estado)}</b><br><span class="sub">${porque}</span></td></tr>`;
   };
   body.innerHTML = `
@@ -3114,8 +3124,8 @@ function pilotoDesenhar(){
       <div class="field" style="max-width:520px;margin-top:8px"><label>Incluir evento pelo código <span class="sub">(a lista mostra só os ${PILOTO_RECENTES} mais recentes; digite o id_evento, ex.: semad-m8-156; vários separados por vírgula)</span></label>
         <div style="display:flex;gap:6px"><input type="text" id="pilCodigo" autocomplete="off" spellcheck="false" placeholder="id_evento"><button class="smallBtn" id="pilIncluir" type="button">Incluir</button></div>
         <div class="sub" id="pilCodigoMsg">${esc(pilotoState.extrasMsg || '')}</div></div>
-      <div style="overflow-x:auto"><table class="miniTable"><thead><tr><th></th><th>Módulo</th><th>Evento</th><th>Score / prioridade (antes da IA)</th><th>Elegibilidade</th></tr></thead><tbody>
-      ${pilotoState.itens.map(linha).join('') || '<tr><td colspan="5" class="empty">Nenhum evento M6/M8/M9A nesta empresa.</td></tr>'}</tbody></table></div>
+      <div style="overflow-x:auto"><table class="miniTable"><thead><tr><th></th><th>Módulo</th><th>Evento</th><th>Score / prioridade (antes da IA)</th><th>Atualidade</th><th>Elegibilidade</th></tr></thead><tbody>
+      ${pilotoState.itens.map(linha).join('') || '<tr><td colspan="6" class="empty">Nenhum evento M6/M8/M9A nesta empresa.</td></tr>'}</tbody></table></div>
     </div>
     <div class="card"><strong>2. Parâmetros e confirmação</strong>
       <div class="field"><label><input type="checkbox" id="pilReal"${pilotoState.usarReal ? ' checked' : ''}> usar_api_real (desmarcado = nenhuma chamada paga; só registra o bloqueio)</label></div>

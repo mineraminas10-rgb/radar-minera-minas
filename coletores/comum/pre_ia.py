@@ -27,6 +27,11 @@ CAMPOS_PRE_IA = (
     "enriquecimento_ja_concluido",
     "bloqueado_por_falta_de_documento",
     "tarefa_sem_linguagem_natural",
+    # atualidade editorial: só o banco responde, com as janelas da carteira (o coletor não calcula)
+    "atualidade_sem_configuracao",
+    "sem_data_do_fato",
+    "fato_historico",
+    "classe_fora_da_carteira",
 )
 
 

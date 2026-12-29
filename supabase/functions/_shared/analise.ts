@@ -201,6 +201,7 @@ export function resumoElegibilidade(e: Elegibilidade) {
     modulo: e.modulo ?? null, id_evento: e.id_evento ?? null, status_editorial: e.status_editorial ?? null, revisao_humana: e.revisao_humana ?? null,
     regra_pre_ia: e.regra_pre_ia ?? null, faixa_vinculo: e.faixa_vinculo ?? null, score_antes: e.score_antes ?? null,
     execucao_criacao_id: e.execucao_criacao_id ?? null,
+    atualidade: e.atualidade ?? null,
   };
 }
 
