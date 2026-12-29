@@ -138,7 +138,9 @@ def _nota_por_contexto(crit) -> Optional[tuple]:
 
 
 def processar_caso(sb, execucao_id: str, atos: list, empresa_id=None, fonte_id=None,
-                    universo_atos: Optional[list] = None, crit=None, config_carteira=None) -> dict:
+                    universo_atos: Optional[list] = None, crit=None, config_carteira=None,
+                    atos_novos: Optional[list] = None) -> dict:
+    """atos_novos: posições, em `atos`, do que o evento ainda não conhece; só elas ganham evidência e marco. None = todas."""
     t0 = time.monotonic()
     primeiro = atos[0]
     contagem_municipios = len({a.municipio for a in atos if a.municipio})
@@ -179,6 +181,8 @@ def processar_caso(sb, execucao_id: str, atos: list, empresa_id=None, fonte_id=N
             if getattr(sig_ato, campo):
                 setattr(sig_agregado, campo, True)
         evidencias_por_ato.append(signals.extrair_evidencias_campo(linha))
+    a_gravar = list(range(len(atos))) if atos_novos is None else atos_novos
+    evidencias_por_ato = [evidencias_por_ato[i] for i in a_gravar]
     evidencias_caso = [ev for grupo in evidencias_por_ato for ev in grupo]
 
     por_contexto = _nota_por_contexto(crit)
@@ -265,7 +269,7 @@ def processar_caso(sb, execucao_id: str, atos: list, empresa_id=None, fonte_id=N
         ev_evento_tipo = next((e["id"] for e in fatia if e["campo"] == "evento_tipo"), None)
         evidencia_id_por_ato.append(ev_evento_tipo or evidencia_padrao_id)
 
-    for ato, evidencia_id_ato in zip(atos, evidencia_id_por_ato):
+    for ato, evidencia_id_ato in zip([atos[i] for i in a_gravar], evidencia_id_por_ato):
         tipo_marco = db_writer.mapear_tipo_marco(ato.descricao, ato.id_tipo_evento)
         db_writer.gravar_ato_na_timeline(
             sb, event_id, tipo_marco=tipo_marco, data_marco=ato.data_evento,
@@ -304,7 +308,7 @@ def processar_caso(sb, execucao_id: str, atos: list, empresa_id=None, fonte_id=N
         "municipio": ", ".join(sorted({a.municipio for a in atos if a.municipio})),
         "processo": ", ".join(processos_envolvidos),
     }, modo="shadow")
-    db_writer.gravar_score(
+    nota_gravacao = db_writer.gravar_score(
         sb, event_id, score_bruto=score, prioridade=faixa,
         componentes={"triagem_carta": triagem_carta, "score_m9a": score,
                      "score_normalizado_carteira": (round(score_carteira, 2) if not pesos_nao_aplicados else None),
@@ -383,15 +387,20 @@ def processar_caso(sb, execucao_id: str, atos: list, empresa_id=None, fonte_id=N
     return {"id_evento": id_evento, "processos": processos_envolvidos, "score": score,
             "faixa": faixa, "criado": criado, "grau_completude": grau,
             "prioridade": prioridade_final, "selecionavel_fila": elegivel_fila, "motivo_fila": motivo_fila,
-            "criticidade": crit.nivel if crit is not None else None, "criticidade_gravacao": crit_gravacao,
+            "criticidade": crit.nivel if crit is not None else None, "criticidade_gravacao": crit_gravacao, "nota_gravacao": nota_gravacao,
             "checklist_respostas_finais": respostas_finais}
+
+
+def _fatos(atos: list) -> list:
+    return [novidades.Fato(
+        tipo="ato_anm", trecho=ato.texto_narrativo or ato.descricao, data=str(ato.data_evento or "")[:10] or None,
+        tipo_marco=db_writer.mapear_tipo_marco(ato.descricao, ato.id_tipo_evento), orgao="ANM",
+        tipo_oficial=ato.descricao) for ato in atos]
 
 
 def _acrescentar_novidades(sb, evento: dict, atos: list, empresa_id: str) -> list:
     """Caso que já está no banco: só atos posteriores ao último marco conhecido entram, na linha do tempo do caso."""
-    return novidades.registrar(sb, empresa_id, evento, [novidades.Fato(
-        tipo="ato_anm", trecho=ato.texto_narrativo or ato.descricao, data=ato.data_evento,
-        tipo_marco=db_writer.mapear_tipo_marco(ato.descricao, ato.id_tipo_evento), orgao="ANM") for ato in atos])
+    return novidades.registrar(sb, empresa_id, evento, _fatos(atos))
 
 
 def _flags_caso(atos_do_caso, processo_ja_conhecido: bool = False) -> dict:
@@ -661,6 +670,7 @@ def run(caminho_microdados: str, ambiente: str = "piloto", limite_casos: int = N
                 resumo["lote"]["selecionados"] = len(itens)
 
         with etapas.etapa("processamento"):
+            por_processo = None
             for atos_do_caso, crit_caso in zip(itens, crits_lista):
                 # O lote é escolhido como sempre; o caso que já está no banco só não é regravado.
                 antigo = (novidades.evento_existente(sb, empresa_id, gerar_id_evento(consolidacao.chave_caso_editorial(atos_do_caso[0])))
@@ -678,10 +688,35 @@ def run(caminho_microdados: str, ambiente: str = "piloto", limite_casos: int = N
                     else:
                         resumo["preservados"] = resumo.get("preservados", 0) + 1
                     continue
+                # Fora do recálculo pedido por alguém, caso conhecido só é regravado quando a ANM publicou ato novo nele.
+                atos_novos = None
+                if not somente_existentes:
+                    id_caso = gerar_id_evento(consolidacao.chave_caso_editorial(atos_do_caso[0]))
+                    try:
+                        if id_caso in versoes:
+                            conhecido = novidades.evento_existente(sb, empresa_id, id_caso)
+                            if conhecido:
+                                atos_novos = novidades.atos_novos(sb, conhecido, _fatos(atos_do_caso))
+                        else:       # o mesmo ato pode já estar no banco com outra identidade
+                            if por_processo is None:
+                                por_processo = db_writer.listar_eventos_por_processo(sb, empresa_id)
+                            candidatos = por_processo.get(atos_do_caso[0].processo, [])
+                            repetido = novidades.evento_do_mesmo_ato(sb, candidatos, _fatos(atos_do_caso)) if candidatos else None
+                            if repetido:
+                                resumo.setdefault("atos_ja_em_outro_evento", []).append({"caso": id_caso, "evento": repetido["id_evento"]})
+                                atos_novos = []
+                    except Exception as e:  # noqa: BLE001 - na dúvida o caso não é regravado, e o erro fica contado
+                        resumo["erros"] += 1
+                        resultados.append({"erro": f"conferência de {id_caso}: {e}"})
+                        continue
+                    if atos_novos == []:
+                        resumo["preservados"] = resumo.get("preservados", 0) + 1
+                        continue
                 contador.registrar(_flags_caso(atos_do_caso))
                 try:
                     r = processar_caso(sb, execucao_id, atos_do_caso, empresa_id=empresa_id, fonte_id=source_id,
-                                        universo_atos=atos, crit=crit_caso, config_carteira=config_carteira)
+                                        universo_atos=atos, crit=crit_caso, config_carteira=config_carteira,
+                                        **({"atos_novos": atos_novos} if atos_novos else {}))
                     resultados.append(r)
                     resumo["novos" if r.get("criado") else "atualizados"] += 1
                 except Exception as e:

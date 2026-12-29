@@ -126,9 +126,16 @@ def _substancia_vigente(processo_substancia: pd.DataFrame, substancia: pd.DataFr
     ps = processo_substancia[
         processo_substancia["DTFimVigencia"].isna() | (processo_substancia["DTFimVigencia"].astype(str).str.strip() == "")
     ].copy()
-    ps = ps.sort_values("DTInicioVigencia").drop_duplicates("DSProcesso", keep="last")
-    ps = ps.merge(substancia, on="IDSubstancia", how="left")
-    return ps[["DSProcesso", "NMSubstancia"]].rename(columns={"NMSubstancia": "substancia"})
+    # Várias substâncias podem valer desde a mesma data (uma em cada sete áreas de MG). Ficar com "a última" era sorteio:
+    # a cada arquivo saía outra, a nota mudava sem fato novo e o mesmo ato virava outro evento. Valem todas as da data
+    # mais recente, sempre na mesma ordem.
+    ps["DTInicioVigencia"] = ps["DTInicioVigencia"].fillna("")
+    recentes = ps.sort_values("DTInicioVigencia").drop_duplicates("DSProcesso", keep="last").set_index("DSProcesso")["DTInicioVigencia"]
+    ps = ps[ps["DTInicioVigencia"] == ps["DSProcesso"].map(recentes)].merge(substancia, on="IDSubstancia", how="left")
+    ps = ps.dropna(subset=["NMSubstancia"]).drop_duplicates(["DSProcesso", "NMSubstancia"])
+    varias = ps["DSProcesso"].duplicated(keep=False)
+    juntas = ps[varias].sort_values(["DSProcesso", "NMSubstancia"]).groupby("DSProcesso", sort=False)["NMSubstancia"].agg("; ".join).reset_index()
+    return pd.concat([ps.loc[~varias, ["DSProcesso", "NMSubstancia"]], juntas], ignore_index=True).rename(columns={"NMSubstancia": "substancia"})
 
 
 def _municipios_por_processo(processo_municipio: pd.DataFrame, municipio: pd.DataFrame) -> pd.DataFrame:

@@ -67,6 +67,7 @@ def _dentro():
     m.acesso.Acessador = Acessador
     existentes = json.loads(os.environ["TESTE_EXISTENTES"])
     db_writer.listar_versoes_criticidade_m9a = lambda sb, empresa_id, pagina=1000: existentes
+    db_writer.listar_eventos_por_processo = lambda sb, empresa_id, pagina=1000: {}
     db_writer.listar_ids_evento_m9a = lambda sb, empresa_id, pagina=1000: set(existentes)
     db_writer.buscar_fonte = lambda sb, **k: {"id": "SRC", "empresa_id": "EMP", "carteira_id": "CART"}
     db_writer.criar_execucao = lambda *a, **k: "EXEC"

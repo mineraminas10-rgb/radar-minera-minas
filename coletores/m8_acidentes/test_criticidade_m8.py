@@ -88,6 +88,7 @@ class TestCriticidadeM8(unittest.TestCase):
                                       municipio="Conceição do Pará", data_publicada=None, url_detalhe="https://x", hash_linha="h")
         sb = SB()
         with mock.patch.object(extractor, "extrair", lambda url, acessador=None: res), \
+             mock.patch.object(m.novidades, "evento_existente", return_value=None), \
              mock.patch.multiple(db_writer, buscar_regra_evento=mock.DEFAULT, upsert_evento=mock.DEFAULT, upsert_m8_detalhe=mock.DEFAULT,
                                  gravar_score=mock.DEFAULT, gravar_documento=mock.DEFAULT, gravar_evidencias_campo=mock.DEFAULT,
                                  gravar_marco_timeline=mock.DEFAULT, buscar_antecedentes_m8=mock.DEFAULT,
@@ -202,6 +203,7 @@ FAMILIA = "SCORE-M8-%"
 
 class _QFam:
     def __init__(self, log, tabela): self.log, self.t, self.op = log, tabela, None
+    def select(self, v): self.op = ["select", self.t, v, []]; return self
     def update(self, v): self.op = ["update", self.t, v, []]; return self
     def insert(self, v): self.op = ["insert", self.t, v, []]; return self
     def eq(self, c, v): self.op[3].append(("eq", c, v)); return self
@@ -245,6 +247,7 @@ class TestRevisaoHumanaGravaScore(unittest.TestCase):
         cfg = {"bandas": {"A": 80, "B": 60, "C": 40}}
         with mock.patch.object(m, "db_writer", dbw), \
              mock.patch.object(m.extractor, "extrair", return_value=res), \
+             mock.patch.object(m.novidades, "evento_existente", return_value=None), \
              mock.patch.object(m, "_gravar_criticidade_m8"), mock.patch.object(m, "_retirar_novo_da_fila"):
             r = m.processar_item(None, "X", "S", item("Comunicado 05/10/2026"), empresa_id="EMP", config_carteira=cfg)
         return r, dbw

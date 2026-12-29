@@ -16,6 +16,7 @@ reclassifica com criticidade.parametros_do_evento), e no M8, cuja regra é a mes
 linha nova. Nota feita com a régua de uma carteira, ou em versão que este código não conhece, só é refeita na própria
 versão, e a régua de uma carteira nunca refaz nota de outra versão, em nenhum módulo.
 """
+import re
 from typing import Optional
 
 from criticidade import ANTERIORES_AO_ACERVO, VERSAO_ACERVO, VERSOES_DE_ARQUIVO, ResultadoCriticidade
@@ -48,13 +49,19 @@ def linha_score(event_id: str, res: ResultadoCriticidade, empresa_id: Optional[s
     }
 
 
+def _sem_dias(motivos) -> list:
+    """O motivo "idade_739d_acima_de_365d_desce_de_ALTA" traz a idade do dia: amanhã seria outro texto para a mesma
+    classificação. O limite ultrapassado continua na comparação; só a contagem de dias sai."""
+    return [re.sub(r"^idade_\d+d_", "idade_", str(m)) for m in motivos or []]
+
+
 def _mesma_classificacao(comp: Optional[dict], res: ResultadoCriticidade, comparar_versao: bool = True) -> bool:
     """Reexecutar o coletor com o mesmo resultado não deve empilhar linhas idênticas no histórico (a idade em
     dias muda todo dia, por isso não entra na comparação)."""
     if not comp:
         return False
     return (comp.get("criticidade") == res.nivel and comp.get("objeto") == res.objeto and comp.get("fase") == res.fase
-            and comp.get("motivos") == res.motivos and (not comparar_versao or comp.get("versao_parametros") == res.versao_parametros)
+            and _sem_dias(comp.get("motivos")) == _sem_dias(res.motivos) and (not comparar_versao or comp.get("versao_parametros") == res.versao_parametros)
             and bool(comp.get("provisoria")) == bool(res.provisoria)
             and comp.get("evidencia_suficiente", True) == res.evidencia_suficiente
             and comp.get("nivel_potencial") == res.nivel_potencial

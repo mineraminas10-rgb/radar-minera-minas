@@ -33,9 +33,10 @@ REG_OK = {"url_original": "https://dadosabertos.anm.gov.br/SCM/microdados/microd
 
 class TestRodadaM9A(unittest.TestCase):
     def setUp(self):
-        self.o = {k: getattr(db_writer, k) for k in ("buscar_fonte", "criar_execucao", "finalizar_execucao", "registrar_log_coleta", "listar_ids_evento_m9a", "listar_processos_eventos_m9a", "listar_versoes_criticidade_m9a")}
+        self.o = {k: getattr(db_writer, k) for k in ("buscar_fonte", "criar_execucao", "finalizar_execucao", "registrar_log_coleta", "listar_ids_evento_m9a", "listar_processos_eventos_m9a", "listar_versoes_criticidade_m9a", "listar_eventos_por_processo")}
         self.final = {}
         db_writer.listar_versoes_criticidade_m9a = lambda sb, empresa_id, pagina=1000: {}
+        db_writer.listar_eventos_por_processo = lambda sb, empresa_id, pagina=1000: {}
         db_writer.buscar_fonte = lambda sb, empresa_id=None, carteira_id=None: {"id": "SRC", "empresa_id": "EMP", "carteira_id": "CART"}
         
         self.config_loader_original = m.carteira_config.carregar
@@ -101,6 +102,9 @@ class TestRodadaM9A(unittest.TestCase):
     def test_caso_existente_fica_na_regua_do_acervo_e_so_o_novo_usa_a_vigente(self):
         import consolidacao
         crits = {}
+        original = m.novidades.evento_existente
+        self.addCleanup(setattr, m.novidades, "evento_existente", original)
+        m.novidades.evento_existente = lambda sb, empresa_id, id_evento: None
         m.processar_caso = lambda sb, ex, atos, crit=None, **k: crits.__setitem__(
             m.gerar_id_evento(consolidacao.chave_caso_editorial(atos[0])), crit.versao_regra) or {"criado": True, "processos": []}
 
@@ -343,6 +347,7 @@ FAMILIA = "SCORE-M9A-%"
 
 class _QFam:
     def __init__(self, log, tabela): self.log, self.t, self.op = log, tabela, None
+    def select(self, v): self.op = ["select", self.t, v, []]; return self
     def update(self, v): self.op = ["update", self.t, v, []]; return self
     def insert(self, v): self.op = ["insert", self.t, v, []]; return self
     def eq(self, c, v): self.op[3].append(("eq", c, v)); return self

@@ -17,6 +17,7 @@ IMPORTANTE — leia antes de rodar contra a fonte real:
    manualmente antes de apontar para produção de verdade.
 """
 import argparse
+import hashlib
 import os
 import re
 import sys
@@ -232,10 +233,32 @@ def _acrescentar_novidade(sb, evento: dict, item, extracao, empresa_id: str) -> 
     return {"acao": "novidade" if novas else "preservado", "novidades": novas}
 
 
+TAMANHO_DESCRICAO = 800
+
+
+def _hash_do_texto(texto: str) -> str:
+    return hashlib.sha256(" ".join((texto or "").split()).casefold().encode("utf-8")).hexdigest()
+
+
+def _texto_ja_registrado(sb, event_id: str, texto: Optional[str]) -> bool:
+    """O evento já guarda este comunicado? Compara o texto inteiro pelo hash; nas leituras antigas, que não têm o hash,
+    compara o começo guardado como evidência."""
+    if not texto:
+        return False
+    linhas = (sb.table("evidencias").select("trecho_literal, hash_evidencia").eq("event_id", event_id)
+              .eq("campo_sustentado", "descricao_literal").execute().data) or []
+    com_hash = {x["hash_evidencia"] for x in linhas if x.get("hash_evidencia")}
+    if com_hash:
+        return _hash_do_texto(texto) in com_hash
+    inicio = " ".join(dados_pessoais.sem_cpf(texto)[:TAMANHO_DESCRICAO].split())
+    return any(" ".join((x.get("trecho_literal") or "").split()) == inicio for x in linhas)
+
+
 def processar_item(sb, execucao_id: str, source_id: str, item: discovery.ItemInventario,
-                    empresa_id: Optional[str] = None, acessador=None, config_carteira=None) -> dict:
+                    empresa_id: Optional[str] = None, acessador=None, config_carteira=None,
+                    refazer: bool = False) -> dict:
     """Processa um item novo/alterado do inventário. Retorna um resumo da
-    ação tomada para o relatório de execução."""
+    ação tomada para o relatório de execução. `refazer`: recálculo pedido por alguém; regrava mesmo sem texto novo."""
     t0 = time.monotonic()
     preservado = {"protocolo": item.protocolo, "acao": "preservado", "criado": False, "paginas_ocr": 0}
     evento_antigo = (novidades.evento_existente(sb, empresa_id, construir_id_evento(item.protocolo))
@@ -312,6 +335,11 @@ def processar_item(sb, execucao_id: str, source_id: str, item: discovery.ItemInv
         return {**preservado, "protocolo": item.protocolo, "paginas_ocr": resultado_extracao.paginas_processadas or 0,
                 **_acrescentar_novidade(sb, evento_antigo, item, resultado_extracao, empresa_id)}
 
+    if not refazer:     # a Semad devolve o mesmo comunicado com outro hash a cada leitura: quem decide é o texto
+        conhecido = novidades.evento_existente(sb, empresa_id, id_evento) if empresa_id else None
+        if conhecido and _texto_ja_registrado(sb, conhecido["id"], resultado_extracao.texto):
+            return {**preservado, "protocolo": item.protocolo, "paginas_ocr": resultado_extracao.paginas_processadas or 0}
+
     sig_vinculo = signals.extrair_signais_vinculo(resultado_extracao.texto, item.municipio or "")
     score_v, faixa_v, justificativa_v = scoring.score_vinculo(sig_vinculo)
 
@@ -384,7 +412,8 @@ def processar_item(sb, execucao_id: str, source_id: str, item: discovery.ItemInv
         if resultado_extracao.texto:
             evidencias.append({
                 "campo": "descricao_literal",
-                "trecho_literal": dados_pessoais.sem_cpf(resultado_extracao.texto)[:800],
+                "trecho_literal": dados_pessoais.sem_cpf(resultado_extracao.texto)[:TAMANHO_DESCRICAO],
+                "hash_evidencia": _hash_do_texto(resultado_extracao.texto),
                 "palavra_gatilho": None,
             })
         gravadas = db_writer.gravar_evidencias_campo(sb, event_id, documento_id, evidencias,
@@ -926,7 +955,8 @@ def run(ambiente: str = "piloto", limite: int = None, reverificar: bool = False,
             for item in itens_a_processar:
                 try:
                     r = processar_item(sb, execucao_id, source_id, item, empresa_id=empresa_id,
-                                       acessador=acessador, config_carteira=config_carteira)
+                                       acessador=acessador, config_carteira=config_carteira,
+                                       **({"refazer": True} if reverificar or somente_existentes or somente_protocolos else {}))
                     if r["acao"] == "adiado_por_limite":
                         # sem requisições sobrando: os demais também ficariam sem abrir. Para a rodada sem criar
                         # "falhas" falsas; o restante entra na próxima (ver --max-requisicoes).
