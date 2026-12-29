@@ -228,6 +228,7 @@ async function formulario(onde, r) {
     ${item.tipo === 'filtro' ? '' : `<div class="field"><label>Dias da coleta</label>${M.DIAS.map(d => `<label style="display:inline-flex;gap:4px;margin-right:10px"><input type="checkbox" data-dia="${d}" ${(ex.dias_semana || []).includes(d) ? 'checked' : ''}>${NOME_DIA[d]}</label>`).join('')}</div>
     <div class="row3">${campoTxt('timeout', 'Tempo máximo (minutos)', ex.timeout_minutos)}${campoTxt('ordem', 'Ordem na rodada', ex.ordem === undefined ? 100 : ex.ordem)}${campoTxt('prioridade', 'Prioridade (1 a 5)', ex.prioridade, 'vazio = 3')}</div>
     <div class="row3">${campoTxt('horarios', 'Rondas (HH:MM; HH:MM)', (ex.horarios || []).join('; '), 'horário de Brasília; vazio = uma vez no dia')}${campoTxt('int_min', 'Intervalo mínimo (horas)', ex.intervalo_minimo_horas)}${campoTxt('int_max', 'Alertar se passar de (horas)', ex.intervalo_maximo_horas)}</div>
+    ${campoTxt('reforco', 'Rondas a mais quando o tema tem pouca cobertura (HH:MM; HH:MM)', (ex.horarios_reforco || []).join('; '), 'vazio = não reforça. Lê a fonte mais vezes, com os mesmos critérios')}
     ${campoTxt('temas', 'Temas que a regra monitora (chaves, separadas por ;)', (cfg.temas || []).join('; '), 'mede cobertura; não filtra nada')}`}
     ${g ? area('sessao', 'Acompanhar sessões até o resultado (JSON, opcional)', cfg.sessao ? bonito(cfg.sessao) : '', 'Confere no fechamento, em D+1 e em D+3.')
       + area('recuperacao', 'Conferência da recuperação (JSON, opcional)', cfg.recuperacao ? bonito(cfg.recuperacao) : '', 'conferir = critérios que provam que o ato é o procurado; minimo_registros = menos que isso é busca vazia, não zero.') : ''}
@@ -264,6 +265,7 @@ async function formulario(onde, r) {
       [['prioridade', 'prioridade'], ['int_min', 'intervalo_minimo_horas'], ['int_max', 'intervalo_maximo_horas']].forEach(([k, d]) => { if (c(k).value.trim()) n.execucao[d] = inteiro(c(k).value); else delete n.execucao[d]; });
       const h = linhas(c('horarios').value), t = linhas(c('temas').value);
       if (h.length) n.execucao.horarios = h; else delete n.execucao.horarios;
+      const hr = linhas(c('reforco').value); if (hr.length) n.execucao.horarios_reforco = hr; else delete n.execucao.horarios_reforco;
       if (t.length) n.temas = t; else delete n.temas;
       [['sessao', 'Sessões'], ['recuperacao', 'Conferência da recuperação'], ['enriquecimento', 'Enriquecimento']].forEach(([k, d]) => { if (!c(k)) return; if (c(k).value.trim()) n[k] = jsonDe(k, d); else delete n[k]; });
     }

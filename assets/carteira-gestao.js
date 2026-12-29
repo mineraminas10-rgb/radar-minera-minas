@@ -10,7 +10,10 @@ const METAS = [['estoque_minimo', 'Estoque mínimo de matérias prontas'], ['pro
 const ALERTA = { estoque_abaixo_da_meta: 'Estoque', estoque_pouco_diverso: 'Estoque pouco variado', estoque_concentrado: 'Estoque concentrado', estoque_sem_configuracao: 'Temas do estoque', deficit_de_tema: 'Falta matéria', producao_abaixo_da_meta: 'Produção', sem_temas: 'Temas', tema_sem_monitoramento: 'Sem monitoramento', fonte_indisponivel: 'Fonte fora do ar',
   tema_nao_verificado: 'Verificação atrasada', sem_fato_novo: 'Sem fato novo', cobertura_insuficiente: 'Cobertura baixa', concentracao_de_tema: 'Concentração', concentracao_de_fonte: 'Concentração' };
 const CAUSA = { repor_do_acervo: 'há no acervo o que repor', sem_monitoramento: 'nenhuma regra ligada', fonte_indisponivel: 'a última leitura falhou', leitura_atrasada: 'fonte não lida no prazo', sem_fato_novo: 'fonte lida, sem fato novo relevante', fatos_sem_condicao: 'há fatos, mas nenhum pronto para virar matéria' };
-const SITUACAO_ESTOQUE = { abaixo_da_quantidade: 'abaixo da quantidade', sem_configuracao: 'temas não definidos', com_lacunas: 'com lacunas de tema', concentrada: 'concentrada em um tema', abastecida: 'abastecida' };
+const SITUACAO_ESTOQUE = { abaixo_da_quantidade: 'abaixo da quantidade', sem_configuracao: 'temas não definidos', com_lacunas: 'há tema sem leitura da fonte', concentrada: 'concentrada em um tema', abastecida: 'abastecida' };
+const ABAIXO = { abastecida: 'meta atingida', abaixo_com_falha_de_coleta: 'há fonte sem leitura: a falta pode ser de coleta', abaixo_com_fatos_a_revisar: 'há fatos que servem à espera de revisão', abaixo_sem_fato_relevante: 'fontes lidas, sem fato relevante para completar', abaixo_sem_temas: 'temas não definidos' };
+const GRUPO = { falha_de_coleta: 'falha de coleta', falta_de_cobertura: 'nenhuma regra ligada', ausencia_de_fato_relevante: 'fonte lida, sem fato relevante', fato_sem_condicao_de_materia: 'há fatos, mas nenhum serve hoje' };
+const ACAO = { ligar_regra: 'ligar uma regra', recuperar_fonte: 'recuperar a fonte', ler_a_fonte: 'ler a fonte', procurar_mais: 'procurar mais fatos' };
 const COLUNAS = 'id, chave, nome, descricao, prioridade, situacao, criterios, tema_pai_id, meta_eventos_janela, participacao_desejada, intervalo_maximo_horas';
 let e = null;
 const quando = v => v ? new Date(v).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo', dateStyle: 'short', timeStyle: 'short' }) : 'nunca';
@@ -41,26 +44,34 @@ async function abrir(carteira, escopo) {
       if (!vigente(eu)) return;
       if (rc.error) eu.div = null; else { const por = new Map(rc.data.map(t => [t.id, t])); eu.temas = eu.temas.map(t => ({ ...t, ...por.get(t.id) })); }
     }
+    const re = await sb.rpc('carteira_estoque_elegivel', { p_carteira: carteira.id });
+    if (!vigente(eu)) return;
+    eu.ele = re.error ? null : re.data;
     desenhar();
   } catch (x) { if (vigente(eu)) corpo.innerHTML = '<p class="regraErro">Não consegui abrir as metas: ' + esc(x.message || String(x)) + '</p>'; }
 }
 function desenhar() {
-  const i = e.ind, m = i.metas, p = i.producao, corpo = $('gestaoCorpo'), dono = master(), d = e.div;
-  const alertas = i.alertas.concat(d ? d.alertas.filter(a => !['estoque_abaixo_da_meta', 'deficit_de_tema'].includes(a.tipo)) : []);
+  const i = e.ind, m = i.metas, p = i.producao, corpo = $('gestaoCorpo'), dono = master(), d = e.div, el = e.ele, buscar = (el && el.buscar_mais) || [];
+  const alertas = i.alertas.concat(d ? d.alertas.filter(a => !['estoque_abaixo_da_meta', 'deficit_de_tema', ...(el && el.concentracao ? ['estoque_concentrado'] : [])].includes(a.tipo)) : [],
+    ((el && el.concentracao) || []).map(x => ({ tipo: 'estoque_concentrado', texto: `${x.tema} responde por ${x.participacao}% das matérias que servem. É só um aviso: nenhuma sai do estoque.` })));
   const situacaoTema = t => !t.ultima_tentativa ? (t.regras_ligadas ? 'aguarda a primeira leitura' : t.regras ? 'regra desligada' : 'sem regra') : quando(t.ultima_verificacao) + (t.ultima_situacao === 'falha' ? ' (a última tentativa falhou)' : '');
   // subtema logo abaixo do tema a que pertence
   const filhos = pai => i.temas.filter(t => (t.tema_pai_id || null) === pai), ordem = pai => filhos(pai).flatMap(t => [t, ...ordem(t.id)]), temas = ordem(null);
   corpo.innerHTML = `<div style="display:flex;flex-wrap:wrap;gap:10px">
-      ${cartao(i.estoque + ' de ' + m.estoque_minimo, 'prontas em estoque', 'mínimo desejado, não é limite')}
+      ${cartao(i.estoque + ' de ' + m.estoque_minimo, 'prontas em estoque', 'o mínimo é meta, não obrigação')}
+      ${el ? cartao(el.elegivel + ' de ' + el.estoque_minimo, 'servem para publicar hoje', ABAIXO[el.situacao] || 'com fonte, data e dentro da janela') : ''}
       ${d ? cartao(d.temas_cobertos + (d.min_temas_estoque ? ' de ' + d.min_temas_estoque : ''), 'temas com matéria pronta', 'estoque: ' + (SITUACAO_ESTOQUE[d.situacao] || d.situacao)) : ''}
       ${cartao(p.materias_novas + ' de ' + m.producao_diaria, 'matérias novas hoje', p.pautas_novas + ' de fato novo, ' + p.entregas_do_acervo + ' do acervo')}
       ${cartao(p.atualizacoes_materiais + p.complementacoes, 'textos atualizados hoje', p.atualizacoes_materiais + ' por fato novo, ' + p.complementacoes + ' complementados')}
       ${cartao(i.novidades_detectadas, 'novidades em processos conhecidos', 'detectadas hoje')}
       ${cartao(i.ia.chamadas, 'chamadas de IA hoje', 'custo estimado US$ ' + Number(i.ia.custo_usd).toFixed(2))}</div>
-    <h4>Alertas</h4>${alertas.length ? '<ul style="margin:6px 0;padding-left:18px">' + alertas.map(a => `<li><strong>${esc(ALERTA[a.tipo] || a.tipo)}:</strong> ${esc(a.texto)}</li>`).join('') + '</ul>' : `<p class="sub">${d && d.deficits.length ? 'Só os temas a repor, abaixo.' : 'Nenhum alerta.'}</p>`}
-    ${d && d.deficits.length ? `<h4>Temas a repor, nesta ordem</h4><div style="overflow-x:auto"><table class="miniTable"><thead><tr><th>Tema</th><th>Prioridade</th><th>Prontas</th><th>Falta</th><th>Situação</th></tr></thead><tbody>${d.deficits.map(x => `<tr>
+    <h4>Alertas</h4>${alertas.length ? '<ul style="margin:6px 0;padding-left:18px">' + alertas.map(a => `<li><strong>${esc(ALERTA[a.tipo] || a.tipo)}:</strong> ${esc(a.texto)}</li>`).join('') + '</ul>' : `<p class="sub">${d && d.deficits.length ? 'Só os temas a acompanhar, abaixo.' : 'Nenhum alerta.'}</p>`}
+    ${d && d.deficits.length ? `<h4>Temas a acompanhar</h4><div style="overflow-x:auto"><table class="miniTable"><thead><tr><th>Tema</th><th>Prioridade</th><th>Prontas</th><th>Falta</th><th>Situação</th></tr></thead><tbody>${d.deficits.map(x => `<tr>
         <td>${esc(x.nome)}</td><td>${x.prioridade}</td><td>${x.prontas}</td><td>${x.faltam}</td><td>${esc(CAUSA[x.causa] || x.causa)}${x.sugestoes.length ? '<ul style="margin:4px 0;padding-left:18px">' + x.sugestoes.map(g => `<li>${esc(g.titulo || g.id_evento)} <span class="sub">${g.acao === 'revisar_texto_pronto' ? 'revisar o texto pronto' : 'pedir texto na aba Editorial'}</span></li>`).join('') + '</ul>' : ''}</td></tr>`).join('')}</tbody></table></div>
       <div class="actions"><button class="smallBtn" type="button" data-g="registrar">Registrar a situação de hoje</button> <button class="smallBtn" type="button" data-g="registros">Ver registros</button></div>` : ''}
+    ${buscar.length ? `<h4>Onde procurar mais</h4><div style="overflow-x:auto"><table class="miniTable"><thead><tr><th>Tema</th><th>Prioridade</th><th>Fatos que servem</th><th>Por que falta</th><th>Próximo passo</th></tr></thead><tbody>${buscar.map(x => `<tr>
+        <td>${esc(x.nome)}</td><td>${x.prioridade}</td><td>${x.elegiveis + x.candidatas_elegiveis}</td><td>${esc(GRUPO[x.causa] || x.causa)}</td><td>${esc(ACAO[x.acao] || x.acao)}</td></tr>`).join('')}</tbody></table></div>
+      <p class="sub">Procurar mais não baixa o critério. Se nada relevante aparecer, o tema fica vazio.</p>` : ''}
     <h4>Temas (${m.janela_dias} dias)</h4>
     ${temas.length ? `<div style="overflow-x:auto"><table class="miniTable"><thead><tr><th>Tema</th><th>Prioridade</th><th>Fatos</th><th>Participação</th><th>Última leitura</th><th></th></tr></thead><tbody>${temas.map(t => `<tr>
         <td>${t.tema_pai_id ? '↳ ' : ''}${esc(t.nome)}${t.situacao === 'ativo' ? '' : ' <span class="badge">' + esc(SITUACAO[t.situacao] || t.situacao) + '</span>'}</td><td>${t.prioridade}</td>
@@ -84,7 +95,7 @@ async function acervo(area) {
   const t = data.totais;
   area.innerHTML = `<div class="regraForm"><h4>Acervo que pode virar matéria</h4><p>${t.aptos} de ${t.no_acervo} fatos têm prova e ainda não viraram matéria: ${t.aguardam_revisao_do_texto} já têm texto para revisar e ${t.sem_texto} não têm texto.</p>
     ${data.itens.length ? `<div style="overflow-x:auto"><table class="miniTable"><thead><tr><th>Fato</th><th>Tema</th><th>Prioridade</th><th>Próximo passo</th></tr></thead><tbody>${data.itens.map(x => `<tr><td>${esc(x.titulo || x.id_evento)}<div class="sub">${esc(x.id_evento)}</div></td><td>${esc(x.tema || 'sem tema')}</td><td>${esc(x.prioridade || '')}</td><td>${x.acao === 'revisar_texto_pronto' ? 'revisar o texto pronto' : 'pedir texto na aba Editorial'}</td></tr>`).join('')}</tbody></table></div>` : ''}
-    <p class="sub">Temas com menos fatos aparecem primeiro. Nada foi coletado nem enviado à IA.</p></div>`;
+    <p class="sub">Os mais relevantes aparecem primeiro; o tema só desempata. Nada foi coletado nem enviado à IA.</p></div>`;
 }
 async function registrar(area) {
   const eu = e; empresaParaGravar(); area.innerHTML = '<p class="sub">Registrando…</p>';
@@ -124,7 +135,7 @@ const inteiro = (v, nome, min, max, vazio) => { if (v === '' && vazio) return nu
 function metas(area) {
   // variedade e prioridade só aparecem quando o banco já as aceita (migração 20261229); vazio quer dizer que a carteira não exige
   const m = { ...e.ind.metas, ...(e.div ? { min_temas_estoque: e.div.min_temas_configurado, prioridade_obrigatoria: e.div.prioridade_obrigatoria } : {}) };
-  const VAZIO = ['min_temas_estoque', 'prioridade_obrigatoria'], METAS_BANCO = e.div ? [...METAS, ['min_temas_estoque', 'Temas diferentes no estoque'], ['prioridade_obrigatoria', 'Toda prioridade até este número precisa de matéria pronta']] : METAS;
+  const VAZIO = ['min_temas_estoque', 'prioridade_obrigatoria'], METAS_BANCO = e.div ? [...METAS, ['min_temas_estoque', 'Temas diferentes no estoque'], ['prioridade_obrigatoria', 'Acompanhar de perto temas até a prioridade']] : METAS;
   const LIM = { min_temas_estoque: [1, 50], prioridade_obrigatoria: [1, 5], estoque_minimo: [0, 1000], producao_diaria: [0, 1000], janela_dias: [1, 365], dias_fato_novo: [1, 90], max_participacao_tema: [1, 100], max_participacao_fonte: [1, 100] };
   formulario(area, `<h4>Metas de ${esc(e.carteira.nome)}</h4><p class="sub">Salvar cria uma versão nova; a anterior fica guardada. Meta abaixo do esperado gera alerta e nunca dispara coleta nem IA.</p>
     <div class="row3">${METAS_BANCO.map(([k, t]) => campo(k, t, m[k], VAZIO.includes(k) ? 'vazio: não exige' : '', 'number')).join('')}</div>${campo('observacao', 'Motivo da mudança', '')}`, async v => {
@@ -141,7 +152,7 @@ function tema(area, t) {
       <div class="field"><label>Subtema de</label>${sel('pai', [['', 'nenhum'], ...(temFilho ? [] : pais.map(x => [x.id, x.nome]))], t && t.tema_pai_id)}</div></div>
     <div class="row3">${campo('prioridade', 'Prioridade (1 é a mais alta, até 5)', t ? t.prioridade : 3, '', 'number')}${campo('intervalo', 'Máximo sem verificar (horas)', t ? t.intervalo_maximo_horas : 72, '', 'number')}<div class="field"><label>Situação</label>${sel('situacao', Object.entries(SITUACAO), t ? t.situacao : 'rascunho')}</div></div>
     <div class="row3">${campo('meta', 'Fatos desejados na janela', t && t.meta_eventos_janela, 'opcional', 'number')}${campo('desejada', 'Participação desejada (%)', t && t.participacao_desejada, 'referência, não é cota', 'number')}</div>
-    ${e.div && !(t && t.tema_pai_id) ? `<div class="row3">${campo('estoque', 'Matérias prontas que o tema precisa ter', t && t.estoque_minimo, 'vazio: vale a regra de prioridade da carteira', 'number')}${campo('teto', 'Máximo do tema no estoque (%)', t && t.participacao_maxima, 'vazio: vale o alerta de concentração da carteira', 'number')}</div>` : ''}
+    ${e.div && !(t && t.tema_pai_id) ? `<div class="row3">${campo('estoque', 'Matérias prontas desejadas no tema', t && t.estoque_minimo, 'vazio: vale a regra de prioridade da carteira', 'number')}${campo('teto', 'Avisar concentração acima de (%)', t && t.participacao_maxima, 'só avisa, não tira matéria; vazio: vale o da carteira', 'number')}</div>` : ''}
     ${campo('termos', 'Termos', (c.termos || []).join('; '), 'separados por ponto e vírgula; basta um aparecer no fato')}
     <div class="row3">${campo('tipos', 'Tipos de evento', (c.tipos_evento || []).join('; '))}${campo('modulos', 'Módulos', (c.modulos || []).join('; '))}</div>${campo('descricao', 'Descrição', t && t.descricao)}`, async v => {
     if (!v('nome')) throw new Error('dê um nome ao tema');
@@ -149,7 +160,7 @@ function tema(area, t) {
     const crit = Object.fromEntries([['termos', 'termos'], ['tipos_evento', 'tipos'], ['modulos', 'modulos']].map(([k, i]) => [k, lista(v(i))]).filter(x => x[1].length));
     const linha = { nome: v('nome'), descricao: v('descricao') || null, tema_pai_id: v('pai') || null, situacao: v('situacao'), prioridade: inteiro(v('prioridade'), 'Prioridade', 1, 5), criterios: crit,
       intervalo_maximo_horas: inteiro(v('intervalo'), 'Máximo sem verificar', 1, 8760), meta_eventos_janela: inteiro(v('meta'), 'Fatos desejados', 0, 100000, true), participacao_desejada: inteiro(v('desejada'), 'Participação desejada', 0, 100, true) };
-    if (e.div && !(t && t.tema_pai_id)) Object.assign(linha, { estoque_minimo: inteiro(v('estoque'), 'Matérias prontas do tema', 0, 1000, true), participacao_maxima: inteiro(v('teto'), 'Máximo do tema no estoque', 1, 100, true) });
+    if (e.div && !(t && t.tema_pai_id)) Object.assign(linha, { estoque_minimo: inteiro(v('estoque'), 'Matérias prontas do tema', 0, 1000, true), participacao_maxima: inteiro(v('teto'), 'Avisar concentração', 1, 100, true) });
     const q = t ? sb.from('carteira_temas').update(linha).eq('id', t.id) : sb.from('carteira_temas').insert({ ...linha, chave: v('chave'), carteira_id: e.carteira.id, empresa_id: clienteSelecionado });
     const { data, error } = await q.select('id');
     if (error) throw error;
