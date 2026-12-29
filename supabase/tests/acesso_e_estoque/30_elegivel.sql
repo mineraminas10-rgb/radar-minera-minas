@@ -1,0 +1,42 @@
+-- Estoque bruto x elegível. Usa a carteira a2 como o 20_estoque.sql a deixou.
+select t.sou('00000000-0000-0000-0000-00000000000a');
+create function t.ele() returns jsonb language sql as $$ select public.carteira_estoque_elegivel('a2000000-0000-0000-0000-000000000000') $$;
+create function t.mot(p_id text) returns jsonb language sql as $$ select x -> 'motivos' from jsonb_array_elements(t.ele() -> 'prontas') x where x ->> 'id_evento' = p_id $$;
+update public.events set status_editorial = 'arquivado' where carteira_id = 'a2000000-0000-0000-0000-000000000000';
+update public.carteira_temas set estoque_minimo = null, participacao_maxima = null where carteira_id = 'a2000000-0000-0000-0000-000000000000';
+select public.carteira_metas_salvar('a2000000-0000-0000-0000-000000000000', '{"estoque_minimo": 10, "producao_diaria": 4, "janela_dias": 21, "max_participacao_tema": 40, "min_temas_estoque": null}');
+select t.pronta('e' || n, 'Barragem elegível ' || n) from generate_series(1, 6) n;
+select t.pronta('e7', 'Outorga velha'), t.pronta('e8', 'Outorga sem data'), t.pronta('e9', 'Outorga sem prova'), t.pronta('e10', 'Pedaço de tabela'), t.pronta('e11', 'Caverna boa');
+update public.events set data_evento = current_date - 40 where id_evento = 'e7';
+update public.events set data_evento = null where id_evento = 'e8';
+insert into public.evidencias (event_id, trecho_literal, empresa_id) select id, 'trecho', empresa_id from public.events where id_evento ~ '^e([1-8]|10|11)$';
+create temp table antes_el as select md5(string_agg(e::text, '' order by e.id)) h from public.events e;
+select t.chk('o bruto continua igual ao estoque de sempre', (t.ele() ->> 'bruto')::int = 11 and (t.div() ->> 'estoque')::int = 11, t.ele()::text);
+select t.chk('fato velho, sem data e sem prova não são elegíveis, cada um com o seu motivo', t.mot('e7') = '["fora_da_janela"]' and t.mot('e8') = '["sem_data"]' and t.mot('e9') = '["sem_evidencia"]', (t.ele() -> 'prontas')::text);
+select t.chk('sem ressalva o pedaço de tabela passa: quem aponta é uma pessoa', t.mot('e10') = '[]');
+select t.chk('apontar a ressalva devolve quantas entraram e repetir não duplica', public.evento_ressalva_estoque_registrar(array(select id from public.events where id_evento = 'e10'), 'fragmento_de_tabela', 'linha de tabela') = 1
+  and public.evento_ressalva_estoque_registrar(array(select id from public.events where id_evento = 'e10'), 'fragmento_de_tabela') = 0);
+select t.chk('com a ressalva ele sai do elegível e fica no bruto', t.mot('e10') = '["ressalva:fragmento_de_tabela"]' and (t.ele() ->> 'bruto')::int = 11);
+select t.chk('o teto do tema limita quanto ele completa do mínimo: 4 de 10', (select count(*) from jsonb_array_elements(t.ele() -> 'prontas') x where x -> 'motivos' = '["acima_do_teto_do_tema"]') = 2 and (t.ele() ->> 'elegivel')::int = 5, t.ele()::text);
+select t.chk('a falta é contada pelo elegível e em dias de produção', (t.ele() ->> 'faltam')::int = 5 and (t.ele() ->> 'dias_de_producao')::numeric = 1.3, t.ele()::text);
+select t.chk('tema sem regra é falta de cobertura', t.ele() -> 'falta_por_causa' -> 'falta_de_cobertura' ? 'Ferrovias', (t.ele() -> 'falta_por_causa')::text);
+update public.execucoes set inicio = now() where id_execucao = 'EX-CAV';
+update public.events set status_editorial = 'arquivado' where id_evento = 'e11';
+select t.chk('fonte lida sem trazer nada é ausência de fato', t.ele() -> 'falta_por_causa' -> 'ausencia_de_fato_relevante' ? 'Cavernas', (t.ele() -> 'falta_por_causa')::text);
+update public.execucoes set inicio = now() - interval '80 hours' where id_execucao = 'EX-CAV';
+select t.chk('leitura atrasada é falha de coleta', t.ele() -> 'falta_por_causa' -> 'falha_de_coleta' ? 'Cavernas', (t.ele() -> 'falta_por_causa')::text);
+update public.events set status_editorial = 'pronto_para_publicar' where id_evento = 'e11';
+update public.carteira_metas set criterios_estoque = '{"prioridades": ["A","B"], "janela_dias": 60}' where vigente and carteira_id = 'a2000000-0000-0000-0000-000000000000';
+insert into public.event_scores (event_id, score_normalizado, prioridade, versao_score, vigente, empresa_id) select id, 85, 'A', 'T', true, empresa_id from public.events where id_evento = 'e1';
+insert into public.event_scores (event_id, score_normalizado, prioridade, versao_score, vigente, empresa_id) select id, 20, 'D', 'T', true, empresa_id from public.events where id_evento = 'e2';
+select t.chk('critério da carteira: exige nota e prioridade, e a janela é a escolhida', t.mot('e1') = '[]' and t.mot('e2') = '["abaixo_da_prioridade"]' and t.mot('e3') = '["sem_nota"]' and t.mot('e7') = '["sem_nota"]', (t.ele() -> 'prontas')::text);
+select t.pronta('e12', 'Ferrovia candidata', 'em_apuracao', ''), t.pronta('e13', 'Ferrovia antiga', 'em_apuracao', '');
+update public.events set data_evento = current_date - 200 where id_evento = 'e13';
+insert into public.evidencias (event_id, trecho_literal, empresa_id) select id, 'trecho', empresa_id from public.events where id_evento in ('e12','e13');
+insert into public.event_scores (event_id, score_normalizado, prioridade, versao_score, vigente, empresa_id) select id, 70, 'B', 'T', true, empresa_id from public.events where id_evento in ('e12','e13');
+select t.chk('só candidata dentro da janela e com nota é sugerida para repor', (select array_agg(x ->> 'id_evento') from jsonb_array_elements(t.ele() -> 'repor_com') x) = array['e12'], (t.ele() -> 'repor_com')::text);
+select t.chk('retirar a ressalva guarda o histórico', public.evento_ressalva_estoque_registrar(array(select id from public.events where id_evento = 'e10'), 'fragmento_de_tabela', null, true) = 1 and not (t.mot('e10') ? 'ressalva:fragmento_de_tabela')
+  and (select count(*) from public.evento_ressalvas_estoque) = 1);
+select t.chk('medir e apontar não mexeu nos eventos', (select h from antes_el) is not null and not exists (select 1 from public.events where id_evento in ('e1','e10') and (status_editorial::text <> 'pronto_para_publicar' or pre_release <> 'texto')));
+select t.sou('00000000-0000-0000-0000-00000000000b');
+select t.chk('outra empresa não lê nem aponta', t.falha($$select public.carteira_estoque_elegivel('a2000000-0000-0000-0000-000000000000')$$) is not null and t.falha($$select public.evento_ressalva_estoque_registrar('{}', 'outro')$$) is not null);
