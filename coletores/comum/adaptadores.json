@@ -9,7 +9,7 @@
     "M8": {"tipo": "modulo", "rotulo": "Comunicados de acidentes da Semad (HTML, PDF, OCR)", "tema": "acidentes-ambientais", "filtro": true,
       "url_fonte": "https://meioambiente.mg.gov.br/comunicados-de-acidentes-ambientais-2026", "evento_modulo": "M8_acidentes_ambientais", "parametros": ["limite", "janela_dias", "max_requisicoes", "somente_protocolos"]},
     "M9A": {"tipo": "modulo", "rotulo": "Microdados do SCM da ANM (ZIP com tabelas)", "tema": "direitos-minerarios", "filtro": true,
-      "url_fonte": "https://dadosabertos.anm.gov.br/SCM/microdados/", "evento_modulo": "M9A_anm_movimentacoes", "parametros": ["limite_casos", "offset_casos", "max_linhas_evento", "piso_criticidade"]},
+      "url_fonte": "https://dadosabertos.anm.gov.br/SCM/microdados/", "evento_modulo": "M9A_anm_movimentacoes", "parametros": ["limite_casos", "limite_ineditos", "janela_dias", "offset_casos", "max_linhas_evento", "piso_criticidade"]},
     "json-listagem": {"tipo": "generico", "aceitar": "application/json", "rotulo": "API que devolve uma lista em JSON (GET ou POST, com ou sem páginas)",
       "captura": {
         "url": {"tipo": "texto", "rotulo": "Endereço da consulta (vazio = endereço da fonte)"},

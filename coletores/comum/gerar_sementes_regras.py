@@ -44,6 +44,8 @@ def configuracao(regra: dict) -> dict:
         return {**cfg, "filtro": carta["filtro"]}
     ex = carta["execucao"]
     cfg["execucao"] = {k: ex[k] for k in ("dias_semana", "timeout_minutos", "parametros")}
+    if regra.get("parametros"):     # parâmetros do módulo que a carteira define diferente da carta
+        cfg["execucao"]["parametros"] = {**ex["parametros"], **regra["parametros"]}
     cfg["modulos"] = carta["modulos"]
     if regra.get("regua"):      # a régua de criticidade vai inteira dentro da regra da carteira
         with open(os.path.join(DIR_REGUAS, f"{regra['regua']}.json"), encoding="utf-8") as f:

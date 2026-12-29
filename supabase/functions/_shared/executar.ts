@@ -6,7 +6,7 @@ import { decidirChamadaIA, hashChamada, hashEntrada, CAMPOS_PRE_IA } from './gat
 import type { PreIa } from './gate.ts';
 import { operacaoDe } from './operacoes.ts';
 import type { Esforco } from './operacoes.ts';
-import { buscarPrompt, idPrompt } from './prompts.ts';
+import { buscarPrompt, comporPrompt, idPrompt, lerPromptCarteira } from './prompts.ts';
 import { sha256Hex } from './gate.ts';
 import { obterSegredo } from './segredo.ts';
 import type { Elegibilidade, Repo } from './types.ts';
@@ -119,6 +119,9 @@ function extrairTexto(j: Record<string, unknown>): string {
   return partes.join('');
 }
 
+// quem exige a seção gatilho_pontuavel é o schema do prompt, não o número da versão
+const exigeGatilho = (s: Record<string, unknown> | undefined) => !!(s?.properties as Record<string, unknown> | undefined)?.gatilho_pontuavel;
+
 const num = (v: unknown) => (typeof v === 'number' && isFinite(v) && v >= 0 ? Math.floor(v) : 0);
 
 // Núcleo: valida -> autoriza -> GATE pré-IA -> configuração -> preço -> idempotência -> segredo ->
@@ -192,6 +195,7 @@ async function executarIAInterno(
     if (!promptReg.ativo) throw new HttpError(400, 'prompt_inativo', 'Esta versão de prompt está desativada.');
     if (promptReg.operacao !== operacao) throw new HttpError(400, 'prompt_incompativel', 'O prompt não pertence a esta operação.');
     if (modulo && promptReg.modulo !== modulo) throw new HttpError(400, 'prompt_incompativel', 'O prompt não pertence a este módulo.');
+    if (porDossie && !promptReg.da_carteira) throw new HttpError(400, 'prompt_fora_da_carteira', 'O texto do prompt agora fica na carteira: use a versão V6 ou posterior.');
     versaoPrompt = idPrompt(promptReg);
   }
 
@@ -294,12 +298,26 @@ async function executarIAInterno(
     const srv: Record<string, boolean> = { ...(elig.flags ?? {}) };
     preIa = { ...preIa, ...srv } as PreIa;
   }
+  // --- PROMPT DA CARTEIRA: o texto editorial é o da versão vigente em carteira_ia; sem ele, a chamada é recusada ---
+  let instrucoesPrompt = promptReg?.instructions ?? '';
+  let promptCarteira: { carteira_id: string; versao: number } | null = null;
+  let faltaPromptCarteira = false;
+  if (promptReg?.da_carteira) {
+    const c = await deps.repo.getConfigIaCarteira(empresaId, carteiraId as string, modulo as string);
+    const texto = c ? lerPromptCarteira(c.prompt) : null;
+    if (c && texto) {
+      instrucoesPrompt = comporPrompt(promptReg.instructions, texto);
+      versaoPrompt = `${versaoPrompt}+C${c.versao}`;     // entra no hash da chamada: mudou o texto da carteira, mudou a versão
+      promptCarteira = { carteira_id: carteiraId as string, versao: c.versao };
+    } else faltaPromptCarteira = true;
+  }
   const hashIn = await hashEntrada(payload.input);
   const meta: Record<string, unknown> = {
     payload_chars: payload.chars, max_output_tokens: payload.maxOutput, max_output_tokens_pedido: payload.maxPedido,
     max_output_tokens_limitado: payload.limitado, reasoning_effort: esforco,
   };
-  if (promptReg) { meta.prompt = versaoPrompt; meta.prompt_sha256 = await sha256Hex(promptReg.instructions + JSON.stringify(promptReg.schema)); }
+  if (promptReg) { meta.prompt = versaoPrompt; meta.prompt_sha256 = await sha256Hex(instrucoesPrompt + JSON.stringify(promptReg.schema)); }
+  if (promptCarteira) meta.prompt_carteira = promptCarteira;
   if (statusEvento) meta.status_evento = statusEvento;
   if (typeof input.hash_entrada === 'string' && /^[a-f0-9]{16,128}$/i.test(input.hash_entrada)) meta.hash_entrada_origem = input.hash_entrada.toLowerCase();
   if (Object.keys(preIa).length) meta.pre_ia = preIa;
@@ -311,6 +329,7 @@ async function executarIAInterno(
     meta.elegibilidade = {
       regra_pre_ia: elegibilidade.regra_pre_ia ?? null, elegivel: elegibilidade.elegivel, flags: elegibilidade.flags, evidencias: elegibilidade.evidencias ?? 0,
       faixa_vinculo: elegibilidade.faixa_vinculo ?? null, score_antes: elegibilidade.score_antes ?? null, status_evento: elegibilidade.status_editorial ?? null,
+      atualidade: elegibilidade.atualidade ?? null,
     };
   }
   if (input.referencia_evento !== undefined && input.referencia_evento !== null && input.referencia_evento !== '') {
@@ -339,6 +358,10 @@ async function executarIAInterno(
   const d1 = decidirChamadaIA(gateEntrada);
   if (d1.acao === 'bloquear') {
     return bloquear('bloqueado_pre_ia', 200, `pre_ia_${d1.motivo}`, 'Chamada de IA dispensada: nenhum token foi gasto.', null, { gate: d1.motivo });
+  }
+
+  if (faltaPromptCarteira) {
+    return bloquear('bloqueado_config', 409, 'carteira_sem_prompt', 'Esta carteira não tem prompt de IA para o módulo do evento: nenhuma chamada paga foi feita.', null);
   }
 
   // --- operação assistida: sem usar_api_real=true NENHUMA chamada paga (registra e conta como evitada) ---
@@ -414,7 +437,7 @@ async function executarIAInterno(
 
   // --- limites (consumo atual + estimativa pessimista desta chamada) ---
   const consumo = await deps.repo.getConsumoLimites(empresaId);
-  const est = estimarMaximo(payload.chars + (promptReg ? promptReg.instructions.length : 0), payload.maxOutput, preco);
+  const est = estimarMaximo(payload.chars + instrucoesPrompt.length, payload.maxOutput, preco);
   const violacoes = verificarLimites(cfg, consumo, est);
   if (violacoes.length) {
     return bloquear('bloqueado_limite', 429, 'limite_atingido', 'Limite de consumo da empresa atingido.', modelo,
@@ -435,7 +458,7 @@ async function executarIAInterno(
   }
   const t0 = Date.now();
   const corpo: Record<string, unknown> = { model: modelo, input: payload.input, max_output_tokens: payload.maxOutput, store: false, reasoning: { effort: esforco } };
-  const instrucoes = promptReg ? promptReg.instructions : payload.instructions;
+  const instrucoes = promptReg ? instrucoesPrompt : payload.instructions;
   if (instrucoes) corpo.instructions = instrucoes;
   if (promptReg) corpo.text = { format: { type: 'json_schema', name: promptReg.nome.toLowerCase(), schema: promptReg.schema, strict: true } };
 
@@ -492,7 +515,7 @@ async function executarIAInterno(
     // fica contada), resposta bruta preservada para auditoria, nenhuma promoção de status.
     if (porDossie) {
       const incompleta = j.status === 'incomplete';
-      const v = incompleta ? { ok: false, erros: ['resposta_incompleta'], avisos: [] as string[], analise: undefined } : validarAnalise(texto, typeof payload.input === 'string' ? payload.input : '', nEvidencias, /_V[45]$/.test(versaoPrompt));
+      const v = incompleta ? { ok: false, erros: ['resposta_incompleta'], avisos: [] as string[], analise: undefined } : validarAnalise(texto, typeof payload.input === 'string' ? payload.input : '', nEvidencias, exigeGatilho(promptReg?.schema));
       if (!v.ok) {
         const resumoErro = `resposta_invalida: ${v.erros.slice(0, 6).join('; ')}`.slice(0, 480);
         await deps.repo.updateExecucao(execId, {

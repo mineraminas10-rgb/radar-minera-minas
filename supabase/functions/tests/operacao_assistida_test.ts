@@ -18,10 +18,10 @@ import { executarIA } from '../_shared/executar.ts';
 import type { ExecDeps, ExecInput } from '../_shared/executar.ts';
 import { LIMITE_MAX_LOTE, LOTE_PILOTO_ID, consultarElegibilidade, montarEntrada, moduloCurto, validarAnalise } from '../_shared/analise.ts';
 import { OPERACOES } from '../_shared/operacoes.ts';
-import { PROMPTS, buscarPrompt } from '../_shared/prompts.ts';
+import { PROMPTS, buscarPrompt, comporPrompt, lerPromptCarteira } from '../_shared/prompts.ts';
 import { sha256Hex } from '../_shared/gate.ts';
 import type { Chamador } from '../_shared/autorizacao.ts';
-import type { Dossie, Elegibilidade, ExecucaoNova, ExecucaoPatch, Repo } from '../_shared/types.ts';
+import type { ConfigIaCarteira, Dossie, Elegibilidade, ExecucaoNova, ExecucaoPatch, Repo } from '../_shared/types.ts';
 
 const EMP = '4a8f5089-7662-4b38-a07b-907b76428a88';
 const OUTRA = '5e7eecd3-b1d7-49b4-8466-78454a083f61';
@@ -29,6 +29,8 @@ const CART = '2190672f-6cdb-4053-b7b7-ee779164caae';
 const EXEC = '11111111-1111-4111-8111-111111111111';
 const CHAVE = 'sk-TESTE-NAO-VAZAR-1234567890abcdef';
 const uid = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
+
+const PROMPT_CARTEIRA = { orientacao: 'ORIENTACAO DA CARTEIRA', abordagem: 'ABORDAGEM DA CARTEIRA com $& literal', criterios: 'CRITERIOS DA CARTEIRA' };
 
 type Linha = Omit<ExecucaoNova, "modelo" | "status" | "metadata" | "erro" | "motivo_bloqueio"> & Omit<ExecucaoPatch, "metadata"> & { id: string; modelo: string | null; status: string; metadata?: Record<string, unknown>; erro?: string | null };
 class Mem implements Repo {
@@ -62,6 +64,9 @@ class Mem implements Repo {
   }
   getElegibilidade(id: string) { return Promise.resolve(this.eventos.get(id)?.elig ?? { encontrado: false, elegivel: false, flags: {} }); }
   getDossie(id: string) { return Promise.resolve(this.eventos.get(id)?.dos ?? null); }
+  configIa: ConfigIaCarteira | null = { versao: 3, prompt: PROMPT_CARTEIRA };
+  pedidosConfig: string[] = [];
+  getConfigIaCarteira(e: string, c: string, mod: string) { this.pedidosConfig.push([e, c, mod].join('|')); return Promise.resolve(this.configIa); }
   estadoLote(_e: string, lote: string, ev: string | null) {
     const reais = this.linhas.filter((l) => l.metadata?.lote_id === lote && ['pendente', 'sucesso', 'erro'].includes(l.status));
     return Promise.resolve({ total: reais.length, evento_ja_chamado: reais.some((l) => l.event_id === ev) });
@@ -98,6 +103,8 @@ const RESP_OK = {
   perguntas_redacao: ['Qual foi o vício que motivou a autotutela?'],
   proposta_abordagem: { texto: 'Nota curta sobre a anulação, ouvindo o IGAM e a empresa.', rascunho_pre_release: null },
 };
+// a V6 usa o schema com gatilho_pontuavel
+const RESP_V6 = { ...RESP_OK, gatilho_pontuavel: { classificacao: 'ROTINA', categorias: ['ato_administrativo_rotineiro'], justificativa: 'Anulação administrativa sem impacto documentado.', citacoes: [1] } };
 const respostaProvedor = (obj: unknown, extra: Record<string, unknown> = {}) => ({
   model: 'gpt-6-luna', status: 'completed',
   output: [{ type: 'message', content: [{ type: 'output_text', text: typeof obj === 'string' ? obj : JSON.stringify(obj) }] }],
@@ -105,7 +112,7 @@ const respostaProvedor = (obj: unknown, extra: Record<string, unknown> = {}) => 
   ...extra,
 });
 
-function ambiente(m: Mem, fabrica: () => Response | Promise<Response> = () => new Response(JSON.stringify(respostaProvedor(RESP_OK)), { status: 200, headers: { 'x-request-id': 'req_abc' } })) {
+function ambiente(m: Mem, fabrica: () => Response | Promise<Response> = () => new Response(JSON.stringify(respostaProvedor(RESP_V6)), { status: 200, headers: { 'x-request-id': 'req_abc' } })) {
   const chamadas: Array<{ url: string; auth: string; corpo: Record<string, unknown> }> = [];
   const deps: ExecDeps = {
     repo: m, getEnv: () => undefined, now: () => new Date('2026-10-13T20:00:00Z'),
@@ -121,7 +128,7 @@ const admin: Chamador = { userId: 'u-admin', email: 'a@x', perfil: { id: 'u-admi
 
 const pedido = (eventId: string, over: Record<string, unknown> = {}): ExecInput => ({
   empresa_id: EMP, carteira_id: CART, event_id: eventId, execucao_id: EXEC, operacao: 'analise_editorial', modulo: 'm6',
-  prompt: 'M6_ANALISE_EDITORIAL_V2', reasoning_effort: 'none', motivo_chamada: 'piloto_operacao_assistida', usar_api_real: true, limite_ia: LIMITE_MAX_LOTE, ...over,
+  prompt: 'M6_ANALISE_EDITORIAL_V6', reasoning_effort: 'none', motivo_chamada: 'piloto_operacao_assistida', usar_api_real: true, limite_ia: LIMITE_MAX_LOTE, ...over,
 });
 
 // ------------------------------------------------------------------ catálogo e prompts
@@ -177,7 +184,7 @@ Deno.test('caso elegível: 1 chamada real, entrada montada no servidor, resposta
     assert((l as unknown as Record<string, unknown>)[campo] !== undefined && (l as unknown as Record<string, unknown>)[campo] !== null, `faltou ${campo}`);
   }
   assertEquals(l.modulo, 'm6');
-  assertEquals(l.versao_prompt, 'M6_ANALISE_EDITORIAL_V2');
+  assertEquals(l.versao_prompt, 'M6_ANALISE_EDITORIAL_V6+C3');
   assertEquals(l.versao_regra, 'PRE_IA_TESTE_V1:SCORE-TESTE-V1');
   assertEquals(l.metadata?.lote_id, LOTE_PILOTO_ID);
   assertEquals((l.metadata?.validacao as { ok: boolean }).ok, true);
@@ -281,7 +288,7 @@ Deno.test('evento NÃO elegível (regra determinística) = bloqueado_pre_ia, zer
   const m = new Mem();
   const id = novoEvento(m, 1, 'M8_acidentes_ambientais', { elegivel: false, flags: { descartado_por_regra_deterministica: true } });
   const { deps, chamadas } = ambiente(m);
-  const r = await executarIA(deps, master, pedido(id, { modulo: 'm8', prompt: 'M8_ANALISE_EDITORIAL_V2', pre_ia: { descartado_por_regra_deterministica: false } }));
+  const r = await executarIA(deps, master, pedido(id, { modulo: 'm8', prompt: 'M8_ANALISE_EDITORIAL_V6', pre_ia: { descartado_por_regra_deterministica: false } }));
   assertEquals(chamadas.length, 0);
   assertEquals(m.linhas[0].status, 'bloqueado_pre_ia');
   assertEquals(r.body.code, 'pre_ia_descartado_por_regra_deterministica');
@@ -291,7 +298,7 @@ Deno.test('sem evidência = bloqueado_por_falta_de_documento', async () => {
   const m = new Mem();
   const id = novoEvento(m, 1, 'M9A_anm_movimentacoes', { evidencias: 0, elegivel: false, flags: { bloqueado_por_falta_de_documento: true } });
   const { deps, chamadas } = ambiente(m);
-  const r = await executarIA(deps, master, pedido(id, { modulo: 'm9a', prompt: 'M9A_ANALISE_EDITORIAL_V2' }));
+  const r = await executarIA(deps, master, pedido(id, { modulo: 'm9a', prompt: 'M9A_ANALISE_EDITORIAL_V6' }));
   assertEquals(chamadas.length, 0); assertEquals(r.body.code, 'pre_ia_bloqueado_por_falta_de_documento');
 });
 
@@ -304,8 +311,8 @@ Deno.test('revisão humana concluída não bloqueia a classificação assistida'
 
 Deno.test('escopo: módulo, prompt, execução e empresa precisam bater', async () => {
   const m = new Mem(); const id = novoEvento(m, 1, 'M6_outorgas'); const { deps, chamadas } = ambiente(m);
-  await assertRejects(() => executarIA(deps, master, pedido(id, { modulo: 'm8', prompt: 'M8_ANALISE_EDITORIAL_V2' })), Error, 'módulo');
-  await assertRejects(() => executarIA(deps, master, pedido(id, { prompt: 'M8_ANALISE_EDITORIAL_V2' })), Error, 'prompt');
+  await assertRejects(() => executarIA(deps, master, pedido(id, { modulo: 'm8', prompt: 'M8_ANALISE_EDITORIAL_V6' })), Error, 'módulo');
+  await assertRejects(() => executarIA(deps, master, pedido(id, { prompt: 'M8_ANALISE_EDITORIAL_V6' })), Error, 'prompt');
   await assertRejects(() => executarIA(deps, master, pedido(id, { execucao_id: '22222222-2222-4222-8222-222222222222' })), Error, 'execucao_id');
   m.eventoEmpresa.set(id, OUTRA);
   await assertRejects(() => executarIA(deps, master, pedido(id)), Error, 'Escopo');
@@ -321,7 +328,7 @@ Deno.test('admin (não master) não executa analise_editorial', async () => {
 // ------------------------------------------------------------------ validação da resposta
 Deno.test('resposta com número inventado = erro (paga, contada, bruta preservada, sem sucesso)', async () => {
   const m = new Mem(); const id = novoEvento(m, 1, 'M6_outorgas');
-  const inventada = { ...RESP_OK, fato_confirmado: { texto: 'O IGAM anulou a outorga de 1.500 m³/h concedida em 12/03/2024.', citacoes: [1] } };
+  const inventada = { ...RESP_V6, fato_confirmado: { texto: 'O IGAM anulou a outorga de 1.500 m³/h concedida em 12/03/2024.', citacoes: [1] } };
   const { deps, chamadas } = ambiente(m, () => new Response(JSON.stringify(respostaProvedor(inventada)), { status: 200 }));
   const r = await executarIA(deps, master, pedido(id));
   assertEquals(chamadas.length, 1);
@@ -336,7 +343,7 @@ Deno.test('resposta com número inventado = erro (paga, contada, bruta preservad
 });
 
 Deno.test('resposta que não é JSON / incompleta = erro, sem promoção', async () => {
-  for (const corpo of [respostaProvedor('isto não é json'), respostaProvedor(RESP_OK, { status: 'incomplete' })]) {
+  for (const corpo of [respostaProvedor('isto não é json'), respostaProvedor(RESP_V6, { status: 'incomplete' })]) {
     const m = new Mem(); const id = novoEvento(m, 1, 'M6_outorgas');
     const { deps } = ambiente(m, () => new Response(JSON.stringify(corpo), { status: 200 }));
     const r = await executarIA(deps, master, pedido(id));
@@ -435,4 +442,82 @@ Deno.test('evento com análise de IA já concluída não é cobrado de novo, mes
   assertEquals(r.status, 409);
   assertEquals(chamadas.length, 0);
   assertEquals(m.reais().length, 0);
+});
+
+// ------------------------------------------------------------------ texto do prompt na carteira
+// Textos da versão 1, lidos da própria migração: é o que vai para a tabela.
+async function sementes(): Promise<Record<string, { orientacao: string; abordagem: string; criterios: string }>> {
+  const sql = await Deno.readTextFile(new URL('../../migrations_pendentes/20261231_ia_por_carteira.sql', import.meta.url));
+  const t = [...sql.matchAll(/\$t\$([\s\S]*?)\$t\$/g)].map((x) => x[1]);
+  assertEquals(t.length, 5);
+  const [abordagem, criterios] = t;
+  return Object.fromEntries(['m6', 'm8', 'm9a'].map((m, i) => [m, { orientacao: t[i + 2], abordagem, criterios }]));
+}
+
+Deno.test('transferência: texto da carteira + contrato V6 = texto da V5, letra por letra', async () => {
+  const s = await sementes();
+  const congelados: Record<string, string> = JSON.parse(await Deno.readTextFile(new URL('./prompts_congelados.json', import.meta.url)));
+  for (const m of ['m6', 'm8', 'm9a']) {
+    const v6 = buscarPrompt(`${m.toUpperCase()}_ANALISE_EDITORIAL_V6`)!;
+    assertEquals(await sha256Hex(comporPrompt(v6.instructions, lerPromptCarteira(s[m])!) + JSON.stringify(v6.schema)), congelados[`${m.toUpperCase()}_ANALISE_EDITORIAL_V5`], m);
+  }
+});
+
+Deno.test('o contrato V6 no código não tem texto editorial, só as travas', () => {
+  const c = buscarPrompt('M9A_ANALISE_EDITORIAL_V6')!.instructions;
+  for (const trava of ['SOMENTE com o dossiê', 'Nunca invente', 'Não atribua score', 'não recomende publicar', 'no máximo 6 itens', 'nunca calcule nem deduza datas']) assertStringIncludes(c, trava);
+  for (const editorial of ['80 a 120 palavras', 'gatilho pontuável', 'Perda de direito', 'CRITICO']) assert(!c.includes(editorial), editorial);
+});
+
+Deno.test('a chamada usa o texto da carteira do evento e registra carteira e versão', async () => {
+  const m = new Mem(); const id = novoEvento(m, 1, 'M9A_anm_movimentacoes'); const { deps, chamadas } = ambiente(m);
+  await executarIA(deps, master, pedido(id, { modulo: 'm9a', prompt: 'M9A_ANALISE_EDITORIAL_V6' }));
+  const texto = chamadas[0].corpo.instructions as string;
+  for (const t of ['ORIENTACAO DA CARTEIRA', 'com $& literal', 'CRITERIOS DA CARTEIRA', 'Nunca invente']) assertStringIncludes(texto, t);
+  assert(!texto.includes('{{'));
+  assertEquals(m.pedidosConfig, [`${EMP}|${CART}|m9a`]);
+  const l = m.reais()[0];
+  assertEquals(l.versao_prompt, 'M9A_ANALISE_EDITORIAL_V6+C3');
+  assertEquals(l.metadata?.prompt_carteira, { carteira_id: CART, versao: 3 });
+  assertEquals(l.metadata?.prompt_sha256, await sha256Hex(texto + JSON.stringify(buscarPrompt('M9A_ANALISE_EDITORIAL_V6')!.schema)));
+});
+
+Deno.test('carteira sem prompt, ou com prompt incompleto, é recusada sem custo e sem texto reserva', async () => {
+  for (const cfg of [null, { versao: 1, prompt: null }, { versao: 1, prompt: { ...PROMPT_CARTEIRA, criterios: ' ' } }, { versao: 1, prompt: { orientacao: 'x', abordagem: 'y' } }, { versao: 1, prompt: { ...PROMPT_CARTEIRA, orientacao: '{{criterios}}' } }]) {
+    const m = new Mem(); m.configIa = cfg; const id = novoEvento(m, 1, 'M6_outorgas'); const { deps, chamadas } = ambiente(m);
+    const r = await executarIA(deps, master, pedido(id));
+    assertEquals(r.body.code, 'carteira_sem_prompt'); assertEquals(chamadas.length, 0); assertEquals(m.linhas[0].status, 'bloqueado_config');
+  }
+});
+
+Deno.test('versão com texto no código não roda mais, nem quando está ativa no catálogo', async () => {
+  const m = new Mem(); const id = novoEvento(m, 1, 'M6_outorgas'); const { deps, chamadas } = ambiente(m);
+  for (const v of ['V2', 'V3', 'V4', 'V5']) await assertRejects(() => executarIA(deps, master, pedido(id, { prompt: `M6_ANALISE_EDITORIAL_${v}` })), Error, 'carteira');
+  assertEquals(chamadas.length, 0);
+});
+
+Deno.test('evento já analisado não é cobrado de novo só porque o prompt da carteira mudou', async () => {
+  const m = new Mem(); const id = novoEvento(m, 1, 'M6_outorgas', { ia_sucesso_previo: true }); m.configIa = { versao: 4, prompt: PROMPT_CARTEIRA };
+  const { deps, chamadas } = ambiente(m);
+  assertEquals((await executarIA(deps, master, pedido(id))).body.code, 'evento_ja_analisado');
+  assertEquals(chamadas.length, 0);
+});
+
+// ------------------------------------------------------------------ atualidade editorial
+Deno.test('atualidade: cada motivo do banco barra a chamada e o navegador não consegue liberar', async () => {
+  for (const flag of ['fato_historico', 'sem_data_do_fato', 'classe_fora_da_carteira', 'atualidade_sem_configuracao']) {
+    const m = new Mem(); const id = novoEvento(m, 1, 'M6_outorgas', { elegivel: false, flags: { [flag]: true }, atualidade: { classe: 'historico', data_fato: '2024-02-01', dias: 900 } });
+    const { deps, chamadas } = ambiente(m);
+    const r = await executarIA(deps, master, pedido(id, { pre_ia: { [flag]: false } }));
+    assertEquals(r.body.code, `pre_ia_${flag}`); assertEquals(chamadas.length, 0);
+    assertEquals((m.linhas[0].metadata?.elegibilidade as { atualidade: { classe: string } }).atualidade.classe, 'historico');
+  }
+});
+
+Deno.test('atualidade: o painel recebe classe e data do fato', async () => {
+  const at = { classe: 'desdobramento' as const, data_fato: '2026-12-10', dias: 19, data_anterior: '2024-05-02', config_versao: 1 };
+  const m = new Mem(); const id = novoEvento(m, 1, 'M9A_anm_movimentacoes', { atualidade: at }); const id2 = novoEvento(m, 2, 'M9A_anm_movimentacoes');
+  const r = await consultarElegibilidade(m, master, { empresa_id: EMP, event_ids: [id, id2] });
+  assertEquals((r.itens[0] as { atualidade: unknown }).atualidade, at);
+  assertEquals((r.itens[1] as { atualidade: unknown }).atualidade, null);
 });

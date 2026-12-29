@@ -9,6 +9,7 @@ export interface PromptReg {
   modulo: string;
   operacao: string;
   ativo: boolean;
+  da_carteira?: boolean;               // true: `instructions` é só o contrato técnico; o texto editorial vem da carteira
   instructions: string;
   schema: Record<string, unknown>;      // JSON Schema (modo estrito) da resposta esperada
 }
@@ -24,39 +25,40 @@ const obj = (props: Record<string, unknown>) => ({
 const str = { type: 'string' };
 const strNull = { type: ['string', 'null'] };
 
+// Prompts da primeira fase, com texto no código: ninguém os chama. Ficam só como registro das versões antigas.
 export const PROMPTS: PromptReg[] = [
   {
-    nome: 'M8_CLASSIFICACAO', versao: 'V1', modulo: 'm8', operacao: 'classificacao', ativo: true,
+    nome: 'M8_CLASSIFICACAO', versao: 'V1', modulo: 'm8', operacao: 'classificacao', ativo: false,
     instructions: 'Você classifica um comunicado de acidente ambiental da SEMAD/MG quanto ao vínculo com atividade minerária. ' +
       'Escolha vinculo: "confirmado" (o texto liga o acidente a empresa, mina, barragem ou estrutura minerária), ' +
       '"provavel" (indícios fortes, sem confirmação literal), "ambiguo" ou "nao_minerario". Cite em trecho_literal o trecho do texto que sustenta a escolha. ' + REGRA_BASE,
     schema: obj({ vinculo: { enum: ['confirmado', 'provavel', 'ambiguo', 'nao_minerario'] }, trecho_literal: strNull }),
   },
   {
-    nome: 'M8_EXTRACAO', versao: 'V1', modulo: 'm8', operacao: 'extracao_estruturada', ativo: true,
+    nome: 'M8_EXTRACAO', versao: 'V1', modulo: 'm8', operacao: 'extracao_estruturada', ativo: false,
     instructions: 'Extraia do comunicado de acidente ambiental os campos pedidos, copiando valores como aparecem no texto. ' + REGRA_BASE,
     schema: obj({ empresa_citada: strNull, local_descrito: strNull, data_hora_ocorrencia: strNull, produto: strNull, volume_quantidade: strNull, atingiu_curso_agua: { type: ['boolean', 'null'] }, trecho_evidencia: strNull }),
   },
   {
-    nome: 'M8_PRE_RELEASE', versao: 'V1', modulo: 'm8', operacao: 'pre_release', ativo: true,
+    nome: 'M8_PRE_RELEASE', versao: 'V1', modulo: 'm8', operacao: 'pre_release', ativo: false,
     instructions: 'Redija um rascunho de pré-release (até 120 palavras, tom factual e neutro) sobre o acidente descrito, usando apenas os fatos do texto fornecido. ' +
       'Liste em lacunas o que NÃO consta no texto e seria necessário apurar. O rascunho passa por revisão humana antes de qualquer uso. ' + REGRA_BASE,
     schema: obj({ rascunho: str, lacunas: { type: 'array', items: str } }),
   },
   {
-    nome: 'M9A_CLASSIFICACAO', versao: 'V1', modulo: 'm9a', operacao: 'classificacao', ativo: true,
+    nome: 'M9A_CLASSIFICACAO', versao: 'V1', modulo: 'm9a', operacao: 'classificacao', ativo: false,
     instructions: 'Você classifica uma movimentação de processo minerário da ANM quanto à natureza do ato. ' +
       'Escolha natureza: "ato_material" (muda direitos, titularidade, fase ou prazo), "ato_acessorio" ou "indeterminado". ' + REGRA_BASE,
     schema: obj({ natureza: { enum: ['ato_material', 'ato_acessorio', 'indeterminado'] }, justificativa_curta: strNull }),
   },
   {
-    nome: 'M9A_ENRIQUECIMENTO', versao: 'V1', modulo: 'm9a', operacao: 'avaliacao_editorial', ativo: true,
+    nome: 'M9A_ENRIQUECIMENTO', versao: 'V1', modulo: 'm9a', operacao: 'avaliacao_editorial', ativo: false,
     instructions: 'Resuma o que mudou no processo minerário entre o estado anterior e o atual (campo delta), em até 60 palavras e tom factual. ' +
       'Em lacunas, liste o que não consta nos dados e exigiria apuração humana. ' + REGRA_BASE,
     schema: obj({ resumo_delta: str, lacunas: { type: 'array', items: str } }),
   },
   {
-    nome: 'M6_ENRIQUECIMENTO', versao: 'V1', modulo: 'm6', operacao: 'avaliacao_editorial', ativo: true,
+    nome: 'M6_ENRIQUECIMENTO', versao: 'V1', modulo: 'm6', operacao: 'avaliacao_editorial', ativo: false,
     instructions: 'Resuma, em até 60 palavras e tom factual, o ato de outorga/portaria do IGAM descrito no texto: o que foi decidido (verbo decisório), sobre qual processo ou portaria e para qual usuário. ' +
       'Em lacunas, liste o que não consta no texto e exigiria apuração humana (por exemplo finalidade do uso da água, vazão, vínculo com atividade minerária). ' + REGRA_BASE,
     schema: obj({ resumo_ato: str, lacunas: { type: 'array', items: str } }),
@@ -205,4 +207,38 @@ PROMPTS.push(
   { nome: 'M8_ANALISE_EDITORIAL', versao: 'V5', modulo: 'm8', operacao: 'analise_editorial', ativo: true, instructions: 'Reavalie o fato e os impactos documentados para detectar gatilho pontuável, sem presumir vínculo causal com mineração. ' + REGRA_ANALISE_EDITORIAL_V5, schema: SCHEMA_ANALISE_EDITORIAL_V4 },
   { nome: 'M9A_ANALISE_EDITORIAL', versao: 'V5', modulo: 'm9a', operacao: 'analise_editorial', ativo: true, instructions: 'Reavalie a mudança e o motivo documentado para detectar gatilho pontuável. Perda de direito minerário sem impacto grave comprovado pode ser rotina ou baixa relevância. ' + REGRA_ANALISE_EDITORIAL_V5, schema: SCHEMA_ANALISE_EDITORIAL_V4 },
   { nome: 'M6_ANALISE_EDITORIAL', versao: 'V5', modulo: 'm6', operacao: 'analise_editorial', ativo: true, instructions: 'Reavalie os impactos documentados e separe-os do vínculo minerário, que pode não estar provado. ' + REGRA_ANALISE_EDITORIAL_V5, schema: SCHEMA_ANALISE_EDITORIAL_V4 },
+);
+
+/*
+ * V6 — o texto editorial saiu do código e mora na carteira (tabela carteira_ia, versionada, um registro por módulo).
+ * Aqui fica só o contrato técnico: fonte única é o dossiê, 7 seções, citações, limites de tamanho, proibição de score e
+ * de publicação. A carteira preenche três espaços: {{orientacao}}, {{abordagem}} e {{criterios}}. Sem texto na carteira
+ * a chamada é recusada; não existe texto reserva no código. Preenchido com o texto que estava na V5, o resultado é
+ * idêntico à V5, letra por letra (conferido em teste contra o hash congelado).
+ */
+export interface PromptCarteira { orientacao: string; abordagem: string; criterios: string }
+const PARTES: Array<keyof PromptCarteira> = ['orientacao', 'abordagem', 'criterios'];
+const FECHO = 'Responda apenas com o JSON do schema.';
+const CONTRATO_V6 = '{{orientacao}} ' + REGRA_ANALISE_V2
+  .replace(/\(7\) proposta_abordagem: .*?senão null\)\. /, '(7) proposta_abordagem: {{abordagem}} ')
+  .replace(FECHO, '{{criterios}} ' + FECHO);
+if (PARTES.some((k) => CONTRATO_V6.split(`{{${k}}}`).length !== 2)) throw new Error('contrato V6 sem os três espaços da carteira');
+
+export function comporPrompt(contrato: string, texto: PromptCarteira): string {
+  // função no replace: o texto da carteira pode conter "$&" e afins sem ser interpretado
+  return PARTES.reduce((t, k) => t.replace(`{{${k}}}`, () => texto[k].trim()), contrato);
+}
+
+// Devolve null quando falta qualquer parte: quem chama recusa a execução (nunca completa com texto do código).
+export function lerPromptCarteira(v: unknown): PromptCarteira | null {
+  if (!v || typeof v !== 'object' || Array.isArray(v)) return null;
+  const o = v as Record<string, unknown>;
+  if (PARTES.some((k) => typeof o[k] !== 'string' || !(o[k] as string).trim() || /\{\{|\}\}/.test(o[k] as string))) return null;
+  return { orientacao: o.orientacao as string, abordagem: o.abordagem as string, criterios: o.criterios as string };
+}
+
+PROMPTS.push(
+  { nome: 'M8_ANALISE_EDITORIAL', versao: 'V6', modulo: 'm8', operacao: 'analise_editorial', ativo: true, da_carteira: true, instructions: CONTRATO_V6, schema: SCHEMA_ANALISE_EDITORIAL_V4 },
+  { nome: 'M9A_ANALISE_EDITORIAL', versao: 'V6', modulo: 'm9a', operacao: 'analise_editorial', ativo: true, da_carteira: true, instructions: CONTRATO_V6, schema: SCHEMA_ANALISE_EDITORIAL_V4 },
+  { nome: 'M6_ANALISE_EDITORIAL', versao: 'V6', modulo: 'm6', operacao: 'analise_editorial', ativo: true, da_carteira: true, instructions: CONTRATO_V6, schema: SCHEMA_ANALISE_EDITORIAL_V4 },
 );

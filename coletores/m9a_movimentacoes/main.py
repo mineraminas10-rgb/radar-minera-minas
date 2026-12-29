@@ -406,8 +406,10 @@ def run(caminho_microdados: str, ambiente: str = "piloto", limite_casos: int = N
         sb=None, env=None, empresa_id: str = None, carteira_id: str = None,
         janela_dias: Optional[int] = None, piso_criticidade: Optional[str] = "PADRAO", hoje: Optional[date] = None,
         parametros: Optional[dict] = None, recalcular_pendentes: bool = True, somente_existentes: bool = False,
-        offset_casos: int = 0):
+        offset_casos: int = 0, limite_ineditos: int = None):
     """janela_dias: None = parâmetro versionado (m9a.janela_leitura_dias); 0 = sem filtro de data.
+    limite_ineditos: com a rodada que preserva o que já existe, substitui o limite_casos e conta só casos fora do banco. Os
+    que já estão são conferidos à parte (só ganham ato novo na linha do tempo) e não ocupam a vaga de um fato novo.
     piso_criticidade: PADRAO/NENHUM = calcula e registra criticidade para todos, mas deixa bandas e critérios da
     carteira decidirem a fila. Um nível explícito ('ROTINA', 'BAIXA'...) restringe o lote a esse nível ou acima.
     recalcular_pendentes: ao final, reclassifica deterministicamente (mesma régua, sem IA) os M9A provisórios/pendentes
@@ -607,7 +609,8 @@ def run(caminho_microdados: str, ambiente: str = "piloto", limite_casos: int = N
                       f"{resumo['ignorados_por_nao_existirem']} casos novos ignorados (nenhum evento será criado)")
             resumo["lote"] = {"total_candidatos": len(itens), "offset": offset_casos,
                               "limite": limite_casos, "selecionados": len(itens)}
-            if limite_casos is not None:
+            so_ineditos = limite_ineditos is not None and regra_execucao.preservar_existentes()
+            if limite_casos is not None or so_ineditos:
                 # Ordenação determinística: critérios configurados, componentes disponíveis,
                 # faixa M9A e score-base; o offset permite retomar lotes sem repetir casos.
                 # A criticidade global deixa de ordenar a fila deste cliente.
@@ -620,8 +623,19 @@ def run(caminho_microdados: str, ambiente: str = "piloto", limite_casos: int = N
                     consolidacao.chave_caso_editorial(itens[i][0])))
                 itens = [itens[i] for i in ordem]
                 crits_lista = [crits_lista[i] for i in ordem]
-                fim_lote = offset_casos + limite_casos
-                itens, crits_lista = itens[offset_casos:fim_lote], crits_lista[offset_casos:fim_lote]
+                fim_lote = offset_casos + (limite_casos or 0)
+                conhecidos = []
+                if so_ineditos:
+                    fim_lote = offset_casos + limite_ineditos
+                    no_banco = db_writer.listar_ids_evento_m9a(sb, empresa_id)
+                    ja_existe = [gerar_id_evento(consolidacao.chave_caso_editorial(caso[0])) in no_banco for caso in itens]
+                    conhecidos = [i for i, e in enumerate(ja_existe) if e]
+                    ineditos = [i for i, e in enumerate(ja_existe) if not e]
+                    resumo["lote"].update(ja_no_banco=len(conhecidos), ineditos=len(ineditos))
+                else:
+                    ineditos = list(range(len(itens)))
+                escolhidos = conhecidos + ineditos[offset_casos:fim_lote]
+                itens, crits_lista = [itens[i] for i in escolhidos], [crits_lista[i] for i in escolhidos]
                 resumo["lote"]["selecionados"] = len(itens)
 
         with etapas.etapa("processamento"):
@@ -702,6 +716,8 @@ if __name__ == "__main__":
                          help="PADRAO/NENHUM = registra criticidade sem piso global; um nível explícito restringe o lote")
     parser.add_argument("--somente-existentes", action="store_true",
                         help="só atualiza casos que já existem no banco; não cria nenhum evento novo")
+    parser.add_argument("--limite-ineditos", type=int, default=None,
+                        help="limite que conta só casos fora do banco (vale quando a rodada preserva os existentes)")
     parser.add_argument("--hoje", default=None, help="data de referência AAAA-MM-DD (padrão: hoje; útil em testes)")
     parser.add_argument("--registro-download", default=None, help="JSON do baixar_scm.py (vai para o log_busca)")
     parser.add_argument("--empresa-id", default=os.environ.get("RADAR_EMPRESA_ID"), help="empresa dona desta coleta (obrigatório se a fonte existir em mais de uma)")
@@ -718,7 +734,7 @@ if __name__ == "__main__":
                     janela_dias=args.janela_dias,
                     piso_criticidade=None if args.piso_criticidade == "NENHUM" else args.piso_criticidade,
                     somente_existentes=args.somente_existentes,
-                    offset_casos=args.offset_casos,
+                    offset_casos=args.offset_casos, limite_ineditos=args.limite_ineditos,
                     hoje=date.fromisoformat(args.hoje) if args.hoje else None)
     print(f"Execução {resultado['id_execucao']}: {resultado['resumo']}")
     for r in resultado["resultados"]:

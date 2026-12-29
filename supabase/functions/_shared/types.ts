@@ -132,8 +132,18 @@ export interface Elegibilidade {
   faixa_vinculo?: string | null;
   ia_sucesso_previo?: boolean;
   reanalisar_v3_sem_rascunho?: boolean;
+  atualidade?: Atualidade | null;
   score_antes?: { estagio: string; score_relevancia: number | null; prioridade: string | null; versao_score: string | null } | null;
 }
+
+// Atualidade editorial: o que é fato novo, desdobramento ou histórico, com as janelas da carteira.
+export interface Atualidade {
+  classe: 'fato_novo' | 'desdobramento' | 'historico' | 'sem_data' | 'sem_configuracao';
+  data_fato?: string | null; origem?: string | null; dias?: number | null; data_anterior?: string | null; config_versao?: number | null;
+}
+
+// Configuração de IA da carteira para um módulo (carteira_ia, versão vigente).
+export interface ConfigIaCarteira { versao: number; prompt: unknown }
 
 export interface DossieEvidencia { n: number; campo: string | null; tipo: string | null; trecho: string; pagina_secao: string | null }
 export interface Dossie {
@@ -170,6 +180,7 @@ export interface Repo {
   // Consulta agrupada para o painel pré-IA; repos de teste podem omitir e usar o fallback individual.
   getElegibilidades?(eventIds: string[]): Promise<Elegibilidade[]>;
   getDossie(eventId: string): Promise<Dossie | null>;
+  getConfigIaCarteira(empresaId: string, carteiraId: string, modulo: string): Promise<ConfigIaCarteira | null>;
   // chamadas REAIS (pendente/sucesso/erro) já feitas no lote, e se este evento já teve uma
   estadoLote(empresaId: string, loteId: string, eventId: string | null): Promise<EstadoLote>;
   // recalcula execucoes.totais da execução (idempotente) a partir de api_execucoes

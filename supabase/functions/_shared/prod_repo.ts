@@ -146,6 +146,12 @@ export function criarRepo(db = admin()): Repo & { getElegibilidades(eventIds: st
       falha('dossie', error);
       return (data as Dossie | null) ?? null;
     },
+    async getConfigIaCarteira(empresaId, carteiraId, modulo) {
+      const { data, error } = await db.from('carteira_ia').select('versao, prompt')
+        .eq('empresa_id', empresaId).eq('carteira_id', carteiraId).eq('modulo', modulo).eq('vigente', true).maybeSingle();
+      falha('carteira_ia', error);
+      return data ? { versao: Number(data.versao), prompt: data.prompt } : null;
+    },
     async estadoLote(empresaId, loteId, eventId) {
       const base = () => db.from('api_execucoes').select('id', { count: 'exact', head: true })
         .eq('empresa_id', empresaId).eq('metadata->>lote_id', loteId).in('status', ['pendente', 'sucesso', 'erro']);

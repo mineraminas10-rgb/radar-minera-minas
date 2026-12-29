@@ -93,7 +93,9 @@ def _parse_data_segura(texto: str):
     data errada — nunca deduz "atraso" ou datas a partir de texto ambíguo
     (mesma régua de "não atribuir sem prova" usada no resto do projeto)."""
     try:
-        return dateutil_parser.parse(texto, dayfirst=True, fuzzy=True).date().isoformat()
+        # Data já em ISO (cabeçalho lido por campos_comunicado): dayfirst trocaria dia por mês (2026-12-04 virava 12/04).
+        iso = re.match(r"\s*\d{4}-\d{2}-\d{2}", texto)
+        return dateutil_parser.parse(texto, dayfirst=not iso, fuzzy=True).date().isoformat()
     except (ValueError, OverflowError, TypeError):
         return None
 

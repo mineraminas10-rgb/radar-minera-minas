@@ -56,6 +56,7 @@ def _dentro():
     m.acesso.Acessador = Acessador
     existentes = json.loads(os.environ["TESTE_EXISTENTES"])
     db_writer.listar_versoes_criticidade_m9a = lambda sb, empresa_id, pagina=1000: existentes
+    db_writer.listar_ids_evento_m9a = lambda sb, empresa_id, pagina=1000: set(existentes)
     db_writer.buscar_fonte = lambda sb, **k: {"id": "SRC", "empresa_id": "EMP", "carteira_id": "CART"}
     db_writer.criar_execucao = lambda *a, **k: "EXEC"
     db_writer.finalizar_execucao = db_writer.registrar_log_coleta = lambda *a, **k: None
@@ -82,16 +83,17 @@ def _dentro():
     m._acrescentar_novidades = lambda *a, **k: []
     with tempfile.TemporaryDirectory() as d:
         dump(d)
-        r = m.run(d, sb=SB(), env=ENV_OK, tamanho_bloco=3, hoje=date(2026, 12, 28), recalcular_pendentes=False)
+        r = m.run(d, sb=SB(), env=ENV_OK, tamanho_bloco=3, hoje=date(2026, 12, 28), recalcular_pendentes=False,
+                  **json.loads(os.environ.get("TESTE_LOTE") or "{}"))
     print("ERROS", [x["erro"] for x in r["resultados"] if "erro" in x])
     print("RESULTADO " + json.dumps({"scores": scores, "arquivados": sorted(p for p, s in gravados.items() if "arquivado" in s),
                                      "ids": {p: i for i, p in ids.items()}, "pedidos": mapa.pedidos,
                                      "resumo": {k: r["resumo"][k] for k in ("versao_regra_criticidade", "situacoes_de_relevancia", "cruzamento_geografico",
-                                                                             "casos_na_regua_do_acervo", "chamadas_ia", "erros", "novos", "criterios_da_carteira_para_triagem_humana")}}))
+                                                                             "casos_na_regua_do_acervo", "chamadas_ia", "erros", "novos", "lote", "criterios_da_carteira_para_triagem_humana")}}))
 
 
 class TestReguaDaCarteira(unittest.TestCase):
-    def rodar(self, existentes=None):
+    def rodar(self, existentes=None, lote=None):
         import gerar_sementes_regras
         import regras_config
 
@@ -106,7 +108,8 @@ class TestReguaDaCarteira(unittest.TestCase):
         with tempfile.TemporaryDirectory() as cartas:
             regras_config.materializar(m9a, [m9a, filtro], cartas)
             env = {**os.environ, "RADAR_CARTAS_DIR": cartas, "RADAR_REGRA_ID": m9a.id, "RADAR_REGRA_VERSAO": "2",
-                   "RADAR_PRESERVAR_EXISTENTES": "1", "TESTE_EXISTENTES": json.dumps(existentes or {})}
+                   "RADAR_PRESERVAR_EXISTENTES": "1", "TESTE_EXISTENTES": json.dumps(existentes or {}),
+                   "TESTE_LOTE": json.dumps(lote or {})}
             r = subprocess.run([sys.executable, "-c", "import test_regua_carteira as t; t._dentro()"], cwd=AQUI, env=env,
                                capture_output=True, text=True, timeout=120)
         linhas = [l for l in r.stdout.splitlines() if l.startswith("RESULTADO ")]
@@ -130,6 +133,19 @@ class TestReguaDaCarteira(unittest.TestCase):
         self.assertNotIn("830.002/2026", r["scores"])
         self.assertEqual((r["resumo"]["casos_na_regua_do_acervo"], r["resumo"]["novos"], r["resumo"]["erros"]), (1, 4, 0))
         self.assertFalse([p for p in r["pedidos"] if "830.685" in p or "830.002" in p])
+
+    def test_limite_conta_so_o_que_ainda_nao_esta_no_banco(self):
+        """28/12/2026: os mesmos 100 casos de maior nota ocupavam o lote e nenhum ato novo entrava."""
+        r = self.rodar(lote={"limite_casos": 2})
+        ids, primeiros = r["ids"], sorted(r["scores"])
+        self.assertEqual(len(primeiros), 2)
+        existentes = {i: "CRIT-V2.0" for i in ids.values()}
+        parado = self.rodar(existentes, {"limite_casos": 2})
+        self.assertEqual((parado["scores"], parado["resumo"]["novos"]), ({}, 0))
+        r = self.rodar(existentes, {"limite_casos": 2, "limite_ineditos": 2})
+        self.assertEqual((len(r["scores"]), r["resumo"]["novos"]), (2, 2))
+        self.assertFalse(set(primeiros) & set(r["scores"]))
+        self.assertEqual({k: r["resumo"]["lote"][k] for k in ("ja_no_banco", "ineditos", "selecionados")}, {"ja_no_banco": 2, "ineditos": 4, "selecionados": 4})
 
 
 if __name__ == "__main__":
