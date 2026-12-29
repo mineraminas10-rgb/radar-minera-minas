@@ -428,7 +428,10 @@ def _html_lista(captura: dict, url_fonte: str, acessador, hoje: Optional[date] =
                 fim = True
                 break
             if not itens:
-                raise ErroAdaptador(f"nenhum item em {captura['item']!r} na página {url}: o formato da fonte mudou?")
+                # Página curta é recado do site ("Pesquisa de fonte não autorizada."), não lista com outro formato.
+                recado = " ".join(arvore.get_text(" ").split())
+                motivo = f"a fonte respondeu: {recado}" if 0 < len(recado) <= 200 else "o formato da fonte mudou?"
+                raise ErroAdaptador(f"nenhum item em {captura['item']!r} na página {url}: {motivo}")
             doc, lidos = r.registro.get("url_requisitada") or url, []
             for i in itens:
                 campos = {n: _campo_html(i, c, r.url_final or url) for n, c in captura["campos"].items()}

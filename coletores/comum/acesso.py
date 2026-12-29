@@ -27,6 +27,9 @@ ASSINATURAS_BARREIRA = (
     "g-recaptcha", "h-captcha", "hcaptcha", "cf-turnstile", "cf-challenge", "captcha",
     "attention required! | cloudflare", "just a moment...", "access denied", "px-captcha",
 )
+# Aviso de rodapé ("Este site é protegido pelo reCAPTCHA"): a página veio inteira e nada foi pedido a quem lê. Só esta frase
+# é ignorada; caixa de verificação, script ou desafio na mesma página continuam valendo como barreira.
+_RE_AVISO_CAPTCHA = re.compile(r"(?:este site é )?protegid[oa] pel[oa] (?:google )?recaptcha\b")
 EXTENSOES_DOCUMENTO = (".pdf", ".doc", ".docx", ".xls", ".xlsx", ".odt", ".ods", ".csv", ".txt")
 
 
@@ -66,7 +69,7 @@ def _descricao_erro(erro: Exception) -> str:
 def detectar_barreira_no_corpo(ctype: str, corpo: bytes) -> Optional[str]:
     if not (ctype.startswith("text/html") or ctype == "" or "xhtml" in ctype):
         return None
-    amostra = corpo[:200_000].decode("utf-8", "ignore").lower()
+    amostra = _RE_AVISO_CAPTCHA.sub(" ", corpo[:200_000].decode("utf-8", "ignore").lower())
     for a in ASSINATURAS_BARREIRA:
         if a in amostra:
             return f"assinatura_antibot:{a}"

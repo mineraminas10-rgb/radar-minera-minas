@@ -198,6 +198,10 @@ class TestHtml(unittest.TestCase):
         "id": "@data-key", "municipio": "td:nth-of-type(1)", "codigo": "td:nth-of-type(2)", "publicacao": "td:nth-of-type(3)", "link": "a@href"},
         "recortes": {"codigo": r"^([A-H]-\d{2}-\d{2}-\d)"}}
 
+    def test_recado_curto_da_fonte_aparece_no_erro(self):
+        with self.assertRaisesRegex(ad.ErroAdaptador, "a fonte respondeu: Pesquisa não autorizada"):
+            ler("html-lista", self.CAPTURA, lambda p: b"<p>Pesquisa n\xc3\xa3o autorizada.</p>")
+
     def test_tabela_com_recorte_link_absoluto_e_parada_por_data(self):
         datas = {1: "24/12/2026", 2: "01/09/2026", 3: "01/01/2020"}
         c, s = ler("html-lista", {**self.CAPTURA, "pagina": {"campo": "page", "parar_antes_de": {"campo": "publicacao", "dias": 60}}},
