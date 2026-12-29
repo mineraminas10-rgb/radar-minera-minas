@@ -38,7 +38,7 @@ MODULOS: Dict[str, dict] = {
         "pacotes_sistema": ["tesseract-ocr", "tesseract-ocr-por", "poppler-utils"],
         "testes": ["test_scoring.py", "test_signals.py", "test_checklist_editorial.py",
                    "test_identidade_evento.py", "test_main_run.py", "test_criticidade_m8.py",
-                   "test_campos_comunicado.py"],
+                   "test_campos_comunicado.py", "test_triagem_produto.py"],
         "parametros": {
             "limite": ("--limite", int),
             "janela_dias": ("--janela-dias", int),

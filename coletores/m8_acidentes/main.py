@@ -38,6 +38,7 @@ import extractor
 import campos_comunicado
 import signals
 import scoring
+import triagem_produto
 import checklist_editorial
 import db_writer
 import criticidade as crit_mod
@@ -323,6 +324,12 @@ def processar_item(sb, execucao_id: str, source_id: str, item: discovery.ItemInv
     # Campos estruturados do cabeçalho do comunicado (determinístico, sem IA). Só preenche o que foi lido e validado;
     # a narrativa livre não vira fato confirmado.
     campos = campos_comunicado.extrair_campos(resultado_extracao.texto)
+    # Triagem pelo produto (parâmetros da carteira). Só para comunicado NOVO: evento que já existe segue o caminho de
+    # antes, sem mudança de status, score ou histórico.
+    parametros_triagem = triagem_produto.carregar(config_carteira)
+    triagem = None
+    if parametros_triagem and not novidades.evento_existente(sb, empresa_id, id_evento):
+        triagem = triagem_produto.decidir(parametros_triagem, campos, resultado_extracao.texto or "")
     detalhe_m8.update(campos_comunicado.para_detalhe(campos))
     data_oc = campos["data_hora_ocorrencia"]
     # data_evento = data da OCORRÊNCIA (cabeçalho do comunicado; senão a dd/mm/aaaa do título). Antes só ia para a
@@ -381,6 +388,33 @@ def processar_item(sb, execucao_id: str, source_id: str, item: discovery.ItemInv
 
         return evidencia_padrao_id
 
+    def _gravar_score_de_revisao(event_id: str, sig_gravidade, score_g, nivel_g, motivo: str):
+        """Caso que vai para a revisão humana sem vínculo minerário confirmado precisa de um SCORE-M8 vigente (correção
+        de 22/12/2026: a fila mostrava o score vazio). O score é só o de gravidade e o caso NÃO fica selecionável para a
+        fila da IA: quem decide é a revisão humana."""
+        score_norm_rev = scoring.calcular_score_normalizado(score_g)
+        memoria_vinculo_rev = scoring.montar_memoria_calculo_vinculo(sig_vinculo, justificativa_v)
+        memoria_gravidade_rev = scoring.montar_memoria_calculo_gravidade(sig_gravidade)
+        db_writer.gravar_score(
+            sb, event_id, score_bruto=score_g,
+            prioridade=carteira_config.prioridade_por_score(score_norm_rev, config_carteira),
+            componentes={"score_vinculo": score_v, "faixa_vinculo": faixa_v,
+                         "score_gravidade": score_g, "nivel_gravidade": nivel_g,
+                         "dano_risco": round(score_norm_rev, 2),
+                         "score_dano_risco": round(score_norm_rev, 2),
+                         "vinculo_minerario_confirmado": False,
+                         "elegibilidade_fila_editorial": {"selecionavel": False, "motivo": motivo}},
+            empresa_id=empresa_id,
+            score_normalizado=score_norm_rev,
+            regra_evento_id=regra["id"] if regra else None,
+            regra_evento_versao=regra["versao"] if regra else None,
+            gatilhos_aplicados={**memoria_vinculo_rev["gatilhos_aplicados"],
+                                **memoria_gravidade_rev["gatilhos_aplicados"]},
+            redutores_aplicados=memoria_vinculo_rev["redutores_aplicados"],
+            piso_aplicado=memoria_vinculo_rev["piso_aplicado"],
+            teto_aplicado=memoria_vinculo_rev["teto_aplicado"],
+        )
+
     if faixa_v == "descartado":
         # O vínculo minerário fraco não deve apagar um sinal relevante de
         # dano ambiental/social. Calcular a gravidade antes de descartar para
@@ -396,22 +430,30 @@ def processar_item(sb, execucao_id: str, source_id: str, item: discovery.ItemInv
             sig_gravidade.vitimas_evacuacao_bloqueio_ou_risco_comunidade,
             sig_gravidade.suspeita_rompimento,
         ))
-        encaminhar_revisao = impacto_sinalizado
+        # Com a triagem da carteira, gravidade ambiental sozinha não leva o caso à fila: é preciso vínculo minerário,
+        # comprovado ou a confirmar. Sem a triagem configurada, vale o encaminhamento por impacto.
+        encaminhar_revisao = triagem.encaminhar if triagem else impacto_sinalizado
         if encaminhar_revisao:
             detalhe_m8.update({"score_gravidade": score_g, "nivel_gravidade": nivel_g})
         else:
             detalhe_m8["motivo_descarte"] = "; ".join(justificativa_v) or "score de vínculo abaixo de 2"
+            if triagem:
+                detalhe_m8["motivo_descarte"] += f"; {triagem.texto} Gravidade ambiental lida no texto: {score_g:g} ({nivel_g})."
 
         campos_evento_saida = dict(campos_evento)
         status_saida = "em_apuracao" if encaminhar_revisao else "descartado"
+        if triagem:
+            # O status só é aceito na CRIAÇÃO (depois ele é da pessoa que revisa, ver upsert_evento). Mudá-lo em seguida
+            # não tinha efeito: o comunicado novo sem vínculo nascia e ficava "em_apuracao", na fila.
+            campos_evento_saida["status_editorial"] = status_saida
         if encaminhar_revisao:
-            campos_evento_saida["status_enriquecimento"] = (
+            campos_evento_saida["status_enriquecimento"] = triagem.texto if triagem else (
                 "Revisão humana: sinal de impacto ambiental/social; vínculo minerário não confirmado."
             )
         event_id, criado = db_writer.upsert_evento(
             sb, id_evento, campos_evento_saida, execucao_id, empresa_id=empresa_id, fonte_id=source_id
         )
-        motivo_saida = (
+        motivo_saida = triagem.texto if triagem else (
             "Sinal de impacto ambiental/social identificado; confirmar natureza do impacto e vínculo minerário."
             if encaminhar_revisao else
             "Vínculo minerário abaixo do piso do M8; score e evidências preservados no histórico."
@@ -420,33 +462,8 @@ def processar_item(sb, execucao_id: str, source_id: str, item: discovery.ItemInv
                               motivo_saida, execucao_id, empresa_id)
         db_writer.upsert_m8_detalhe(sb, event_id, item.protocolo, item.ano, detalhe_m8, empresa_id=empresa_id)
         if encaminhar_revisao:
-            # Correção de 22/12/2026: o caso vai para a revisão humana (em_apuracao), então precisa de um
-            # SCORE-M8 vigente; antes só a criticidade era gravada e a fila mostrava o score vazio.
-            # O score é só o de gravidade (o vínculo minerário não foi confirmado) e o caso NÃO fica
-            # selecionável para a fila da IA: quem decide é a revisão humana.
-            score_norm_rev = scoring.calcular_score_normalizado(score_g)
-            memoria_vinculo_rev = scoring.montar_memoria_calculo_vinculo(sig_vinculo, justificativa_v)
-            memoria_gravidade_rev = scoring.montar_memoria_calculo_gravidade(sig_gravidade)
-            db_writer.gravar_score(
-                sb, event_id, score_bruto=score_g,
-                prioridade=carteira_config.prioridade_por_score(score_norm_rev, config_carteira),
-                componentes={"score_vinculo": score_v, "faixa_vinculo": faixa_v,
-                             "score_gravidade": score_g, "nivel_gravidade": nivel_g,
-                             "dano_risco": round(score_norm_rev, 2),
-                             "score_dano_risco": round(score_norm_rev, 2),
-                             "vinculo_minerario_confirmado": False,
-                             "elegibilidade_fila_editorial": {"selecionavel": False,
-                                                              "motivo": "revisao_humana_vinculo_nao_confirmado"}},
-                empresa_id=empresa_id,
-                score_normalizado=score_norm_rev,
-                regra_evento_id=regra["id"] if regra else None,
-                regra_evento_versao=regra["versao"] if regra else None,
-                gatilhos_aplicados={**memoria_vinculo_rev["gatilhos_aplicados"],
-                                    **memoria_gravidade_rev["gatilhos_aplicados"]},
-                redutores_aplicados=memoria_vinculo_rev["redutores_aplicados"],
-                piso_aplicado=memoria_vinculo_rev["piso_aplicado"],
-                teto_aplicado=memoria_vinculo_rev["teto_aplicado"],
-            )
+            _gravar_score_de_revisao(event_id, sig_gravidade, score_g, nivel_g,
+                                     "revisao_humana_vinculo_nao_confirmado")
         _gravar_criticidade_m8(sb, event_id, item, empresa_id, "descartado", faixa_v,
                                sig_gravidade=sig_gravidade, score_g=score_g, data_ocorrencia=data_oc)
         evidencia_padrao_id = _finalizar_evidencias_e_checklist(event_id)
@@ -466,7 +483,8 @@ def processar_item(sb, execucao_id: str, source_id: str, item: discovery.ItemInv
         )
         return {"protocolo": item.protocolo,
                 "acao": "revisao_humana" if encaminhar_revisao else "descartado",
-                "faixa": faixa_v, "impacto_sinalizado": encaminhar_revisao, "criado": criado,
+                "faixa": faixa_v, "impacto_sinalizado": impacto_sinalizado, "criado": criado,
+                "triagem_produto": triagem.motivo if triagem else None,
                 "paginas_ocr": resultado_extracao.paginas_processadas or 0}
 
     # faixa 'contextual' fica no histórico sem alerta automático (carta §8);
@@ -513,7 +531,13 @@ def processar_item(sb, execucao_id: str, source_id: str, item: discovery.ItemInv
 
         event_id, criado = db_writer.upsert_evento(sb, id_evento, campos_evento, execucao_id, empresa_id=empresa_id,
                                                    fonte_id=source_id)
-        if not elegivel_fila:
+        # Com a triagem, vínculo provável ou confirmado fica fora da seleção automática, mas na revisão humana, com o
+        # motivo escrito. Filtro de verdade da carteira (município, por exemplo) segue o caminho de antes.
+        revisar_vinculo = bool(not elegivel_fila and criterio_ok and triagem)
+        if revisar_vinculo:
+            motivo_revisao = triagem.texto if triagem.encaminhar else f"Revisão humana: vínculo minerário {faixa_v} pela régua do M8."
+            _retirar_novo_da_fila(sb, id_evento, event_id, criado, "em_apuracao", motivo_revisao, execucao_id, empresa_id)
+        elif not elegivel_fila:
             _retirar_novo_da_fila(sb, id_evento, event_id, criado, "arquivado",
                                   f"Fora da fila ativa: {motivo_fila}. Score de gravidade={score_g}; prioridade={prioridade}.",
                                   execucao_id, empresa_id)
@@ -568,19 +592,32 @@ def processar_item(sb, execucao_id: str, source_id: str, item: discovery.ItemInv
             sb, event_id, hash_entrada=resultado_extracao.hash_documento, status="concluido",
             tempo_gasto_segundos=time.monotonic() - t0, empresa_id=empresa_id,
         )
-        return {"protocolo": item.protocolo, "acao": "processado" if elegivel_fila else "arquivado", "faixa": faixa_v,
+        return {"protocolo": item.protocolo, "acao": "processado" if elegivel_fila else "revisao_humana" if revisar_vinculo else "arquivado",
+                "faixa": faixa_v, "triagem_produto": triagem.motivo if triagem else None,
                 "score_vinculo": score_v, "score_gravidade": score_g, "score_normalizado_carteira": score_carteira, "prioridade": prioridade,
                 "selecionavel_fila": elegivel_fila, "motivo_fila": motivo_fila, "criado": criado,
                 "paginas_ocr": resultado_extracao.paginas_processadas or 0}
 
     # contextual
+    revisar_vinculo = bool(triagem and triagem.encaminhar)
+    if triagem and not revisar_vinculo:
+        campos_evento["status_editorial"] = "arquivado"   # só vale na criação, como no descarte acima
     event_id, criado = db_writer.upsert_evento(sb, id_evento, campos_evento, execucao_id, empresa_id=empresa_id,
                                                fonte_id=source_id)
-    _retirar_novo_da_fila(sb, id_evento, event_id, criado, "arquivado",
-                          "Vínculo contextual (score abaixo do piso provável do M8); mantido no histórico.",
-                          execucao_id, empresa_id)
+    sig_gravidade = score_g = None
+    if revisar_vinculo:
+        sig_gravidade = signals.extrair_signais_gravidade(resultado_extracao.texto)
+        score_g, nivel_g = scoring.score_gravidade(sig_gravidade)
+        detalhe_m8.update({"score_gravidade": score_g, "nivel_gravidade": nivel_g})
+        _retirar_novo_da_fila(sb, id_evento, event_id, criado, "em_apuracao", triagem.texto, execucao_id, empresa_id)
+        _gravar_score_de_revisao(event_id, sig_gravidade, score_g, nivel_g, "revisao_humana_" + triagem.motivo)
+    else:
+        _retirar_novo_da_fila(sb, id_evento, event_id, criado, "arquivado",
+                              "Vínculo contextual (score abaixo do piso provável do M8); mantido no histórico.",
+                              execucao_id, empresa_id)
     db_writer.upsert_m8_detalhe(sb, event_id, item.protocolo, item.ano, detalhe_m8, empresa_id=empresa_id)
-    _gravar_criticidade_m8(sb, event_id, item, empresa_id, "processado", faixa_v, data_ocorrencia=data_oc)
+    _gravar_criticidade_m8(sb, event_id, item, empresa_id, "processado", faixa_v,
+                           sig_gravidade=sig_gravidade, score_g=score_g, data_ocorrencia=data_oc)
     evidencia_padrao_id = _finalizar_evidencias_e_checklist(event_id)
     respostas = checklist_editorial.derivar_checklist_m8(
         extracao_falhou=False, faixa_vinculo=faixa_v,
@@ -596,8 +633,9 @@ def processar_item(sb, execucao_id: str, source_id: str, item: discovery.ItemInv
         sb, event_id, hash_entrada=resultado_extracao.hash_documento, status="concluido",
         tempo_gasto_segundos=time.monotonic() - t0, empresa_id=empresa_id,
     )
-    return {"protocolo": item.protocolo, "acao": "contextual", "faixa": faixa_v,
+    return {"protocolo": item.protocolo, "acao": "revisao_humana" if revisar_vinculo else "contextual", "faixa": faixa_v,
             "score_vinculo": score_v, "selecionavel_fila": False,
+            "triagem_produto": triagem.motivo if triagem else None,
             "motivo_fila": "vinculo_contextual", "criado": criado,
             "paginas_ocr": resultado_extracao.paginas_processadas or 0}
 
@@ -739,7 +777,9 @@ def run(ambiente: str = "piloto", limite: int = None, reverificar: bool = False,
             config_carteira = carteira_config.carregar(sb, empresa_id=empresa_id, carteira_id=carteira_id,
                                                        source_id=source_id)
             print(f"[M8] escopo: empresa={empresa_id} carteira={carteira_id}")
-            descritivos = carteira_config.criterios_descritivos(config_carteira)
+            triagem = triagem_produto.carregar(config_carteira)   # parâmetro inválido para a coleta aqui, antes de ler a fonte
+            print(f"[M8] triagem por produto: {triagem['versao'] if triagem else 'não configurada nesta carteira'}")
+            descritivos = [c for c in carteira_config.criterios_descritivos(config_carteira) if c != triagem_produto.CHAVE]
             if descritivos:
                 resumo["criterios_da_carteira_para_triagem_humana"] = descritivos
             print(f"[M8] regras da carteira={config_carteira['nome']!r}; bandas={config_carteira['bandas']}; pesos={len(config_carteira['pesos'])}")
