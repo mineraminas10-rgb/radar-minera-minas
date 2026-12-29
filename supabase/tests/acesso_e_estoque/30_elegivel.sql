@@ -30,6 +30,9 @@ update public.carteira_metas set criterios_estoque = '{"prioridades": ["A","B"],
 insert into public.event_scores (event_id, score_normalizado, prioridade, versao_score, vigente, empresa_id) select id, 85, 'A', 'T', true, empresa_id from public.events where id_evento = 'e1';
 insert into public.event_scores (event_id, score_normalizado, prioridade, versao_score, vigente, empresa_id) select id, 20, 'D', 'T', true, empresa_id from public.events where id_evento = 'e2';
 select t.chk('critério da carteira: exige nota e prioridade, e a janela é a escolhida', t.mot('e1') = '[]' and t.mot('e2') = '["abaixo_da_prioridade"]' and t.mot('e3') = '["sem_nota"]' and t.mot('e7') = '["sem_nota"]', (t.ele() -> 'prontas')::text);
+select public.carteira_metas_salvar('a2000000-0000-0000-0000-000000000000', '{"producao_diaria": 4}');
+select t.chk('nova versão das metas herda os critérios de estoque', (select criterios_estoque ->> 'janela_dias' from public.carteira_metas where vigente and carteira_id = 'a2000000-0000-0000-0000-000000000000') = '60');
+select t.chk('critério de estoque desconhecido é recusado', t.falha($$select public.carteira_metas_salvar('a2000000-0000-0000-0000-000000000000', '{"criterios_estoque": {"nota": 1}}')$$) like '%desconhecidos%');
 select t.pronta('e12', 'Ferrovia candidata', 'em_apuracao', ''), t.pronta('e13', 'Ferrovia antiga', 'em_apuracao', '');
 update public.events set data_evento = current_date - 200 where id_evento = 'e13';
 insert into public.evidencias (event_id, trecho_literal, empresa_id) select id, 'trecho', empresa_id from public.events where id_evento in ('e12','e13');
