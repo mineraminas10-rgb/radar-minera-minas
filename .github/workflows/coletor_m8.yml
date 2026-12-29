@@ -126,6 +126,7 @@ jobs:
           python -m unittest test_main_run.py -v
           python -m unittest test_criticidade_m8.py -v
           python -m unittest test_campos_comunicado.py -v
+          python -m unittest test_triagem_produto.py -v
 
       - name: Rodar testes comuns (rotas de fontes, acesso/barreiras, diagnóstico, pré-IA)
         working-directory: coletores/comum
