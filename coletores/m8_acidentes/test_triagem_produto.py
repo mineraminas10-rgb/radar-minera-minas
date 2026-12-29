@@ -78,6 +78,35 @@ class TestRegra(unittest.TestCase):
     def test_calcario_usado_na_neutralizacao_nao_e_a_carga(self):
         self.assertFalse(decidir("Ácido sulfúrico", "Foi aplicado calcário para neutralizar o ácido no solo.").encaminhar)
 
+    def test_material_de_contencao_nao_e_a_carga(self):
+        contencao = {**PARAMETROS, "termos_carga": ["carga de", "carregada de", "transportando"],
+                     "termos_contencao_antes": ["neutralizado com", "contido com", "aplicado", "barreira de"],
+                     "termos_contencao_depois": ["para neutralizar", "para conter", "como neutralizante"]}
+
+        def com(produto, descricao):
+            texto = comunicado(produto, descricao)
+            return t.decidir(t.carregar(config(contencao)), campos_comunicado.extrair_campos(texto), texto).encaminhar
+        for descricao in ("Vazamento de ácido, neutralizado com calcário.", "Foi aplicado calcário no solo.",
+                          "A equipe usou calcário para neutralizar o ácido.", "Feita barreira de contenção e calcário.",
+                          "Usada cal virgem como neutralizante."):
+            self.assertFalse(com("--", descricao), descricao)
+        for descricao in ("Tombamento de carreta com calcário.", "Carreta carregada de calcário para neutralizar solo ácido.",
+                          "Carreta com calcário tombou. Aplicado calcário na pista.", "O calcário caiu. Para conter, usou-se areia.",
+                          "Tombou o caminhão, equipe acionada para conter o derramamento de calcário."):
+            self.assertTrue(com("--", descricao), descricao)
+        self.assertFalse(com("Ácido sulfúrico (neutralizado com calcário)", RIO))
+        self.assertFalse(com("Ácido sulfúrico", "Foi aplicado calcário para neutralizar."))
+        self.assertTrue(com("Calcário para neutralizar solo", RIO))   # no campo PRODUTO, é a própria carga
+
+    def test_termos_de_contencao_sao_opcionais_e_conferidos(self):
+        self.assertEqual(t.carregar(config())["termos_contencao_antes"], [])
+        with self.assertRaises(t.ErroTriagem):
+            t.carregar(config({**PARAMETROS, "termos_carga": "carga de"}))
+
+    def test_produto_so_com_numero_usa_a_descricao(self):
+        self.assertTrue(decidir("3475", "Tombamento de carreta com ferro-gusa.").encaminhar)
+        self.assertFalse(decidir("3475", "Tombamento de carreta com gasolina.").encaminhar)
+
     def test_descricao_so_decide_quando_falta_o_produto(self):
         self.assertTrue(decidir("--", "Tombamento de carreta com ferro-gusa.").encaminhar)
         self.assertFalse(decidir("--", "Tombamento de carreta. Sem ferro-gusa na pista.").encaminhar)
