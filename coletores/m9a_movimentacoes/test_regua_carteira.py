@@ -158,6 +158,16 @@ class TestReguaDaCarteira(unittest.TestCase):
         # o indício não perde a vaga para ato de rotina quando o lote é curto
         self.assertEqual(sorted(self.rodar(lote={"limite_casos": 2}, **self.NOVA)["scores"]), ["001.003/1950", "001.004/1950"])
 
+    def test_na_v3_1_nenhum_ato_entra_na_fila_pela_nota_do_modulo(self):
+        """RAD-075: só impacto comprovado pontua; indício entra com zero; o resto é arquivado com o motivo."""
+        r = self.rodar(semente="minera-minas-20261229-impacto-comprovado.json")
+        self.assertEqual(r["scores"], {
+            "830.001/2026": ["CRIT-V3.1", "ALTA", 75.0], "830.003/2026": ["CRIT-V3.1", "ALTA", 65.0],
+            "830.005/2026": ["CRIT-V3.1", "NAO_AVALIAVEL", 0.0], "830.685/1979": ["CRIT-V3.1", "NAO_AVALIAVEL", 0.0],
+            "830.002/2026": ["CRIT-V3.1", "ROTINA", 0.0], "008.337/1960": ["CRIT-V3.1", "ROTINA", 0.0]})
+        self.assertEqual(r["arquivados"], ["008.337/1960", "830.002/2026"])
+        self.assertEqual((r["resumo"]["chamadas_ia"], r["resumo"]["erros"]), (0, 0))
+
     def test_suspensao_que_ja_esta_no_banco_nao_muda(self):
         ids = self.rodar(**self.NOVA)["ids"]
         r = self.rodar({ids["001.001/1950"]: "CRIT-V2.0", ids["001.003/1950"]: "CRIT-V1.4"}, **self.NOVA)

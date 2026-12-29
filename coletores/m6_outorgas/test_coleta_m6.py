@@ -166,6 +166,29 @@ class TestSegmentacaoReal(unittest.TestCase):
         self.assertEqual(atos[0].processo_ou_portaria, "portaria-15.01.0050552.2026")
 
 
+class TestTabelaNaoEAto(unittest.TestCase):
+    """Retificações de outorga coletiva (ptp02, ptp16 e ptp17 de 12/2026): só o parágrafo da decisão é ato. Nomes trocados."""
+    CABECALHO = "PUBLICAÇÃO DE RETIFICAÇÃO - 16/12/2026\n\nRetificação:\n\n"
+
+    def test_celulas_da_tabela_nao_viram_atos(self):
+        celulas = ["119 Fulano de Tal, Beltrano da Silva e Sicrano de Souza ***.000.000-**", "Fazenda Exemplo Agropecuária Ltda",
+                   "Irrigação de uma área de 23,0 ha através do método pivô central.", "Perfuração de Poço Tubular Perfuração de Poço Tubular",
+                   "B10 Fulano de Tal Vereda das Orlas 1,9633 41.822 17˚16'25,53'' 46˚59'00,2'' 20,0 22,2 > 2,2", "Usuários autorizados a captar no Córrego Bugio",
+                   "ID USUÁRIOS CPFs/CNPJs CURSO D’ÁGUA CAPTAÇÃO LATITUDE S LONGITUDE W VAZÃO (l/s) ÁREA IRRIGADA (HA)", "RETIFICAÇÃO DE PUBLICAÇÃO",
+                   "1. Quando da formalização do processo de renovação cumulado com retificação, deve ser protocolado termo de alocação negociada de água."]
+        ato = "Retifica-se a portaria nº 00007 publicada dia 27/01/2026. Onde se lê: Ponto: 18. Leia-se: Ponto: 19."
+        atos = extractor.segmentar_documento(self.CABECALHO + "\n".join([ato] + celulas))
+        self.assertEqual([a.processo_ou_portaria for a in atos], ["portaria-00007"])
+
+    def test_decisao_sem_numero_reconhecido_continua_sendo_ato(self):
+        for t in ("Cancela-se o arquivamento nº 12.03.0000576.2025, publicado dia 29/08/2025. Motivo: Autotutela.",
+                  "Mantém-se o arquivamento e indefere-se o pedido de reconsideração. Intervenção: Captação direta.",
+                  "Indeferido o pedido de reconsideração e mantida a anulação da outorga.", "Mantido o indeferimento publicado dia 04/05/2022. Motivo: Portaria vencida.",
+                  "Processo SEI: 2090.01.0019370/2024-02; Interessado: Mineradora Exemplo S.A.; Município: Itinga/MG",
+                  "“A Coordenadora da Unidade Regional de Gestão das Águas comunica aos interessados a abertura de consulta."):
+            self.assertEqual(len(extractor.segmentar_documento(self.CABECALHO + t)), 1, t)
+
+
 class TestClassificacaoDosAtosReais(unittest.TestCase):
     def _classificar(self, texto):
         a = extractor.segmentar_documento(texto)[0]

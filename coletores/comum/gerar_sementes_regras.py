@@ -52,6 +52,11 @@ def configuracao(regra: dict) -> dict:
             par = json.load(f)
         cfg["modulos"][regra["adaptador"]]["criticidade"] = {
             "versao_regra": par["versao_regra"], "versao_parametros": par["versao_parametros"], "parametros": par}
+    for caminho, valor in (regra.get("ajustes_do_modulo") or {}).items():     # bloco do módulo que só esta carteira usa
+        alvo, partes = cfg["modulos"][regra["adaptador"]], caminho.split(".")
+        for parte in partes[:-1]:
+            alvo = alvo[parte]
+        alvo[partes[-1]] = valor
     if regra.get("temas"):      # temas já cadastrados na carteira que esta regra cobre
         cfg["temas"] = regra["temas"]
     if regra.get("usa_filtro"):

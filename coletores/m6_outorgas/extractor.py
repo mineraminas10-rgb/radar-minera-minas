@@ -132,6 +132,15 @@ _RE_PORTARIA_NUM = re.compile(r"Portaria\s+n[º°o]\s*(\d[\d./]*\d|\d)", re.IGNO
 # "Arquiva-se o processo nº. 08148 de 08/08/2025." — com ponto depois do "nº" e a data do processo logo depois
 _RE_PROCESSO_NUM = re.compile(r"Processo\s+n?[º°o]?\s*[.:]?\s*(\d[\d./-]*\d)(?:\s+de\s+\d{2}/\d{2}/(\d{4}))?", re.IGNORECASE)
 
+# Uma publicação curta só é um ato se citar portaria ou processo numerado, ou se trouxer a decisão escrita. As retificações de
+# outorga coletiva publicam tabelas (usuário, CPF, coordenada, vazão, finalidade) e cada célula vira um parágrafo: não é ato.
+_RE_DECISAO = re.compile(
+    r"\b(?:retifica|cancela|anula|revoga|(?:in)?defere|(?:des)?arquiva|autoriza|suspende|mant[eé]m|torna|outorga|renova|concede|homologa|"
+    r"determina|declara|prorroga|restabelece|exclui|inclui|transfere|altera)m?-se\b"
+    r"|\bfica(?:m)?\s+(?:\w+\s+)?\w+(?:ad|id)[oa]s?\b|\bsem\s+efeito\b|\bleia-se\b|\b(?:comunica|convoca|resolve|torna\s+p[uú]blico)\b"
+    r"|^\s*(?:(?:in)?deferid|mantid|anulad|cancelad|arquivad|revogad|retificad|suspens)[oa]s?\b|^\s*processo\b"
+    r"|\b(?:requerente|interessad[oa]|outorgad[oa])s?\s*:", re.IGNORECASE)
+
 
 @dataclass
 class AtoIgam:
@@ -231,6 +240,8 @@ def _segmentar_publicacoes_curtas(linhas: List[str]) -> List[AtoIgam]:
             if mpr.group(2) and "/" not in numero_proc:
                 numero_proc = f"{numero_proc}/{mpr.group(2)}"      # número do processo + ano (o número sozinho repete entre anos)
             chave = f"processo-{numero_proc}"
+        elif not _RE_DECISAO.search(texto):
+            continue                                     # célula de tabela, coordenada ou condicionante solta
         else:
             chave = "ato-" + hashlib.sha1(texto.encode("utf-8")).hexdigest()[:12]
         mt = re.search(r"(?:Usu[aá]rios?|Requerentes?|Empreendimento|Outorgad[oa]s?)\s*:\s*(.+?)(?:\s*[.,]?\s*(?:CNPJ|CPF)\b|\.\s+(?:Curso|Motivo|Munic))",

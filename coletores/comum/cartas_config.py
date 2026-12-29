@@ -112,6 +112,18 @@ def valor(tema: str, caminho: str, padrao: Any) -> Any:
     return _como(padrao, v, f"{tema}:{caminho}")
 
 
+def opcional(tema: str, caminho: str) -> Any:
+    """Bloco que só algumas regras de carteira trazem. Ausente (ou com RADAR_CARTAS_ORIGEM=codigo): None, e nada muda."""
+    if origem() == "codigo":
+        return None
+    v: Any = carregar(tema)
+    for chave in caminho.split("."):
+        if not isinstance(v, dict) or chave not in v:
+            return None
+        v = v[chave]
+    return v
+
+
 def usadas() -> Dict[str, dict]:
     """Versão de cada carta já carregada nesta execução (para registrar no resumo da execução)."""
     return {c["tema"]: {"versao": c.get("versao"), "status": c.get("status")} for c in _cache.values()}

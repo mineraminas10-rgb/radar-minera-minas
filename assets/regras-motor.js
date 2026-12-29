@@ -323,7 +323,10 @@ function errosConfig(cfg, catalogo, base) {
     if (!base) return;
     // Régua inteira dentro da regra (criticidade.parametros): não tem par na carta-base; a coleta confere campo a campo.
     const semRegua = (parte, ref) => Object.fromEntries(Object.entries(parte).map(([k, v]) => [k, trazRegua(ref[k]) ? { ...v, criticidade: {} } : v]));
-    const b = secoes(semRegua(base[secao], corpo)), c = secoes(semRegua(corpo, corpo));
+    // Bloco que só algumas carteiras usam (impacto afirmado x possível no M8): também conferido na coleta.
+    const semOpcional = p => obj(p.M8) && obj(p.M8.gravidade) && 'impacto' in p.M8.gravidade
+      ? { ...p, M8: { ...p.M8, gravidade: Object.fromEntries(Object.entries(p.M8.gravidade).filter(([k]) => k !== 'impacto')) } } : p;
+    const b = secoes(semRegua(base[secao], corpo)), c = secoes(semOpcional(semRegua(corpo, corpo)));
     Object.keys(c).filter(k => !(k in b) && !livre(k)).forEach(k => erros.push(secao + '.' + k + ': chave desconhecida para ' + item.tema));
     Object.keys(c).filter(k => k in b && b[k] !== null).forEach(k => {
       if (obj(c[k]) !== obj(b[k]) || (Array.isArray(c[k]) && !Array.isArray(b[k]))) erros.push(secao + '.' + k + ': formato diferente do esperado');
