@@ -20,6 +20,9 @@ CHAVE = "triagem_m8_produto"
 LISTAS = ("produtos_sem_vinculo", "produtos_genericos", "produtos_cadeia_mineral", "modalidades_minerarias",
           "evidencias_operacao")
 # Sem estas listas a regra descartaria casos minerários em silêncio.
+# Opcionais: separam a carga do material usado no atendimento. "antes" vem logo antes do produto ("neutralizado com
+# calcário"), "depois" vem logo depois ("calcário para conter"). `termos_carga` vence os dois ("carga de calcário para...").
+LISTAS_OPCIONAIS = ("termos_carga", "termos_contencao_antes", "termos_contencao_depois")
 LISTAS_OBRIGATORIAS = ("produtos_cadeia_mineral", "modalidades_minerarias", "evidencias_operacao")
 
 
@@ -71,7 +74,7 @@ def carregar(config_carteira: Mapping[str, Any]) -> Optional[dict]:
     if not versao:
         raise ErroTriagem(f"{CHAVE} sem versao")
     saida = {"versao": versao}
-    for nome in LISTAS:
+    for nome in LISTAS + LISTAS_OPCIONAIS:
         termos = dados.get(nome, [])
         if not isinstance(termos, list) or any(not isinstance(t, str) or not normalizar(t) for t in termos):
             raise ErroTriagem(f"{CHAVE}.{nome} precisa ser uma lista de textos não vazios")
@@ -95,6 +98,38 @@ def _achar(texto_norm: str, termos: list, ignorar_negados: bool = False) -> Opti
     return None
 
 
+_ENTRE = r"[^.;:!?]{0,15}?"   # poucas letras, na mesma frase, entre o termo de contenção ou de carga e o produto
+
+
+def _colado(termos: list, trecho: str, antes: bool) -> bool:
+    for termo in termos:
+        t = re.escape(normalizar(termo))
+        padrao = rf"(?<!\w){t}(?!\w){_ENTRE}$" if antes else rf"^{_ENTRE}(?<!\w){t}(?!\w)"
+        if re.search(padrao, trecho):
+            return True
+    return False
+
+
+def _sem_material_de_contencao(texto_norm: str, parametros: Mapping[str, Any], declarado: bool) -> str:
+    """Texto sem as menções a produto da cadeia mineral que são material de contenção ou neutralização.
+
+    No campo PRODUTO só vale o termo anterior ("ácido neutralizado com calcário"): ali, "calcário para neutralização de
+    solo" é a própria carga.
+    """
+    retirar = []
+    for termo in parametros["produtos_cadeia_mineral"]:
+        for m in re.finditer(rf"(?<!\w){re.escape(normalizar(termo))}(?!\w)", texto_norm):
+            antes, depois = texto_norm[:m.start()], texto_norm[m.end():]
+            if _colado(parametros["termos_carga"], antes, True):
+                continue
+            if _colado(parametros["termos_contencao_antes"], antes, True) or (
+                    not declarado and _colado(parametros["termos_contencao_depois"], depois, False)):
+                retirar.append(m.span())
+    for ini, fim in retirar:
+        texto_norm = texto_norm[:ini] + "#" * (fim - ini) + texto_norm[fim:]
+    return texto_norm
+
+
 def decidir(parametros: Mapping[str, Any], campos: Mapping[str, Any], texto: str) -> Decisao:
     """`campos` é o cabeçalho lido por campos_comunicado; `texto` é o comunicado inteiro.
 
@@ -109,8 +144,10 @@ def decidir(parametros: Mapping[str, Any], campos: Mapping[str, Any], texto: str
     if evidencia:
         return Decisao(True, "evidencia_de_operacao", evidencia, versao)
     declarado = campos.get("produto")
+    if declarado and not re.search(r"[^\W\d_]", declarado):
+        declarado = None   # só número (ex.: o nº ONU no lugar do nome) não diz qual é o produto
     produto = normalizar(declarado or campos.get("descricao_literal") or texto)
-    cadeia = _achar(produto, parametros["produtos_cadeia_mineral"], ignorar_negados=not declarado)
+    cadeia = _achar(_sem_material_de_contencao(produto, parametros, bool(declarado)), parametros["produtos_cadeia_mineral"], ignorar_negados=not declarado)
     if cadeia:
         return Decisao(True, "produto_da_cadeia_mineral", cadeia, versao)
     for lista, motivo in (("produtos_sem_vinculo", "produto_sem_vinculo"),
