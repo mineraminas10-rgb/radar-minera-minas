@@ -320,6 +320,16 @@ LISTA_2027 = "https://meioambiente.mg.gov.br/comunicados-de-acidentes-ambientais
 HTML_LISTA_2027 = "<dl>" + cartao("1", "/comunicados/1-2027", "Itabira", "01/01/2027", "21", ano="2027") + "</dl>"
 
 
+class TestDataDoEvento(unittest.TestCase):
+    def test_dia_e_mes_nao_sao_trocados(self):
+        """Comunicado 267/2026: ocorrência em 04/12 lida como ISO era gravada como 12/04."""
+        self.assertEqual(m._parse_data_segura("2026-12-04T16:30:00-03:00"), "2026-12-04")
+        self.assertEqual(m._parse_data_segura("2026-12-04"), "2026-12-04")
+        self.assertEqual(m._parse_data_segura("04/12/2026"), "2026-12-04")
+        self.assertEqual(m._parse_data_segura("publicado em 04/12/2026"), "2026-12-04")
+        self.assertIsNone(m._parse_data_segura("sem data"))
+
+
 class TestViradaDoAno(unittest.TestCase):
     """O M8 não pode parar em 01/01: a página lida é a do ano corrente, e em janeiro também a do ano anterior."""
     setUp = TestRodadaM8.setUp
