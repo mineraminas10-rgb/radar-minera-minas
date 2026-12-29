@@ -58,8 +58,10 @@ MODULOS: Dict[str, dict] = {
                    "test_main_run.py", "test_regua_carteira.py"],
         "parametros": {
             "limite_casos": ("--limite-casos", int),
+            "limite_ineditos": ("--limite-ineditos", int),
             "offset_casos": ("--offset-casos", int),
             "max_linhas_evento": ("--max-linhas-evento", int),
+            "janela_dias": ("--janela-dias", int),
             "piso_criticidade": ("--piso-criticidade", str),
         },
         "chaves": {"somente_existentes": "--somente-existentes"},
