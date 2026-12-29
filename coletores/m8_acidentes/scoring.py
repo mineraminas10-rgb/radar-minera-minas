@@ -266,6 +266,9 @@ class SignaisGravidade:
     # rompimento/risco estrutural confirmado (+2). Decisão da Raphaela em 17/12/2026 (FI-15-09). Fica fora de
     # PESOS_GRAVIDADE de propósito: é excludente com o +2, então o teto de normalização continua 11.
     suspeita_rompimento: bool = False                              # +2 (excludente com o +2 confirmado)
+    # Sinais que o comunicado só cita como possibilidade. Preenchido apenas quando a regra da carteira separa impacto
+    # comprovado de possível (impacto_comunicado.py): não somam nota e levam o caso para conferência humana.
+    possiveis: tuple = ()
 
 
 PESO_SUSPEITA_ROMPIMENTO = PESOS_GRAVIDADE["suspeita_rompimento"]  # sem valor de reserva: a carta precisa dizer. Raphaela 17/12/2026: +2, igual ao confirmado; os dois juntos = só +2
@@ -286,7 +289,7 @@ def score_gravidade(sig: SignaisGravidade) -> Tuple[float, str]:
         pontos += PESOS_GRAVIDADE["rejeito_ou_produto_perigoso_ou_volume_significativo"]
     if sig.risco_estrutural_ou_interrupcao_abastecimento:
         pontos += PESOS_GRAVIDADE["risco_estrutural_ou_interrupcao_abastecimento"]
-    elif sig.suspeita_rompimento:
+    elif sig.suspeita_rompimento and "suspeita_rompimento" not in sig.possiveis:
         pontos += PESO_SUSPEITA_ROMPIMENTO
     if sig.comunicacao_mais_de_6_horas:
         pontos += PESOS_GRAVIDADE["comunicacao_mais_de_6_horas"]
@@ -310,7 +313,7 @@ def montar_memoria_calculo_gravidade(sig: SignaisGravidade) -> dict:
     piso/teto semânticos na Carta §9 (só soma direta até o limiar de nível)."""
     gatilhos = {campo: peso for campo, peso in PESOS_GRAVIDADE.items()
                 if campo != "suspeita_rompimento" and getattr(sig, campo, False)}
-    if sig.suspeita_rompimento and not sig.risco_estrutural_ou_interrupcao_abastecimento:
+    if sig.suspeita_rompimento and not sig.risco_estrutural_ou_interrupcao_abastecimento and "suspeita_rompimento" not in sig.possiveis:
         gatilhos["suspeita_rompimento"] = PESO_SUSPEITA_ROMPIMENTO
     return {
         "gatilhos_aplicados": gatilhos,

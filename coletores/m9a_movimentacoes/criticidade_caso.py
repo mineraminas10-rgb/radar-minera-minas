@@ -28,11 +28,14 @@ def _entrada(ato, n_municipios: int, cruzamento: Optional[dict] = None, outros_d
     }
 
 
-def _precisa_cruzar(r: crit.ResultadoCriticidade, par: dict) -> bool:
-    """Só consulta o mapa quando a resposta pode mudar algo: ato que a régua avalia e ainda dentro da validade."""
-    return ((relevancia.aplica(par["m9a"].get("relevancia"), r.objeto, r.fase, r.empresa_grande_porte)
-             or contexto.aplica(par["m9a"].get("contexto"), r.objeto))
-            and r.idade_dias is not None and r.idade_dias <= max(par["m9a"]["atualidade_dias"].values()))
+def _o_que_consultar(r: crit.ResultadoCriticidade, par: dict) -> tuple:
+    """(mapa, outros documentos). Só consulta quando a resposta pode mudar algo: ato que a régua avalia e ainda dentro da validade."""
+    if r.objeto == "rotina" or r.idade_dias is None or r.idade_dias > max(par["m9a"]["atualidade_dias"].values()):
+        return False, False
+    pela_relevancia = relevancia.aplica(par["m9a"].get("relevancia"), r.objeto, r.fase, r.empresa_grande_porte)
+    ctx = par["m9a"].get("contexto")
+    return (pela_relevancia or bool(contexto.relacoes_do_mapa(ctx, r.objeto, r.fase, r.empresa_grande_porte)),
+            pela_relevancia or contexto.aplica(ctx, r.objeto))
 
 
 def _ordem(r: crit.ResultadoCriticidade, niveis: List[str]) -> float:
@@ -51,9 +54,10 @@ def criticidade_do_caso(atos: List, par: dict, referencia: date, cruzador=None, 
     melhor_chave = None
     for ato in atos:
         r = crit.classificar_m9a(_entrada(ato, n_mun), par, referencia)
-        if (cruzador or documentos) and _precisa_cruzar(r, par):
-            r = crit.classificar_m9a(_entrada(ato, n_mun, cruzador.cruzar([ato.processo]) if cruzador else None,
-                                              documentos(ato.processo) if documentos else None), par, referencia)
+        mapa, outros = _o_que_consultar(r, par)
+        if (mapa and cruzador) or (outros and documentos):
+            r = crit.classificar_m9a(_entrada(ato, n_mun, cruzador.cruzar([ato.processo]) if mapa and cruzador else None,
+                                              documentos(ato.processo) if outros and documentos else None), par, referencia)
         chave = (_ordem(r, par["niveis"]), r.pontuacao, -(r.idade_dias if r.idade_dias is not None else 10 ** 9))
         if melhor is None or chave > melhor_chave:
             melhor, melhor_chave = r, chave

@@ -331,7 +331,8 @@ def _classificar_por_contexto(ctx_mod, entrada: dict, par: dict, idade: Optional
                               motivos: List[str], texto_livre: bool, porte: dict) -> ResultadoCriticidade:
     """Objeto que a carteira avalia por causa e consequência (m9a.contexto): o ato e o porte, sozinhos, valem zero."""
     par9, niveis = par["m9a"], par["niveis"]
-    r = ctx_mod.avaliar(par9["contexto"], par9["relevancia"]["situacoes"]["impacto_comprovado"], porte, entrada.get("documentos") or [], entrada.get("cruzamento"))
+    r = ctx_mod.avaliar(par9["contexto"], par9["relevancia"]["situacoes"]["impacto_comprovado"], porte, entrada.get("documentos") or [], entrada.get("cruzamento"),
+                        objeto, fase)
     motivos.extend(ctx_mod.motivos(r))
     a_apurar = r["resultado"] == ctx_mod.A_APURAR
     antes = nivel = r["nivel"] or (ESTADO_NAO_AVALIAVEL if a_apurar else "ROTINA")
@@ -396,6 +397,10 @@ def _classificar_m9a(entrada: dict, par: dict, referencia: date) -> ResultadoCri
         res.bonus_empresa = 0.0
         res.empresa_grande_porte = emp
         res.evidencia_suficiente = bool(entrada.get("tem_evidencia"))
+        if par9.get("contexto") and "rotina" in par9["contexto"]["objetos"]:    # a nota de sinais do módulo não vale nem para a rotina
+            import contexto as ctx_mod
+            res.contexto = {**ctx_mod.avaliar(par9["contexto"], par9["relevancia"]["situacoes"]["impacto_comprovado"], {}, [], None, "rotina", "indefinida"),
+                            "resultado": ctx_mod.SEM_CONSEQUENCIA}
         if texto_livre:
             res.origem_classificacao, res.provisoria = par9.get("origem_curada", ORIGEM_CURADA), True
             res.pendencia = "tipo_oficial_scm"
@@ -422,7 +427,7 @@ def _classificar_m9a(entrada: dict, par: dict, referencia: date) -> ResultadoCri
         import contexto as ctx_mod
         if ctx_mod.aplica(par9["contexto"], objeto):
             return _classificar_por_contexto(ctx_mod, entrada, par, idade, objeto, fase, reforcos, motivos, texto_livre,
-                                             {"empresa_grande": emp, "area_grande": area_grande, "varios_municipios": n_mun >= 2})
+                                             {"empresa_grande": emp, "area_grande": area_grande, "varios_municipios": n_mun >= 2, "mineral_estrategico": est})
 
     lavra = _contem(tokens, par9["marcadores_lavra"])
     rel = None

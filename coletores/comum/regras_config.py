@@ -159,6 +159,19 @@ def _traz_regua(bloco: Any) -> bool:
     return isinstance(criticidade, dict) and "parametros" in criticidade
 
 
+def _tirar_opcionais(secao: str, corpo: dict) -> List[str]:
+    """Blocos que só algumas carteiras usam: saem da comparação com a carta-base e passam pela conferência própria."""
+    import impacto_comunicado
+    erros = []
+    for caminho, conferir in ((impacto_comunicado.CAMINHO, impacto_comunicado.erros),):
+        partes, alvo = caminho.split("."), {secao: corpo}
+        for parte in partes[:-1]:
+            alvo = alvo.get(parte) if isinstance(alvo, dict) else None
+        if isinstance(alvo, dict) and partes[-1] in alvo:
+            erros += conferir(alvo.pop(partes[-1]))
+    return erros
+
+
 def _formato_da_carta(tema: str, secao: str, corpo: dict, herda: bool) -> List[str]:
     """A configuração do módulo tem as mesmas seções da carta-base: nada faltando e nada desconhecido."""
     base, dada = carta_base(tema)[secao], copy.deepcopy(corpo)
@@ -166,8 +179,9 @@ def _formato_da_carta(tema: str, secao: str, corpo: dict, herda: bool) -> List[s
     for bloco in base:
         if _traz_regua(dada.get(bloco)):
             base[bloco]["criticidade"] = dada[bloco]["criticidade"] = {}
+    opcionais = _tirar_opcionais(secao, dada)
     base, dada = _secoes(base), _secoes(dada)
-    erros = [f"{secao}.{c}: chave desconhecida para {tema}" for c in dada if c not in base and not _livre(c)]
+    erros = opcionais + [f"{secao}.{c}: chave desconhecida para {tema}" for c in dada if c not in base and not _livre(c)]
     if not herda:
         faltam = [c for c in base if c not in dada and not _livre(c)]
         # mostra só a seção mais alta que falta

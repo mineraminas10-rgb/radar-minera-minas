@@ -103,7 +103,8 @@ def erros(cfg, par: dict, onde: str = "m9a.relevancia") -> List[str]:
         return [f"{onde}: ausente"]
     saida = []
     objetos = {o["objeto"] for o in par["m9a"]["objetos"]}
-    if not cfg.get("objetos") or set(cfg["objetos"]) - objetos:
+    # lista vazia só quando os atos são todos avaliados por causa e consequência (m9a.contexto)
+    if set(cfg.get("objetos") or []) - objetos or not cfg.get("objetos") and not par["m9a"].get("contexto"):
         saida.append(f"{onde}.objetos: lista de objetos da régua ({sorted(objetos)})")
     if cfg.get("fase") not in ("efetiva", "indefinida"):
         saida.append(f"{onde}.fase: 'efetiva' ou 'indefinida'")

@@ -121,6 +121,26 @@ def resolver_protocolo(sb, item, texto: str, empresa_id: str, execucao_id=None):
     return replace(item, protocolo=protocolo, ano=ano, protocolo_origem="texto_do_comunicado")
 
 
+_SINAL_EM_TEXTO = {
+    "atingiu_ou_pode_atingir_curso_dagua": "curso d'água",
+    "ultrapassou_limites_operacao": "saída da área da operação",
+    "rejeito_ou_produto_perigoso_ou_volume_significativo": "rejeito, produto perigoso ou grande volume",
+    "risco_estrutural_ou_interrupcao_abastecimento": "estrutura ou abastecimento de água",
+    "vitimas_evacuacao_bloqueio_ou_risco_comunidade": "pessoas ou comunidade",
+    "suspeita_rompimento": "suspeita de rompimento",
+}
+
+
+def _impactos_possiveis(sig_gravidade) -> dict:
+    return {"impactos_possiveis_a_confirmar": list(sig_gravidade.possiveis)} if sig_gravidade.possiveis else {}
+
+
+def _texto_dos_possiveis(sig_gravidade) -> str:
+    if not sig_gravidade.possiveis:
+        return ""
+    return " Impacto possível, sem nota, a confirmar: " + "; ".join(_SINAL_EM_TEXTO[c] for c in sig_gravidade.possiveis) + "."
+
+
 _PARAMETROS_CRIT = None
 
 
@@ -159,6 +179,8 @@ def _gravar_criticidade_m8(sb, event_id: str, item, empresa_id, status: str, fai
                 "vitimas_ou_comunidade": sig_gravidade.vitimas_evacuacao_bloqueio_ou_risco_comunidade,
                 "ultrapassou_limites": sig_gravidade.ultrapassou_limites_operacao,
             }
+            if sig_gravidade.possiveis:     # hipótese não soma nota, mas pede confirmação de uma pessoa
+                sinais["impacto_possivel_a_confirmar"] = True
         res = crit_mod.classificar_m8({
             "status_processamento": status, "faixa_vinculo": faixa,
             # data lida do cabeçalho do comunicado (campo estruturado) tem preferência sobre a do título
@@ -405,6 +427,7 @@ def processar_item(sb, execucao_id: str, source_id: str, item: discovery.ItemInv
                          "dano_risco": round(score_norm_rev, 2),
                          "score_dano_risco": round(score_norm_rev, 2),
                          "vinculo_minerario_confirmado": False,
+                         **_impactos_possiveis(sig_gravidade),
                          "elegibilidade_fila_editorial": {"selecionavel": False, "motivo": motivo}},
             empresa_id=empresa_id,
             score_normalizado=score_norm_rev,
@@ -431,6 +454,7 @@ def processar_item(sb, execucao_id: str, source_id: str, item: discovery.ItemInv
             sig_gravidade.risco_estrutural_ou_interrupcao_abastecimento,
             sig_gravidade.vitimas_evacuacao_bloqueio_ou_risco_comunidade,
             sig_gravidade.suspeita_rompimento,
+            sig_gravidade.possiveis,
         ))
         # Com a triagem da carteira, gravidade ambiental sozinha não leva o caso à fila: é preciso vínculo minerário,
         # comprovado ou a confirmar. Sem a triagem configurada, vale o encaminhamento por impacto.
@@ -535,9 +559,10 @@ def processar_item(sb, execucao_id: str, source_id: str, item: discovery.ItemInv
                                                    fonte_id=source_id)
         # Com a triagem, vínculo provável ou confirmado fica fora da seleção automática, mas na revisão humana, com o
         # motivo escrito. Filtro de verdade da carteira (município, por exemplo) segue o caminho de antes.
-        revisar_vinculo = bool(not elegivel_fila and criterio_ok and triagem)
+        revisar_vinculo = bool(not elegivel_fila and criterio_ok and (triagem or sig_gravidade.possiveis))
         if revisar_vinculo:
-            motivo_revisao = triagem.texto if triagem.encaminhar else f"Revisão humana: vínculo minerário {faixa_v} pela régua do M8."
+            motivo_revisao = (triagem.texto if triagem and triagem.encaminhar else f"Revisão humana: vínculo minerário {faixa_v} pela régua do M8.") \
+                + _texto_dos_possiveis(sig_gravidade)
             _retirar_novo_da_fila(sb, id_evento, event_id, criado, "em_apuracao", motivo_revisao, execucao_id, empresa_id)
         elif not elegivel_fila:
             _retirar_novo_da_fila(sb, id_evento, event_id, criado, "arquivado",
@@ -555,6 +580,7 @@ def processar_item(sb, execucao_id: str, source_id: str, item: discovery.ItemInv
                          "dano_risco": round(score_norm_base, 2),
                          "score_dano_risco": round(score_norm_base, 2),
                          "pesos_carteira_nao_aplicados": pesos_nao_aplicados,
+                         **_impactos_possiveis(sig_gravidade),
                          "elegibilidade_fila_editorial": {"selecionavel": elegivel_fila, "motivo": motivo_fila}},
             empresa_id=empresa_id,
             score_normalizado=score_carteira,

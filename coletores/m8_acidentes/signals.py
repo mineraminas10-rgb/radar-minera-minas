@@ -27,7 +27,7 @@ mantém TODO evento (mesmo os 'confirmado') com revisao_humana='Pendente'
 até ela aprovar.
 """
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Optional
 
 from scoring import SignaisVinculo, SignaisGravidade, PESO_SUSPEITA_ROMPIMENTO
@@ -39,6 +39,7 @@ _COMUM_CARTAS = _os_cartas.path.join(_os_cartas.path.dirname(_os_cartas.path.abs
 if _COMUM_CARTAS not in _sys_cartas.path:
     _sys_cartas.path.insert(0, _COMUM_CARTAS)
 import cartas_config  # noqa: E402
+import impacto_comunicado as impacto  # noqa: E402
 
 
 # ----------------------------------------------------------------------------
@@ -160,6 +161,9 @@ def _rompimento_sob_suspeita(texto_lower: str, posicao_rompimento: int) -> bool:
     return any(s in janela for s in _KW_SUSPEITA)
 
 
+_IMPACTO = impacto.carregar()   # None: a carteira não separa impacto comprovado de possível
+
+
 def _ocorrencia_vale(texto_lower: str, palavra: str, posicao: int) -> bool:
     """Ocorrência conta como sinal: não negada e, se for rompimento, não sob suspeita (suspeita vai à parte)."""
     if _tem_negacao_antes(texto_lower, posicao):
@@ -249,7 +253,7 @@ def extrair_signais_gravidade(texto: str, atraso_comunicacao_minutos: Optional[i
     # Ex.: Sabará 257/2026 — ocorrência 16/11 12:00, comunicado 19/11 16:00 = 76 h (4.560 min) > 6 h.
     if atraso_comunicacao_minutos is None:
         atraso_comunicacao_minutos = _atraso_do_cabecalho(texto)
-    return SignaisGravidade(
+    sig = SignaisGravidade(
         atingiu_ou_pode_atingir_curso_dagua=_contem_alguma(texto, _KW_CURSO_DAGUA),
         ultrapassou_limites_operacao=any(k in texto.lower() for k in _KW_FORA_DA_OPERACAO),
         rejeito_ou_produto_perigoso_ou_volume_significativo=_contem_alguma(texto, _KW_REJEITO_PRODUTO_VOLUME),
@@ -261,6 +265,37 @@ def extrair_signais_gravidade(texto: str, atraso_comunicacao_minutos: Optional[i
         vitimas_evacuacao_bloqueio_ou_risco_comunidade=_contem_alguma(texto, _KW_VITIMAS_EVACUACAO),
         suspeita_rompimento=bool(extrair_suspeitas_gravidade(texto)),
     )
+    return sig if _IMPACTO is None else _separar_possiveis(sig, texto)
+
+
+_TERMOS_DO_SINAL = {
+    "atingiu_ou_pode_atingir_curso_dagua": _KW_CURSO_DAGUA,
+    "ultrapassou_limites_operacao": _KW_FORA_DA_OPERACAO,
+    "rejeito_ou_produto_perigoso_ou_volume_significativo": _KW_REJEITO_PRODUTO_VOLUME,
+    "risco_estrutural_ou_interrupcao_abastecimento": _KW_RISCO_ESTRUTURAL,
+    "vitimas_evacuacao_bloqueio_ou_risco_comunidade": _KW_VITIMAS_EVACUACAO,
+}
+
+
+def _separar_possiveis(sig: SignaisGravidade, texto: str) -> SignaisGravidade:
+    """Só fica ligado o sinal que o texto afirma; o que é hipótese ou simples menção vai para `possiveis`, sem nota.
+    Barragem com "risco" por perto é hipótese; com rompimento afirmado, o próprio termo de rompimento já confirma o sinal."""
+    t, possiveis, desligar = _lower_norm(texto), [], []
+    for campo, termos in _TERMOS_DO_SINAL.items():
+        if not getattr(sig, campo):
+            continue
+        leituras = {impacto.ler(_IMPACTO, t, p, pos, termos is _KW_CURSO_DAGUA)
+                    for p in termos for pos in impacto.posicoes(t, p) if _ocorrencia_vale(t, p, pos)} - {None}
+        if True in leituras:
+            continue
+        desligar.append(campo)
+        # "rio " dentro de "necessário " não é menção a rio: sem nenhuma palavra inteira, o sinal só é desligado
+        if leituras or campo == "risco_estrutural_ou_interrupcao_abastecimento":
+            possiveis.append(campo)
+    if sig.suspeita_rompimento and ("risco_estrutural_ou_interrupcao_abastecimento" in possiveis
+                                    or not sig.risco_estrutural_ou_interrupcao_abastecimento):
+        possiveis.append("suspeita_rompimento")
+    return replace(sig, possiveis=tuple(possiveis), **{campo: False for campo in desligar})
 
 
 # ----------------------------------------------------------------------------
