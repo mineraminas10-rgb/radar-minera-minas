@@ -9,6 +9,8 @@ name: Rodada diária - cartas, coletores e IA assistida (sem custo)
 #      mesmo ligada, cada carteira tem a própria chave no banco (carteira_autonomia) e o próprio teto de gasto.
 #
 # HORÁRIO: 06h de Brasília (09:00 UTC; o Brasil não tem horário de verão desde 2019), uma vez por dia.
+# O GitHub não garante o horário: em dezembro de 2026 começou de 6 a 10 horas depois. Com a migração 20270104 aplicada, quem
+# começa a rodada às 6h é o relógio do banco (workflow_dispatch); o `schedule` fica de reserva e não repete a do dia.
 # Agendamento LIGADO em 14/12/2026, depois de duas rodadas manuais de piloto. No horário, o ambiente é 'piloto'.
 # Para desligar, comentar as 2 linhas de `schedule` abaixo (ou desativar o workflow na aba Actions).
 #
@@ -32,7 +34,29 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  conferir_dia:
+    # Só o agendamento passa por aqui: se a rodada de hoje (dia de Brasília) já foi pedida e não falhou, não repete.
+    # Sem conseguir conferir, roda: coleta repetida não duplica nada; dia sem coleta, sim, é problema.
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read
+    outputs:
+      ja_rodou: ${{ steps.dia.outputs.ja_rodou }}
+    steps:
+      - id: dia
+        if: ${{ github.event_name == 'schedule' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          inicio="$(date -u -d "$(TZ=America/Sao_Paulo date +%F) 03:00" +%FT%TZ)"
+          n="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/radar_diario.yml/runs?event=workflow_dispatch&branch=main&per_page=50&created=%3E%3D$inicio" \
+            --jq '[.workflow_runs[] | select(.conclusion == null or .conclusion == "success")] | length' || echo 0)"
+          case "$n" in ''|0|*[!0-9]*) echo "A rodada de hoje ainda não aconteceu." ;; *) echo "ja_rodou=sim" >> "$GITHUB_OUTPUT"; echo "::notice::A rodada de hoje já foi feita no horário; nada a repetir." ;; esac
+
   validar_cartas:
+    needs: conferir_dia
+    if: ${{ !cancelled() && needs.conferir_dia.outputs.ja_rodou != 'sim' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:

@@ -1,0 +1,34 @@
+#!/usr/bin/env bash
+# Coleta no horário certo (relógio do banco) num Postgres 16 TEMPORÁRIO (socket unix, sem rede). Nunca toca em
+# produção, nunca chama IA, nunca aciona agente.
+set -euo pipefail
+HERE="$(cd "$(dirname "$0")" && pwd)"; MIG="$HERE/../../migrations_pendentes"; FEITAS="$HERE/../../migrations"
+BIN=/usr/lib/postgresql/16/bin; TMP="$(mktemp -d)"; chmod 755 "$TMP"; PORT="${PORT:-54343}"
+export PGOPTIONS="-c client_min_messages=warning" PGHOST="$TMP/sock" PGPORT=$PORT PGUSER=postgres PGDATABASE=postgres
+mkdir -p "$TMP/sock"; chown -R postgres "$TMP" 2>/dev/null || true
+run_pg() { su postgres -s /bin/bash -c "$*"; }
+run_pg "$BIN/initdb -D $TMP/data -A trust -E UTF8 --locale=C.UTF-8 >/dev/null"
+run_pg "$BIN/pg_ctl -D $TMP/data -o '-c listen_addresses= -k $TMP/sock -p $PORT' -l $TMP/pg.log -w start >/dev/null"
+trap 'run_pg "$BIN/pg_ctl -D $TMP/data -m immediate stop >/dev/null" || true; rm -rf "$TMP"' EXIT
+P="psql -X -q -v ON_ERROR_STOP=1"
+$P -f "$HERE/../metas_temas/00_schema.sql" >/dev/null
+for m in 20261226_regras_por_carteira 20261227_metas_temas_dossies; do $P -f "$MIG/$m.sql"; done
+sed -n '/^create or replace function public.ia_elegibilidade_evento/,/^end \$\$;/p' "$FEITAS/20261013_ia_operacao_assistida.sql" > "$TMP/base.sql"
+$P -f "$TMP/base.sql"; $P -f "$FEITAS/20261129090000_ia_elegibilidade_assistida.sql"
+$P -o /dev/null -f "$HERE/../ia_por_carteira/00_producao.sql"
+for m in 20261229_estoque_diversidade 20261229_estoque_elegivel 20261230_relevancia_antes_da_diversidade 20261231_ia_por_carteira; do $P -f "$MIG/$m.sql"; done
+$P -o /dev/null -f "$HERE/../producao_automatica/00_producao.sql"
+for m in 20270101_orcamento_ia 20270102_producao_automatica 20270103_indicadores_operacao; do $P -f "$MIG/$m.sql"; done
+$P -f "$HERE/00_replicas.sql"
+foto() { $BIN/pg_dump -s | grep -v '^\\\(un\)\?restrict' | sort > "$1"; }
+N=20270104_coleta_no_horario; sed '/^create extension/d' "$MIG/$N.sql" > "$TMP/mig.sql"   # pg_cron e pg_net não existem aqui: valem as réplicas
+foto "$TMP/antes.sql"; $P -o /dev/null -f "$TMP/mig.sql"; $P -o /dev/null -f "$TMP/mig.sql"; $P -o /dev/null -f "$MIG/${N}_rollback.sql"; foto "$TMP/volta.sql"
+diff "$TMP/antes.sql" "$TMP/volta.sql" && echo "OK: aplicada duas vezes; o rollback devolve o esquema"
+$P -o /dev/null -f "$TMP/mig.sql"
+$P -o /dev/null -c "insert into public.execucoes (id_execucao, empresa_id, carteira_id, inicio) select 'H' || row_number() over (), empresa_id, id, '2027-01-05' from public.carteiras" 2>"$TMP/e" || { cat "$TMP/e"; exit 1; }
+$P -o /dev/null -v ON_ERROR_STOP=0 -f "$HERE/testes.sql" 2> "$TMP/erros.txt" || true
+$P -o /dev/null -f "$MIG/${N}_rollback.sql"; echo "OK: rollback com uso registrado não falha"
+$P -At -F ' | ' -c "select case when ok then 'ok   ' else 'FALHA' end, nome, case when ok then '' else left(coalesce(detalhe,''), 900) end from t.res order by n"
+grep "ERROR" "$TMP/erros.txt" && { echo "HÁ ERRO DE SQL"; exit 1; } || true
+echo "== $($P -At -c "select count(*) from t.res") testes, $($P -At -c "select count(*) from t.res where not ok") falhas"
+[ "$($P -At -c "select count(*) from t.res where not ok")" = 0 ]
