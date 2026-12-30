@@ -75,7 +75,7 @@ class Mem implements Repo {
   reais() { return this.linhas.filter((l) => ['pendente', 'sucesso', 'erro'].includes(l.status)); }
 }
 
-function novoEvento(m: Mem, n: number, mod: 'M6_outorgas' | 'M7_copam_cmi' | 'M8_acidentes_ambientais' | 'M9A_anm_movimentacoes', over: Partial<Elegibilidade> = {}) {
+function novoEvento(m: Mem, n: number, mod: 'M1_licenciamento' | 'M5_audiencias_eia_rima' | 'M6_outorgas' | 'M7_copam_cmi' | 'M8_acidentes_ambientais' | 'M9A_anm_movimentacoes', over: Partial<Elegibilidade> = {}) {
   const id = uid(n);
   const elig: Elegibilidade = {
     encontrado: true, event_id: id, empresa_id: EMP, modulo: mod, id_evento: `ev-${n}`, execucao_criacao_id: EXEC, status_editorial: 'em_apuracao',
@@ -90,7 +90,8 @@ function novoEvento(m: Mem, n: number, mod: 'M6_outorgas' | 'M7_copam_cmi' | 'M8
       { n: 2, campo: 'empresa', tipo: 'fato', trecho: 'GSM Mineração Ltda', pagina_secao: null },
     ],
   };
-  if (mod === 'M7_copam_cmi') dos.evidencias[0] = { ...dos.evidencias[0], campo: 'parecer_item_material', pagina_secao: 'p. 1' };
+  const prova = { M7_copam_cmi: 'parecer_item_material', M1_licenciamento: 'decisao_licenca_ambiental', M5_audiencias_eia_rima: 'edital_audiencia_publica' }[mod as string];
+  if (prova) dos.evidencias[0] = { ...dos.evidencias[0], campo: prova, pagina_secao: 'p. 1' };
   m.eventos.set(id, { elig, dos });
   return id;
 }
@@ -567,3 +568,33 @@ Deno.test('M7: mesmo com gate positivo, agenda e evidência ausente do dossiê n
   assertEquals(r.body.code, 'pre_ia_bloqueado_por_falta_de_documento');
   assertEquals(chamadas.length, 0);
 });
+
+// Licenciamento (M1) e audiências (M5): mesma conduta do M7, com prova documental própria.
+for (const [curto, mod] of [['m1', 'M1_licenciamento'], ['m5', 'M5_audiencias_eia_rima']] as const) {
+  const pede = { modulo: curto, prompt: `${curto.toUpperCase()}_ANALISE_EDITORIAL_V6` };
+  Deno.test(`${curto}: com prova documental e texto da carteira, faz uma chamada`, async () => {
+    const m = new Mem(); const id = novoEvento(m, 81, mod); const { deps, chamadas } = ambiente(m);
+    const r = await executarIA(deps, master, pedido(id, pede));
+    assertEquals(r.status, 200); assertEquals(chamadas.length, 1);
+    assertEquals(m.pedidosConfig, [`${EMP}|${CART}|${curto}`]);
+  });
+  Deno.test(`${curto}: sem prova, sem página, sem elegibilidade, sem texto da carteira ou já analisado, não chama`, async () => {
+    const casos: Array<(m: Mem) => string> = [
+      (m) => { const id = novoEvento(m, 82, mod); m.eventos.get(id)!.dos.evidencias[0].campo = 'registro_da_fonte'; return id; },
+      (m) => { const id = novoEvento(m, 82, mod); m.eventos.get(id)!.dos.evidencias[0].pagina_secao = null; return id; },
+      (m) => novoEvento(m, 82, mod, { elegivel: false }),
+      (m) => { m.configIa = null; return novoEvento(m, 82, mod); },
+      (m) => novoEvento(m, 82, mod, { ia_sucesso_previo: true }),
+    ];
+    for (const caso of casos) {
+      const m = new Mem(); const id = caso(m); const { deps, chamadas } = ambiente(m);
+      await executarIA(deps, master, pedido(id, pede));
+      assertEquals(chamadas.length, 0);
+    }
+  });
+  Deno.test(`${curto}: rotina automática não pode chamar a IA`, async () => {
+    const m = new Mem(); const id = novoEvento(m, 83, mod); const { deps, chamadas } = ambiente(m);
+    await assertRejects(() => executarIA(deps, master, pedido(id, pede), { automatica: { tarefa_id: uid(83), agente: 'teste', lote_id: LOTE_PILOTO_ID } }), Error, 'exige seleção');
+    assertEquals(chamadas.length, 0);
+  });
+}
