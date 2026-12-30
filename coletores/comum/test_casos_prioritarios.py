@@ -31,7 +31,8 @@ def reuniao(texto, processo, links=(), leitura="ok"):
 
 
 def banco():
-    return Banco(carteiras=[{"id": "c4", "nome": "4 · Licenciamento e água", "empresa_id": E1, "ativa": True}, {"id": "c3", "nome": "3 · Direitos e regulação", "empresa_id": E1, "ativa": True}],
+    return Banco(carteiras=[{"id": "c4", "nome": "4 · Licenciamento e água", "empresa_id": E1, "ativa": True}, {"id": "c3", "nome": "3 · Direitos e regulação", "empresa_id": E1, "ativa": True},
+                             {"id": "c5", "nome": "5 · Fiscalização e justiça", "empresa_id": E1, "ativa": True}],
                  events=[{"id": "velho", "id_evento": "anm-m9a-1", "empresa_id": E1, "processo": "806.066/1977", "status_editorial": "em_apuracao"}])
 
 
@@ -135,7 +136,6 @@ class TestVigias(unittest.TestCase):
     def test_vigia_entra_como_a_apurar_sem_topo_na_carteira_certa(self):
         cfg = {**copy.deepcopy(CFG), "vigias": [{**v, "ativo": True} for v in CFG["vigias"]]}
         sb = banco()
-        sb.tabelas["carteiras"].append({"id": "c5", "nome": "5 · Fiscalização e justiça", "empresa_id": E1, "ativa": True})
         t = cp.executar(sb, cfg, E1, "homologacao", cp.ler_tce(self.T, [], lambda *_: TCE)[:1], [], ["Nacab: fora do ar"])
         e = sb.linhas("events")[-1]
         self.assertEqual((t["novos"], e["carteira_id"], e["status_enriquecimento"][:9], e["empresa"]), (1, "c5", "A apurar:", None))
