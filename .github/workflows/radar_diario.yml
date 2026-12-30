@@ -111,6 +111,33 @@ jobs:
       empresa_id: ${{ vars[format('RADAR_EMPRESA_ID_{0}', matrix.empresa)] }}
       carteira_id: ${{ vars[format('RADAR_CARTEIRA_ID_{0}', matrix.empresa)] }}
 
+  casos_prioritarios:
+    # Casos que a editora pediu para acompanhar de perto. Liga e desliga em cartas/ajustes/casos-prioritarios.json (`ativo`).
+    # Só insere fato em apuração: sem IA, sem nota, sem publicar. A falha aqui aparece na rodada e não segura o resto.
+    needs: validar_cartas
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        empresa: [MINERAMINAS]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install -r coletores/m7_copam/requirements.txt -r coletores/m8_acidentes/requirements.txt
+      - name: Testes do acompanhamento
+        working-directory: coletores/comum
+        run: python -m unittest test_casos_prioritarios -v
+      - name: Procurar novidades
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          RADAR_EMPRESA_ID: ${{ vars[format('RADAR_EMPRESA_ID_{0}', matrix.empresa)] }}
+          AMBIENTE: ${{ inputs.ambiente || 'piloto' }}
+        run: python coletores/comum/casos_prioritarios.py
+
   ia_assistida_preparar:
     # Roda por último, mesmo se um coletor falhar (a fila do que já está no banco continua útil),
     # mas nunca se as cartas não passaram.

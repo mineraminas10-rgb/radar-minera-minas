@@ -1431,9 +1431,15 @@ async function criarCliente(){
 // Um evento pode ter mais de uma nota vigente (uma por família: CRIT-*, SCORE-M8-*, SCORE-M9A-*...). Só a família CRIT guarda a
 // criticidade; ler da "primeira vigente" deixava o card com "—" quando a outra família vinha antes na resposta.
 /* Régua da carteira (CRIT-V2.0 em diante): por que o ato de empresa grande contou, separando comprovado, potencial e estratégico. */
+// Novidade de um caso que a editora pediu para acompanhar (cartas/ajustes/casos-prioritarios.json): fica no topo até alguém decidir.
+function ordemCasoPrioritario(e){
+  const m = String((e && e.status_enriquecimento) || '').match(/^Caso prioritário (\d+):/);
+  return m && e.status_editorial === 'em_apuracao' ? Number(m[1]) : 0;
+}
 // Por que o fato saiu da fila (ou o que falta apurar), em linguagem comum. Só mostra o que já está gravado no evento.
 function motivoSaidaDaFila(e){
   const st = String(e.status_editorial || ''), bruto = String(e.status_enriquecimento || '').trim(), decisao = String(e.justificativa_editorial || '').trim();
+  if(ordemCasoPrioritario(e)) return { rotulo:'Caso prioritário', texto: bruto.replace(/^[^:]*:/, '').trim() };
   if(st === 'em_apuracao' && bruto.startsWith('A apurar:')) return { rotulo:'A apurar', texto: bruto.slice(9).trim() };
   if(st !== 'arquivado' && st !== 'descartado') return null;
   const rotulo = st === 'arquivado' ? 'Por que foi arquivado' : 'Por que foi descartado';
@@ -1827,6 +1833,8 @@ function passaFiltro(item){
 }
 
 function compararItens(a,b){
+  const pa = ordemCasoPrioritario(a.event) || Infinity, pb = ordemCasoPrioritario(b.event) || Infinity;
+  if(pa !== pb) return pa - pb;
   // Data de entrada é o critério principal; demais critérios só desempatarão entradas iguais.
   const entrada = x => { const t = x.event && x.event.created_at ? new Date(x.event.created_at).getTime() : NaN; return Number.isNaN(t) ? 0 : t; };
   if(entrada(a) !== entrada(b)) return entrada(b) - entrada(a);
