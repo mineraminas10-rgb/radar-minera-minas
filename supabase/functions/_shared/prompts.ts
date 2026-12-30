@@ -242,4 +242,6 @@ PROMPTS.push(
   { nome: 'M9A_ANALISE_EDITORIAL', versao: 'V6', modulo: 'm9a', operacao: 'analise_editorial', ativo: true, da_carteira: true, instructions: CONTRATO_V6, schema: SCHEMA_ANALISE_EDITORIAL_V4 },
   { nome: 'M6_ANALISE_EDITORIAL', versao: 'V6', modulo: 'm6', operacao: 'analise_editorial', ativo: true, da_carteira: true, instructions: CONTRATO_V6, schema: SCHEMA_ANALISE_EDITORIAL_V4 },
   { nome: 'M7_ANALISE_EDITORIAL', versao: 'V6', modulo: 'm7', operacao: 'analise_editorial', ativo: true, da_carteira: true, instructions: CONTRATO_V6, schema: SCHEMA_ANALISE_EDITORIAL_V4 },
+  { nome: 'M1_ANALISE_EDITORIAL', versao: 'V6', modulo: 'm1', operacao: 'analise_editorial', ativo: true, da_carteira: true, instructions: CONTRATO_V6, schema: SCHEMA_ANALISE_EDITORIAL_V4 },
+  { nome: 'M5_ANALISE_EDITORIAL', versao: 'V6', modulo: 'm5', operacao: 'analise_editorial', ativo: true, da_carteira: true, instructions: CONTRATO_V6, schema: SCHEMA_ANALISE_EDITORIAL_V4 },
 );
