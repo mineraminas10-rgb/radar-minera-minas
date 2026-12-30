@@ -154,6 +154,16 @@ STATUS_POR_VINCULO = {
 STATUS_POR_VINCULO = cartas_config.valor("outorgas-agua", "modulos.M6.encaminhamento.status_por_vinculo", STATUS_POR_VINCULO)
 
 
+# Ligada pela carta: o descarte grava no registro o motivo e a palavra do documento que o sustenta.
+GRAVA_MOTIVO_DESCARTE = cartas_config.opcional("outorgas-agua", "modulos.M6.encaminhamento.grava_motivo_descarte") is True
+
+
+def termo_nao_mineral(sinais: "SinaisVinculoMineral") -> Optional[str]:
+    """A primeira expressão que provou o uso não minerário, na mesma leitura de tem_vinculo_mineral."""
+    corpo = _normalizar(" ".join([sinais.finalidade_uso, sinais.atividade_associada, sinais.texto_livre]))
+    return next((t for t in _TERMOS_NAO_MINERAL_EXPLICITO if t in corpo), None)
+
+
 def tem_vinculo_mineral(sinais: SinaisVinculoMineral) -> tuple:
     """Retorna (status, motivo). `status` é um de três valores, NÃO um
     booleano — a Carta de Homologação M6-V1.0 dá um caso (Codemig, §5)

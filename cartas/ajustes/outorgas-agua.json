@@ -1,0 +1,15 @@
+{
+  "schema": "radar-carta/1",
+  "tipo": "ajuste-da-carta",
+  "tema": "outorgas-agua",
+  "empresa": "minera-minas",
+  "status": "ligado",
+  "nota": "Ajustes pedidos pela Raphaela em 30/12/2026 e ligados com a aprovação dela no mesmo dia (PR 71). Para desligar, voltar o valor a false.",
+  "modulos": {
+    "M6": {
+      "encaminhamento": {
+        "grava_motivo_descarte": true
+      }
+    }
+  }
+}

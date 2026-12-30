@@ -102,3 +102,17 @@ Cadastradas em produção em 28/12/2026, desligadas e como rascunho; não reapli
 - `ajustes_do_modulo` em `cartas/regras/*.json` troca só os caminhos citados da configuração do módulo, para não copiar a regra inteira.
 - Ver sem gravar: `python coletores/coletor.py planejar-regras --incluir-em-homologacao` e `python coletores/coletor.py rodar-regras --simular`.
 - Gravar exige `RADAR_REGRAS_ORIGEM=supabase`. Sem ela, vale a rodada diária pelas cartas, como antes.
+
+## Ajustes da rodada diária
+
+`ajustes/<tema>.json` guarda blocos opcionais que a rodada diária lê sem mudar a carta-base, que continua igual ao
+código. Sem o bloco, ou com ele desligado, nada muda. A coleta por regra de carteira não lê esta pasta: quem quiser o
+mesmo bloco numa carteira o escreve na regra dela.
+
+| Bloco | O que faz quando ligado |
+| --- | --- |
+| `identidade_empresas` (M9A, M8) | Nome ambíguo, como "Vale", só conta como empresa grande quando é a própria empresa. |
+| `encaminhamento.lista_a_apurar` (M9A) | Transferência aprovada pela ANM fica em apuração em vez de ser arquivada: até 30 dias, ou 2 anos entre duas empresas grandes. Não muda nota. |
+| `encaminhamento.grava_motivo_descarte` (M6) | A outorga nova descartada grava o motivo e a palavra do documento que o sustenta. |
+
+Os três foram ligados em 30/12/2026 com o ok da Raphaela. Para desligar: voltar a `false`. Só fatos novos são afetados.

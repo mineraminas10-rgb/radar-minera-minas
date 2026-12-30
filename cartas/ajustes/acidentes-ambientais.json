@@ -1,0 +1,27 @@
+{
+  "schema": "radar-carta/1",
+  "tipo": "ajuste-da-carta",
+  "tema": "acidentes-ambientais",
+  "empresa": "minera-minas",
+  "status": "ligado",
+  "nota": "Ajustes pedidos pela Raphaela em 30/12/2026 e ligados com a aprovação dela no mesmo dia (PR 71). Para desligar, voltar o valor a false.",
+  "modulos": {
+    "M8": {
+      "identidade_empresas": {
+        "ativo": true,
+        "nomes": {
+          "vale": {
+            "nome_exato": [
+              "vale"
+            ],
+            "comeca_com": [
+              "vale s a",
+              "vale sa",
+              "companhia vale do rio doce"
+            ]
+          }
+        }
+      }
+    }
+  }
+}
