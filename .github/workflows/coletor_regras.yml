@@ -112,3 +112,36 @@ jobs:
           AMBIENTE: ${{ inputs.ambiente || 'piloto' }}
           SIMULAR: ${{ (github.event_name == 'schedule' || (inputs.simular == 'nao' && inputs.incluir_em_homologacao == 'nao')) && '--ambiente' || '--simular --ambiente' }}
         run: python coletores/coletor.py rodar-regras --empresas "$EMPRESAS" --captura "$CAPTURA" $EXTRA $DATA $SIMULAR "$AMBIENTE"
+
+  reavaliacao_pos_ia:
+    # Nota depois da IA assistida, pela régua da carteira (RAD-108). Sem IA, sem coleta e sem agente. DESLIGADA enquanto a
+    # variável RADAR_REAVALIACAO_POS_IA não for `ligada`; é independente de RADAR_PRODUCAO e da coleta por regras:
+    # aproveita só o horário, para a análise feita durante o dia não esperar a manhã seguinte.
+    needs: [planejar, coletar]
+    if: ${{ always() && github.event_name == 'schedule' && vars.RADAR_REAVALIACAO_POS_IA == 'ligada' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    # uma de cada vez entre as duas agendas; a reserva no banco impede nota repetida de qualquer forma
+    concurrency:
+      group: reavaliacao-pos-ia-${{ matrix.empresa }}
+      cancel-in-progress: false
+    strategy:
+      fail-fast: false
+      matrix:
+        empresa: [MINERAMINAS, PODERMINAS]   # sem a variável RADAR_EMPRESA_ID_<EMPRESA>, não lê nem grava nada
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install -r coletores/m8_acidentes/requirements.txt
+      - name: Testes da reavaliação
+        working-directory: coletores/comum
+        run: python -m unittest test_reavaliacao_pos_ia -v
+      - name: Reavaliar as análises concluídas
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          RADAR_EMPRESA_ID: ${{ vars[format('RADAR_EMPRESA_ID_{0}', matrix.empresa)] }}
+          RADAR_REAVALIACAO_POS_IA: ${{ vars.RADAR_REAVALIACAO_POS_IA }}
+        run: python coletores/comum/reavaliacao_pos_ia.py
