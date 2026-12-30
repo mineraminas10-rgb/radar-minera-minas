@@ -47,6 +47,11 @@ Deno.test('régua: fato tratado com número de fora só informa o número', () =
   assertEquals(conferirRegua(boa(), d), [{ criterio: 'numero_fora_do_texto', detalhe: '[1] 7,20' }]);
 });
 
+Deno.test('régua: falar da multa não cobre a redução da validade da mesma evidência', () => {
+  const d = { ...dossie, evidencias: [ev(1, 'Pela multa, considera-se a redução de 2 (dois) anos na licença.')] };
+  assertEquals(conferirRegua(boa(), d).map((x) => x.criterio).includes('fato_material_omitido'), true);
+});
+
 Deno.test('régua: número parecido não conta como o número da evidência', () => {
   const a = boa(); a.proposta_abordagem.rascunho_pre_release = a.proposta_abordagem.rascunho_pre_release!.replace('40 pessoas', '1.40 pessoas');
   assert(criterios(a).includes('fato_material_omitido'));

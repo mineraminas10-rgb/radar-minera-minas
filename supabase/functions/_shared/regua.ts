@@ -43,10 +43,14 @@ export function classeDeclarada(justificativa: string): Classe | null {
   return m ? ((m[2]?.toLowerCase() ?? 'rotina') as Classe) : null;
 }
 
+// Estes não se confundem com outro fato da mesma evidência: se estão nela, têm de estar no texto.
+const PROPRIOS = ['espécie ameaçada', 'redução da validade', 'pessoas removidas'];
+
 // Um fato material está tratado quando o texto fala do mesmo tipo de fato e, se a evidência traz quantidades, cita ao menos uma delas.
 const tratado = (texto: string, trecho: string) => {
   const nums = quantidades(trecho);
-  return tipos(trecho).some((x) => tipos(texto).includes(x)) && (nums.length === 0 || nums.some((n) => temNumero(texto, n)));
+  const tem = tipos(texto);
+  return tipos(trecho).some((x) => tem.includes(x)) && tipos(trecho).every((x) => !PROPRIOS.includes(x) || tem.includes(x)) && (nums.length === 0 || nums.some((n) => temNumero(texto, n)));
 };
 
 export function conferirRegua(a: Analise, d: Dossie): Achado[] {
