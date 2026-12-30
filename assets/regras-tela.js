@@ -247,6 +247,7 @@ async function formulario(onde, r) {
       <div class="row3">${campoTxt('tipo_evento', 'Tipo de evento', ev.tipo_evento, 'minúsculas e _')}${campoTxt('titulo', 'Título do evento', ev.titulo, 'use {campo}')}${campoTxt('url', 'Endereço oficial do evento', ev.url)}</div>
       ${area('mapa', 'Preenchimento do evento (campo do evento = campo lido)', pares(ev.mapa))}${area('fixos', 'Valores fixos do evento (campo do evento = texto)', pares(ev.fixos))}
       ${campoTxt('base', 'Pontos de partida (0 a 100)', cfg.pontuacao.base || 0)}
+      ${area('impacto', 'Nota pelo impacto comprovado (JSON, opcional)', cfg.pontuacao.impacto ? bonito(cfg.pontuacao.impacto) : '', 'Preenchido, só pontua o fato cuja consequência o texto da fonte comprova; os demais pontos viram ajuste e o ponto de partida fica em zero.', 120)}
       ${LISTAS.map(([k, t, v]) => `<fieldset><legend>${t}</legend><div data-cond="${k}">${(((k === 'incluir' || k === 'excluir') ? cfg.filtros[k] : cfg.pontuacao[k]) || []).map(i => linhaCond(k, i, v)).join('')}</div><button class="smallBtn" type="button" data-mais="${k}">+ critério</button></fieldset>`).join('')}
       <div class="row3"><div class="field"><label>Entra na fila com status</label><select data-c="status">${['em_apuracao', 'novo', 'rascunho'].map(s => `<option ${cfg.encaminhamento.status_inicial === s ? 'selected' : ''}>${s}</option>`).join('')}</select></div>
         <div class="field"><label>Prioridades que vão para a fila</label>${['A', 'B', 'C', 'D'].map(p => `<label style="display:inline-flex;gap:4px;margin-right:10px"><input type="checkbox" data-prio="${p}" ${cfg.encaminhamento.prioridades_fila.includes(p) ? 'checked' : ''}>${p}</label>`).join('')}</div>
@@ -285,6 +286,7 @@ async function formulario(onde, r) {
       if (c('janela_campo').value.trim()) n.filtros.janela = { incluir_futuro: true, ...(j || {}), campo: c('janela_campo').value.trim(), dias_atras: inteiro(c('janela_dias').value), sem_data: c('janela_sem').value };
       n.evento = { tipo_evento: c('tipo_evento').value.trim(), titulo: c('titulo').value.trim(), mapa: paresDe('mapa', 'Preenchimento do evento'), fixos: paresDe('fixos', 'Valores fixos'), ...(c('url').value.trim() ? { url: c('url').value.trim() } : {}) };
       n.pontuacao = { base: Number(c('base').value), ...Object.fromEntries(['gatilhos', 'redutores', 'tetos', 'pisos'].map(k => [k, lista(k)])) };
+      if (c('impacto').value.trim()) n.pontuacao.impacto = jsonDe('impacto', 'Nota pelo impacto comprovado');
       n.encaminhamento = { status_inicial: c('status').value, revisao_inicial: 'Pendente', prioridades_fila: ['A', 'B', 'C', 'D'].filter(p => form.querySelector(`[data-prio="${p}"]`).checked), ia: c('ia').value };
     }
     return n;

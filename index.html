@@ -3059,9 +3059,9 @@ const PILOTO_MAX = 100;
 const PILOTO_RECENTES = 250; // eventos mais recentes listados; consulta aceita a
 const PILOTO_EXTRAS_MAX = 100; // IDs manuais
 const PILOTO_CODIGO_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{2,79}$/;
-const PILOTO_MODULOS = ['M6_outorgas', 'M8_acidentes_ambientais', 'M9A_anm_movimentacoes'];
+const PILOTO_MODULOS = ['M6_outorgas', 'M7_copam_cmi', 'M8_acidentes_ambientais', 'M9A_anm_movimentacoes'];
 // V6: o texto editorial é o da carteira do evento (tabela carteira_ia); no código fica só o contrato técnico
-const PILOTO_PROMPT = { m6: 'M6_ANALISE_EDITORIAL_V6', m8: 'M8_ANALISE_EDITORIAL_V6', m9a: 'M9A_ANALISE_EDITORIAL_V6' };
+const PILOTO_PROMPT = { m6: 'M6_ANALISE_EDITORIAL_V6', m7: 'M7_ANALISE_EDITORIAL_V6', m8: 'M8_ANALISE_EDITORIAL_V6', m9a: 'M9A_ANALISE_EDITORIAL_V6' };
 // recusas que interrompem o lote inteiro (as demais só encerram aquele caso — e nunca há nova tentativa)
 const PILOTO_FATAIS = ['api_pausada', 'api_nao_configurada', 'credencial_ausente', 'modelo_nao_definido', 'modelo_sem_preco', 'limite_atingido',
   'limite_ia_do_lote', 'limite_ia_zero', 'usar_api_real_desligado', 'sem_permissao', 'nao_autenticado', 'trocar_senha', 'erro_provider', 'operacao_desconhecida', 'prompt_desconhecido', 'prompt_fora_da_carteira'];
@@ -3070,7 +3070,7 @@ const PILOTO_SECOES = [['fato_confirmado', 'Fato confirmado'], ['contexto_docume
 const pilotoState = { dados: null, itens: [], sel: new Set(), rodando: false, usarReal: true, limite: PILOTO_MAX, loteId: null, resultado: null, extras: [], extrasMsg: '' };
 
 const moduloCurtoUI = m => { const x = /^(M\d+[A-Z]?)_/.exec(String(m || '')); return x ? x[1].toLowerCase() : ''; };
-const rotuloModulo = m => ({ m6: 'M6', m8: 'M8', m9a: 'M9A' }[moduloCurtoUI(m)] || String(m || '—'));
+const rotuloModulo = m => ({ m6: 'M6', m7: 'M7', m8: 'M8', m9a: 'M9A' }[moduloCurtoUI(m)] || String(m || '—'));
 const ptStatusIa = { sucesso: 'Concluída', erro: 'Com erro', pendente: 'Pendente', bloqueado_limite: 'Bloqueada (limite)', bloqueado_config: 'Bloqueada (configuração)', bloqueado_pre_ia: 'Dispensada (pré-IA)', reutilizado: 'Reaproveitada' };
 const ptMotivoDispensa = {
   registro_identico: 'registro idêntico', hash_igual_ultimo_sucesso: 'mesma entrada já analisada', republicacao_literal: 'republicação literal',
@@ -3177,6 +3177,33 @@ async function adminPiloto(){
   } catch (e) { if (meu === adminState.seq) body.innerHTML = '<div class="empty">Não consegui carregar a operação assistida: ' + esc(e.message) + (e.code ? ' (' + esc(e.code) + ')' : '') + '</div>'; }
 }
 
+// M7: a pessoa lê o PDF que o coletor já ligou ao evento e copia o que ele prova. O banco confere processo, data e origem; nada vai para a IA aqui.
+async function m7ProvaAbrir(botao){
+  const id = botao.dataset.m7prova; const celula = botao.parentElement; botao.disabled = true;
+  const { data, error } = await sb.rpc('m7_documentos_do_item', { p_event_id: id });
+  if (error) { botao.disabled = false; celula.insertAdjacentHTML('beforeend', `<div class="sub">${esc(error.code === 'PGRST202' ? 'O registro de prova ainda não foi instalado no banco.' : error.message)}</div>`); return; }
+  const docs = data || [];
+  if (!docs.length) { celula.insertAdjacentHTML('beforeend', '<div class="sub">O coletor ainda não ligou a este evento nenhum parecer ou decisão do Copam. Só a pauta não prova o fato.</div>'); return; }
+  const f = document.createElement('form'); f.style.marginTop = '6px';
+  f.innerHTML = `<label class="sub">Documento<select name="doc">${docs.map((d, n) => `<option value="${esc(d.id)}">${d.tipo === 'decisao_copam' ? 'Decisão' : 'Documento do item'} ${n + 1}${d.provas ? ' (já tem prova)' : ''}</option>`).join('')}</select></label>
+    <a class="sub" name="abrir" target="_blank" rel="noopener">Abrir o PDF</a>
+    <label class="sub">O que ele prova<select name="campo"><option value="parecer_item_material">Parecer técnico sobre este item</option><option value="decisao_item_copam">Decisão do Copam sobre este item</option></select></label>
+    <label class="sub">Data do documento<input type="date" name="data" required></label>
+    <label class="sub">Página<input type="text" name="pagina" required maxlength="40"></label>
+    <label class="sub">Trecho que cita o processo<input type="text" name="ident" required maxlength="300"></label>
+    <label class="sub">Trecho literal que prova o fato<textarea name="trecho" required minlength="20" maxlength="1500" rows="3"></textarea></label>
+    <button class="smallBtn" type="submit">Salvar prova</button><div class="sub" role="status"></div>`;
+  const link = f.querySelector('a'); const atual = () => docs.find(d => d.id === f.doc.value);
+  const trocar = () => { link.href = atual().url; f.data.value = atual().data_documento || ''; }; f.doc.addEventListener('change', trocar); trocar();
+  f.addEventListener('submit', async ev => {
+    ev.preventDefault(); const aviso = f.querySelector('[role=status]'); const salvar = f.querySelector('button'); salvar.disabled = true; aviso.textContent = 'Salvando…';
+    const r = await sb.rpc('m7_prova_do_item_registrar', { p_event_id: id, p_documento_id: f.doc.value, p_campo: f.campo.value, p_data_documento: f.data.value, p_pagina: f.pagina.value, p_trecho: f.trecho.value, p_identificacao: f.ident.value });
+    if (r.error) { salvar.disabled = false; aviso.textContent = 'Não foi salvo: ' + r.error.message; return; }
+    adminPiloto();
+  });
+  celula.appendChild(f);
+}
+
 function pilotoDesenhar(){
   const body = document.getElementById('adminBody'); const d = pilotoState.dados; const cfg = d.cfg; const preco = d.preco;
   const pronta = !!(cfg && cfg.ativo && cfg.modelo_padrao && preco);
@@ -3189,7 +3216,7 @@ function pilotoDesenhar(){
       <td>${esc(rotuloModulo(e.modulo))}</td><td>${esc((e.titulo_fato || e.id_evento).slice(0, 80))}<br><span class="sub">${esc(e.id_evento)} · ${esc(e.municipio || '')}${i.extra ? ' · incluído pelo código' : ''}</span></td>
       <td>${sc ? esc(sc.score_relevancia ?? '—') + ' / ' + esc(sc.prioridade || '—') + '<br><span class="sub">' + esc(sc.estagio || '') + (sc.versao_score ? ' · ' + esc(sc.versao_score) : '') + '</span>' : '—'}</td>
       <td>${atualidadeUI(el.atualidade)}</td>
-      <td><b>${esc(estado)}</b><br><span class="sub">${porque}</span></td></tr>`;
+      <td><b>${esc(estado)}</b><br><span class="sub">${porque}</span>${(el.motivos_dispensa || []).includes('bloqueado_por_falta_de_documento') && moduloCurtoUI(e.modulo) === 'm7' ? `<br><button class="smallBtn" type="button" data-m7prova="${esc(e.id)}">Registrar prova do item</button>` : ''}</td></tr>`;
   };
   body.innerHTML = `
     <div class="card"><strong>Operação assistida — análise editorial por IA (manual)</strong>
@@ -3203,7 +3230,7 @@ function pilotoDesenhar(){
         <div style="display:flex;gap:6px"><input type="text" id="pilCodigo" autocomplete="off" spellcheck="false" placeholder="id_evento"><button class="smallBtn" id="pilIncluir" type="button">Incluir</button></div>
         <div class="sub" id="pilCodigoMsg">${esc(pilotoState.extrasMsg || '')}</div></div>
       <div style="overflow-x:auto"><table class="miniTable"><thead><tr><th></th><th>Módulo</th><th>Evento</th><th>Score / prioridade (antes da IA)</th><th>Atualidade</th><th>Elegibilidade</th></tr></thead><tbody>
-      ${pilotoState.itens.map(linha).join('') || '<tr><td colspan="6" class="empty">Nenhum evento M6/M8/M9A nesta empresa.</td></tr>'}</tbody></table></div>
+      ${pilotoState.itens.map(linha).join('') || '<tr><td colspan="6" class="empty">Nenhum evento M6/M7/M8/M9A nesta empresa.</td></tr>'}</tbody></table></div>
     </div>
     <div class="card"><strong>2. Parâmetros e confirmação</strong>
       <div class="field"><label><input type="checkbox" id="pilReal"${pilotoState.usarReal ? ' checked' : ''}> usar_api_real (desmarcado = nenhuma chamada paga; só registra o bloqueio)</label></div>
@@ -3228,6 +3255,7 @@ function pilotoDesenhar(){
   };
   body.onclick = ev => {
     const t = ev.target;
+    if (t.dataset && t.dataset.m7prova) { m7ProvaAbrir(t); return; }
     if (t.dataset && t.dataset.pil !== undefined) {
       if (t.checked) { if (pilotoState.sel.size >= PILOTO_MAX) { t.checked = false; } else pilotoState.sel.add(t.dataset.pil); } else pilotoState.sel.delete(t.dataset.pil);
       plano();
@@ -3252,7 +3280,7 @@ function pilotoDesenhar(){
       const faltam = bruto.filter(c => !achados.has(c));
       const naoExec = pilotoState.itens.filter(i => i.extra && bruto.includes(i.ev.id_evento) && !i.executavel).map(i => i.ev.id_evento);
       const msgs = [];
-      if (faltam.length) msgs.push('Não encontrado nesta empresa (M6/M8/M9A): ' + faltam.join(', ') + '.');
+      if (faltam.length) msgs.push('Não encontrado nesta empresa (M6/M7/M8/M9A): ' + faltam.join(', ') + '.');
       if (naoExec.length) msgs.push('Incluído, mas não elegível agora: ' + naoExec.join(', ') + ' (veja o motivo na lista).');
       pilotoState.extrasMsg = msgs.join(' ');
       const m = document.getElementById('pilCodigoMsg'); if (m) m.textContent = pilotoState.extrasMsg;

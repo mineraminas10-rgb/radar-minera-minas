@@ -209,6 +209,16 @@ def _url_e_parametros(url: str) -> tuple:
 _RE_MARCACAO = re.compile(r"</?[a-zA-Z][^>]*>")
 
 
+def _recortar(campos: Dict[str, Any], recortes: Dict[str, Any]) -> Dict[str, Any]:
+    """Fica só a parte do campo que a expressão da regra pede (o dia de uma data, o número de um código)."""
+    achados = {n: p.search(str(campos[n])) if campos.get(n) not in (None, "") else None for n, p in recortes.items()}
+    return {**campos, **{n: a.group(1).strip() if a and a.group(1) else None for n, a in achados.items()}}
+
+
+def _recortes(captura: dict) -> Dict[str, Any]:
+    return {n: re.compile(p) for n, p in (captura.get("recortes") or {}).items()}
+
+
 def _json_listagem(captura: dict, url_fonte: str, acessador) -> Captura:
     url, params_url = _url_e_parametros(captura.get("url") or url_fonte)
     params = {**params_url, **(captura.get("parametros") or {})}
@@ -218,7 +228,7 @@ def _json_listagem(captura: dict, url_fonte: str, acessador) -> Captura:
     alvo = corpo if pag.get("onde") == "corpo" else params
     numero, passo = pag.get("inicio", 1), pag.get("passo", 1)
     maximo = pag.get("max_paginas", MAX_PAGINAS_PADRAO) if pag else 1
-    saida, primeira_anterior = Captura(), None
+    saida, primeira_anterior, recortes = Captura(), None, _recortes(captura)
     for _ in range(maximo):
         if pag:
             alvo[pag["campo"]] = numero
@@ -240,7 +250,7 @@ def _json_listagem(captura: dict, url_fonte: str, acessador) -> Captura:
             campos = _campos(i, captura["campos"])
             if captura.get("elemento"):   # lista tirada de página: o texto pode vir com a marcação do destaque da busca
                 campos = {k: _RE_MARCACAO.sub("", v) if isinstance(v, str) else v for k, v in campos.items()}
-            saida.registros.append(Registro(campos, doc, r.registro["hash"], _trecho(i)))
+            saida.registros.append(Registro(_recortar(campos, recortes), doc, r.registro["hash"], _trecho(i)))
         if not pag:
             return saida
         if not lista:
@@ -410,7 +420,7 @@ def _html_lista(captura: dict, url_fonte: str, acessador, hoje: Optional[date] =
     from motor_regras import data as ler_data
     pag, saida = captura.get("pagina") or {}, Captura()
     parar, formulario = pag.get("parar_antes_de"), captura.get("metodo") == "POST"
-    recortes = {n: re.compile(p) for n, p in (captura.get("recortes") or {}).items()}
+    recortes = _recortes(captura)
     for endereco in dict.fromkeys([captura.get("url") or url_fonte, *(captura.get("mais_urls") or [])]):
         url, params_url = _url_e_parametros(endereco)
         params, corpo = {**params_url, **(captura.get("parametros") or {})}, dict(captura.get("corpo") or {})
@@ -434,10 +444,7 @@ def _html_lista(captura: dict, url_fonte: str, acessador, hoje: Optional[date] =
                 raise ErroAdaptador(f"nenhum item em {captura['item']!r} na página {url}: {motivo}")
             doc, lidos = r.registro.get("url_requisitada") or url, []
             for i in itens:
-                campos = {n: _campo_html(i, c, r.url_final or url) for n, c in captura["campos"].items()}
-                for n, padrao in recortes.items():
-                    achado = padrao.search(campos[n] or "")
-                    campos[n] = achado.group(1).strip() if achado and achado.group(1) else None
+                campos = _recortar({n: _campo_html(i, c, r.url_final or url) for n, c in captura["campos"].items()}, recortes)
                 lidos.append(Registro(campos, doc, r.registro["hash"], " ".join(i.get_text(" ").split())))
             if all(v in (None, "") for x in lidos for v in x.campos.values()):
                 raise ErroAdaptador(f"os itens de {url} vieram sem nenhum dos campos: o formato da fonte mudou?")

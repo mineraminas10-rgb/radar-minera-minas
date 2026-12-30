@@ -290,6 +290,10 @@ async function executarIAInterno(
     if (!modEv) throw new HttpError(400, 'modulo_nao_suportado', 'Este módulo não participa da operação assistida.');
     if (modulo && modulo !== modEv) throw new HttpError(400, 'modulo_incompativel_com_evento', 'O módulo informado não é o do evento.');
     modulo = modEv;
+    // M7 é inicialmente assistido/manual: a fila automática não pode consumir seu orçamento.
+    if (modEv === 'm7' && opts.automatica) {
+      throw new HttpError(409, 'm7_somente_assistida', 'M7 exige seleção e liberação humanas no piloto.');
+    }
     if (promptReg && promptReg.modulo !== modEv) throw new HttpError(400, 'prompt_incompativel', 'O prompt não pertence ao módulo do evento.');
     if (elig.execucao_criacao_id && consultaId !== elig.execucao_criacao_id) {
       throw new HttpError(400, 'execucao_nao_e_a_do_evento', 'execucao_id deve ser a execução que criou o evento.');
@@ -300,6 +304,11 @@ async function executarIAInterno(
     versaoRegra = `${elig.regra_pre_ia ?? 'PRE_IA'}:${elig.score_antes?.versao_score ?? 'SEM_SCORE'}`.slice(0, 59);
     // o servidor decide a elegibilidade; o navegador só pode ADICIONAR motivos de dispensa, nunca remover
     const srv: Record<string, boolean> = { ...(elig.flags ?? {}) };
+    // A evidência que liberou o M7 precisa estar também no dossiê efetivamente enviado (limite de 12).
+    // O marcador só vem de prova documental específica do item, nunca de uma agenda genérica.
+    if (modEv === 'm7' && !dos.evidencias.some(e => ['parecer_item_material', 'decisao_item_copam'].includes(e.campo ?? '') && !!e.pagina_secao?.trim() && !!e.trecho?.trim())) srv.bloqueado_por_falta_de_documento = true;
+    // Não interprete um falso sem motivo conhecido como permissão de chamada do M7.
+    if (modEv === 'm7' && elig.elegivel !== true && !CAMPOS_PRE_IA.some(k => srv[k] === true)) srv.fora_de_escopo = true;
     preIa = { ...preIa, ...srv } as PreIa;
   }
   // --- PROMPT DA CARTEIRA: o texto editorial é o da versão vigente em carteira_ia; sem ele, a chamada é recusada ---

@@ -49,7 +49,8 @@ class TestParidadeJs(unittest.TestCase):
         sorteio = random.Random(26)
         valores = [None, "", " ", 0, 7, 1500000, 12000000.5, "1.234.567,89", "R$ 10,00", "2026-12-20", "20/11/2026", "20270105", "31/02/2026",
                    1766534400000, "1631", "1", True, "Alienação de bens", "OBRA de concessão mineral", "manobra", "17.316.563/0001-96",
-                   "ção ã Ê x" * 20, "123/2026", "retirada_pauta", "RQN 1845/2023", "Ata da comissão"]
+                   "ção ã Ê x" * 20, "123/2026", "retirada_pauta", "RQN 1845/2023", "Ata da comissão",
+                   "Causou contaminação do rio e deixou feridos", "risco de rompimento da barragem", "vistoria sem dano_ambiental", "Interrupção do abastecimento de água; multa por poluição"]
         casos = []
         for cfg in (c for c in sementes() if regras_config.CATALOGO[c["adaptador"]]["tipo"] == "generico"):
             campos = sorted(motor_regras.campos_lidos(cfg))

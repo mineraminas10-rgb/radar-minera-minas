@@ -75,7 +75,7 @@ class Mem implements Repo {
   reais() { return this.linhas.filter((l) => ['pendente', 'sucesso', 'erro'].includes(l.status)); }
 }
 
-function novoEvento(m: Mem, n: number, mod: 'M6_outorgas' | 'M8_acidentes_ambientais' | 'M9A_anm_movimentacoes', over: Partial<Elegibilidade> = {}) {
+function novoEvento(m: Mem, n: number, mod: 'M6_outorgas' | 'M7_copam_cmi' | 'M8_acidentes_ambientais' | 'M9A_anm_movimentacoes', over: Partial<Elegibilidade> = {}) {
   const id = uid(n);
   const elig: Elegibilidade = {
     encontrado: true, event_id: id, empresa_id: EMP, modulo: mod, id_evento: `ev-${n}`, execucao_criacao_id: EXEC, status_editorial: 'em_apuracao',
@@ -90,6 +90,7 @@ function novoEvento(m: Mem, n: number, mod: 'M6_outorgas' | 'M8_acidentes_ambien
       { n: 2, campo: 'empresa', tipo: 'fato', trecho: 'GSM Mineração Ltda', pagina_secao: null },
     ],
   };
+  if (mod === 'M7_copam_cmi') dos.evidencias[0] = { ...dos.evidencias[0], campo: 'parecer_item_material', pagina_secao: 'p. 1' };
   m.eventos.set(id, { elig, dos });
   return id;
 }
@@ -520,4 +521,49 @@ Deno.test('atualidade: o painel recebe classe e data do fato', async () => {
   const r = await consultarElegibilidade(m, master, { empresa_id: EMP, event_ids: [id, id2] });
   assertEquals((r.itens[0] as { atualidade: unknown }).atualidade, at);
   assertEquals((r.itens[1] as { atualidade: unknown }).atualidade, null);
+});
+
+// M7 reaproveita o contrato V6, a seleção humana e as mesmas travas do piloto.
+Deno.test('M7: usa prompt da carteira, mantém o lote e aceita dossiê confirmado', async () => {
+  const m = new Mem(); const id = novoEvento(m, 71, 'M7_copam_cmi');
+  const { deps, chamadas } = ambiente(m);
+  const r = await executarIA(deps, master, pedido(id, { modulo: 'm7', prompt: 'M7_ANALISE_EDITORIAL_V6' }));
+  assertEquals(r.status, 200); assertEquals(chamadas.length, 1);
+  assertEquals(m.pedidosConfig, [EMP + '|' + CART + '|m7']);
+  assertEquals(m.reais()[0].metadata?.lote_id, LOTE_PILOTO_ID);
+  assertEquals(m.reais()[0].versao_prompt, 'M7_ANALISE_EDITORIAL_V6+C3');
+});
+Deno.test('M7: pauta sem documento, evento antigo e elegibilidade falsa nunca chamam o provedor', async () => {
+  for (const flags of [{ bloqueado_por_falta_de_documento: true }, { fato_historico: true }, {}, { enriquecimento_ja_concluido: true }]) {
+    const m = new Mem(); const id = novoEvento(m, 72, 'M7_copam_cmi', { elegivel: false, flags: flags as Record<string, boolean> });
+    const { deps, chamadas } = ambiente(m);
+    await executarIA(deps, master, pedido(id, { modulo: 'm7', prompt: 'M7_ANALISE_EDITORIAL_V6' }));
+    assertEquals(chamadas.length, 0);
+  }
+});
+Deno.test('M7: ausência de prompt e tentativa de repetição não gastam tokens', async () => {
+  for (const ja of [false, true]) {
+    const m = new Mem(); if (!ja) m.configIa = null;
+    const id = novoEvento(m, 73, 'M7_copam_cmi', { ia_sucesso_previo: ja });
+    const { deps, chamadas } = ambiente(m);
+    await executarIA(deps, master, pedido(id, { modulo: 'm7', prompt: 'M7_ANALISE_EDITORIAL_V6' }));
+    assertEquals(chamadas.length, 0);
+  }
+});
+Deno.test('M7: rotina automática não pode chamar a IA', async () => {
+  const m = new Mem(); const id = novoEvento(m, 74, 'M7_copam_cmi');
+  const { deps, chamadas } = ambiente(m);
+  await assertRejects(() => executarIA(deps, master, pedido(id, { modulo: 'm7', prompt: 'M7_ANALISE_EDITORIAL_V6' }),
+    { automatica: { tarefa_id: uid(74), agente: 'teste', lote_id: LOTE_PILOTO_ID } }), Error, 'M7 exige seleção');
+  assertEquals(chamadas.length, 0);
+});
+
+Deno.test('M7: mesmo com gate positivo, agenda e evidência ausente do dossiê não liberam IA', async () => {
+  const m = new Mem(); const id = novoEvento(m, 75, 'M7_copam_cmi');
+  const d = m.eventos.get(id)!.dos;
+  d.evidencias[0].campo = 'decisao_da_reuniao_publicada';
+  const { deps, chamadas } = ambiente(m);
+  const r = await executarIA(deps, master, pedido(id, { modulo: 'm7', prompt: 'M7_ANALISE_EDITORIAL_V6' }));
+  assertEquals(r.body.code, 'pre_ia_bloqueado_por_falta_de_documento');
+  assertEquals(chamadas.length, 0);
 });

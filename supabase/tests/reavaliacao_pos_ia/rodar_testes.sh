@@ -22,7 +22,7 @@ $P -o /dev/null -f "$HERE/../producao_automatica/00_producao.sql"
 for m in 20270101_orcamento_ia 20270102_producao_automatica 20270103_indicadores_operacao 20270106_vinculo_na_producao; do $P -f "$MIG/$m.sql"; done
 $P -o /dev/null -f "$HERE/00_producao.sql"
 sed -n '/^create or replace function public.fila_decisao_score/,/^end \$\$;/p' "$FEITAS/20261129193000_score_prioriza_sem_excluir.sql" > "$TMP/fila.sql"; $P -f "$TMP/fila.sql"
-LOTE="20270107_reavaliacao_pos_ia 20270108_fila_e_estoque_pos_ia"
+LOTE="20270107_reavaliacao_pos_ia 20270108_fila_e_estoque_pos_ia 20270113_estoque_sem_fato_incompleto"
 foto() { $BIN/pg_dump -s | grep -v '^\\\(un\)\?restrict' | sort > "$1"; }
 foto "$TMP/antes.sql"
 for m in $LOTE; do $P -f "$MIG/$m.sql"; $P -f "$MIG/$m.sql"; done; echo "OK: migrações aplicadas duas vezes"
@@ -30,7 +30,7 @@ for m in $(echo $LOTE | tr ' ' '\n' | tac); do $P -f "$MIG/${m}_rollback.sql"; d
 diff "$TMP/antes.sql" "$TMP/volta.sql" && echo "OK: depois do rollback o esquema é idêntico" || { echo "FALHA: rollback deixou diferença"; exit 1; }
 for m in $LOTE; do $P -f "$MIG/$m.sql"; done
 $P -At -c "select 'FALHA: a instalação criou tarefa' from public.reavaliacoes_pos_ia limit 1"
-for c in ${CENARIOS:-generica m9a m8 estoque rodada}; do (cd "$HERE" && "$PYTHON" "cenarios_$c.py") || { echo "FALHA: cenarios_$c.py parou"; ERRO=1; }; done
+for c in ${CENARIOS:-generica m9a m8 estoque estoque_limpo rodada}; do (cd "$HERE" && "$PYTHON" "cenarios_$c.py") || { echo "FALHA: cenarios_$c.py parou"; ERRO=1; }; done
 if $P -f "$MIG/20270107_reavaliacao_pos_ia_rollback.sql" 2>"$TMP/rb"; then echo "FALHA: rollback apagou reavaliação registrada"; exit 1; else grep -q rollback_recusado "$TMP/rb" && echo "OK: rollback recusado com reavaliação registrada"; fi
 $P -At -F ' | ' -c "select case when ok then 'ok   ' else 'FALHA' end, nome, case when ok then '' else left(coalesce(detalhe,''), 900) end from t.res order by n"
 echo "== $($P -At -c "select count(*) from t.res") testes, $($P -At -c "select count(*) from t.res where not ok") falhas"
