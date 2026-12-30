@@ -3111,7 +3111,7 @@ function iaRespostaHTML(texto){
 }
 
 // Conferência automática da régua (licenciamento): o que o editor precisa olhar. Não muda nota nem status.
-const ptRegua = { classe_de_relevancia: 'Classe de relevância', nao_avaliavel_com_fato: 'Não avaliável, mas há fato material', fato_material_omitido: 'Fato material omitido', numero_fora_do_texto: 'Número da evidência que ficou fora (informativo)', rascunho_com_poucos_fatos: 'Rascunho com poucos fatos',
+const ptRegua = { prioridade_de_apuracao: 'Prioridade de apuração', classe_de_relevancia: 'Classe de relevância', nao_avaliavel_com_fato: 'Não avaliável, mas há fato material', fato_material_omitido: 'Fato material omitido', numero_fora_do_texto: 'Número da evidência que ficou fora (informativo)', rascunho_com_poucos_fatos: 'Rascunho com poucos fatos',
   abertura_burocratica: 'Abertura burocrática', linguagem_interna: 'Linguagem técnica ou interna', sem_rascunho: 'Sem rascunho', lacuna_sem_destino: 'Lacuna sem destino' };
 function iaReguaHTML(r){
   if (!Array.isArray(r)) return '';

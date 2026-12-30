@@ -46,6 +46,13 @@ export function classeDeclarada(justificativa: string): Classe | null {
 // Estes não se confundem com outro fato da mesma evidência: se estão nela, têm de estar no texto.
 const PROPRIOS = ['espécie ameaçada', 'redução da validade', 'pessoas removidas'];
 
+// Prioridade de apuração: o que investigar primeiro. É independente da relevância comprovada e da nota: nenhuma combinação entre as duas é erro.
+export type PrioridadeApuracao = 'alta' | 'média' | 'baixa';
+export function prioridadeDeApuracao(avaliacao: string): PrioridadeApuracao | null {
+  const m = /^\s*prioridade de apura[cç][aã]o: (alta|m[eé]dia|baixa)\./i.exec(avaliacao);
+  return m ? (m[1].toLowerCase().replace('e', 'é') as PrioridadeApuracao) : null;
+}
+
 // Um fato material está tratado quando o texto fala do mesmo tipo de fato e, se a evidência traz quantidades, cita ao menos uma delas.
 const tratado = (texto: string, trecho: string) => {
   const nums = quantidades(trecho);
@@ -65,6 +72,9 @@ export function conferirRegua(a: Analise, d: Dossie): Achado[] {
   if (!classe) falha('classe_de_relevancia', 'a justificativa não diz se a relevância é comprovada, potencial, indeterminada ou inexistente');
   else if (!PERMITIDAS[classe].includes(g!.classificacao)) falha('classe_de_relevancia', `relevância ${classe} não combina com ${g!.classificacao}`);
   if (g?.classificacao === 'NAO_AVALIAVEL' && materiais.length) falha('nao_avaliavel_com_fato', `há ${materiais.length} evidência(s) com fato material: ${materiais.map((e) => `[${e.n}]`).join(' ')}`);
+
+  if (!prioridadeDeApuracao(a.avaliacao_editorial.texto)) falha('prioridade_de_apuracao', 'a avaliação editorial não diz se a prioridade de apuração é alta, média ou baixa');
+  else if (a.avaliacao_editorial.texto.replace(/^[^.]*\./, '').trim().length < 40) falha('prioridade_de_apuracao', 'falta o motivo: magnitude do risco, alcance, urgência ou oportunidade');
 
   for (const e of materiais) {
     // só informa: nem todo número cabe no texto, mas o editor precisa saber qual ficou de fora

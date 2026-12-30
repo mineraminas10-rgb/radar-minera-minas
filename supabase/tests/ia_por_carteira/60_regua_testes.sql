@@ -6,3 +6,5 @@ select t.chk('régua: elegibilidade não muda', (select bool_and(public.ia_elegi
 select t.chk('dossiê: M1 traz órgão e data do documento', (select public.ia_dossie_evento(id) #>> '{evidencias,0,orgao}' = 'Feam' and public.ia_dossie_evento(id) #>> '{evidencias,0,data_documento}' is not null from public.events where id_evento = 'l-ok'));
 select t.chk('dossiê: sem órgão registrado, o campo não aparece', (select not (public.ia_dossie_evento(id) #> '{evidencias,0}' ? 'orgao') from public.events where id_evento = 'l-decisao'));
 select t.chk('dossiê: nos demais módulos a saída é idêntica', (select count(*) > 5 and bool_and(public.ia_dossie_evento(e.id) = r.d) from t.elig_regua r join public.events e using (id) where e.modulo::text !~ '^M[15]_'));
+select t.chk('régua: os quatro textos separam relevância comprovada de prioridade de apuração', (select count(*) = 4 from public.carteira_ia where vigente and versao = 2
+  and position('Relevância potencial.' in prompt ->> 'criterios') > 0 and position('Prioridade de apuração: alta.' in prompt ->> 'criterios') > 0 and position('nunca aumenta a classificação' in prompt ->> 'criterios') > 0));

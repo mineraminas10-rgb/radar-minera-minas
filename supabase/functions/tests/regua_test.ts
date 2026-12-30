@@ -1,8 +1,8 @@
 // (asserções mínimas locais, sem dependência de rede)
 function assert(c: unknown, msg = 'asserção falhou'): asserts c { if (!c) throw new Error(msg); }
 function assertEquals(a: unknown, b: unknown): void { if (JSON.stringify(a) !== JSON.stringify(b)) throw new Error(`${JSON.stringify(a)} != ${JSON.stringify(b)}`); }
-import { classeDeclarada, conferirRegua } from '../_shared/regua.ts';
-import { montarEntrada } from '../_shared/analise.ts';
+import { classeDeclarada, conferirRegua, prioridadeDeApuracao } from '../_shared/regua.ts';
+import { montarEntrada, validarAnalise } from '../_shared/analise.ts';
 import type { Analise } from '../_shared/analise.ts';
 import type { Dossie } from '../_shared/types.ts';
 
@@ -15,7 +15,7 @@ const dossie: Dossie = {
 const boa = (): Analise => ({
   fato_confirmado: { texto: 'A vistoria achou duas cavernas.', citacoes: [1] }, contexto_documental: { texto: 'Contexto do processo.', citacoes: [4] },
   gatilho_pontuavel: { classificacao: 'MEDIA', categorias: ['dano_ambiental'], justificativa: 'Relevância comprovada. A vistoria registrou o achado.', citacoes: [1, 2] },
-  avaliacao_editorial: { texto: 'Interessa a quem mora perto.' }, hipotese_apuracao: { texto: 'Pode haver recurso.' },
+  avaliacao_editorial: { texto: 'Prioridade de apuração: média. Há dano registrado e o prazo de recurso está aberto; confirmar primeiro a área atingida.' }, hipotese_apuracao: { texto: 'Pode haver recurso.' },
   lacunas: ['Apurar com a empresa: se haverá recurso.'], perguntas_redacao: ['Haverá recurso?'],
   proposta_abordagem: { texto: 'Título: a\nSubtítulo: b\nAbordagem: c', rascunho_pre_release: 'Vistoria achou duas cavernas na área da mina. Houve supressão de 4,50 ha de mata, com multa. Em 2024, um deslizamento removeu 40 pessoas.' },
 });
@@ -33,6 +33,27 @@ Deno.test('régua: classe precisa ser dita e combinar com a classificação', ()
   a.gatilho_pontuavel!.justificativa = 'Relevância potencial. Falta o vínculo.'; assertEquals(criterios(a), []);
   a.gatilho_pontuavel!.classificacao = 'ALTA'; assertEquals(criterios(a), ['classe_de_relevancia']);
   assertEquals(classeDeclarada('Sem relevância material. Rotina.'), 'rotina');
+});
+
+Deno.test('régua: prioridade de apuração alta convive com relevância potencial e não libera classificação maior', () => {
+  const a = boa(); a.avaliacao_editorial.texto = a.avaliacao_editorial.texto.replace('média', 'alta');
+  a.gatilho_pontuavel!.justificativa = 'Relevância potencial. Falta o vínculo.'; assertEquals(criterios(a), []);
+  a.gatilho_pontuavel!.classificacao = 'ALTA'; assertEquals(criterios(a), ['classe_de_relevancia']);
+  const b = boa(); b.avaliacao_editorial.texto = b.avaliacao_editorial.texto.replace('média', 'baixa'); assertEquals(criterios(b), []);
+});
+
+Deno.test('régua: prioridade de apuração precisa existir e ter motivo', () => {
+  const a = boa(); a.avaliacao_editorial.texto = 'Interessa a quem mora perto.'; assertEquals(criterios(a), ['prioridade_de_apuracao']);
+  a.avaliacao_editorial.texto = 'Prioridade de apuração: alta.'; assertEquals(criterios(a), ['prioridade_de_apuracao']);
+  assertEquals(prioridadeDeApuracao('Prioridade de apuração: media. x'), 'média');
+});
+
+Deno.test('régua: a trava que proíbe a prioridade da fila aceita a prioridade de apuração', () => {
+  const entrada = montarEntrada(dossie); const a = boa();
+  a.proposta_abordagem.rascunho_pre_release = a.proposta_abordagem.rascunho_pre_release!.replace('Em 2024, um', 'Um');
+  assertEquals(validarAnalise(JSON.stringify(a), entrada, 4, true).erros, []);
+  a.avaliacao_editorial.texto += ' Fica na prioridade A.';
+  assertEquals(validarAnalise(JSON.stringify(a), entrada, 4, true).erros, ['atribui_score_ou_prioridade']);
 });
 
 Deno.test('régua: fato que some da resposta é apontado com o número da evidência', () => {
