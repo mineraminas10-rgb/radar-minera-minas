@@ -97,3 +97,29 @@ Deno.test('dossiê: órgão e data do documento entram só quando existem', () =
   assert(montarEntrada({ ...dossie, evidencias: [e] }).includes('[1] (c | fato | p. 1 | fonte: Feam | documento de 2026-12-17) texto'));
   assert(montarEntrada({ ...dossie, evidencias: [ev(1, 'texto')] }).includes('[1] (c | fato | p. 1) texto'));
 });
+
+Deno.test('trava de nota: citar índice oficial com as palavras da evidência passa; atribuir nota continua barrado', () => {
+  const d = { ...dossie, evidencias: [...dossie.evidencias, ev(5, 'Obteve-se uma nota final 100 no desempenho ambiental.')] };
+  const entrada = montarEntrada(d);
+  const nova = () => { const a = boa(); a.proposta_abordagem.rascunho_pre_release = a.proposta_abordagem.rascunho_pre_release!.replace('Em 2024, um', 'Um'); return a; };
+  const erros = (a: Analise, e = entrada) => validarAnalise(JSON.stringify(a), e, 5, true).erros;
+  const barrado = ['atribui_score_ou_prioridade'];
+  const a = nova(); a.contexto_documental.texto = 'O parecer registra nota final 100.'; assertEquals(erros(a), []);
+  assertEquals(erros(a, montarEntrada(dossie)).includes(barrado[0]), true);
+  a.contexto_documental.texto = 'O parecer registra nota final 10.'; assertEquals(erros(a), barrado);
+  a.contexto_documental.texto = 'O fato tem score 100.'; assertEquals(erros(a), barrado);
+  const b = nova(); b.avaliacao_editorial.texto += ' O fato merece nota final 100.'; assertEquals(erros(b), barrado);
+  const c = nova(); c.gatilho_pontuavel!.justificativa += ' Nota final 100.'; assertEquals(erros(c), barrado);
+});
+
+Deno.test('régua: prioridade alta sem urgência, categoria sem base, ato da empresa e siglas são apontados', () => {
+  const a = boa(); a.avaliacao_editorial.texto = 'Prioridade de apuração: alta. A urgência não está demonstrada, mas há divergência entre os documentos.';
+  assertEquals(criterios(a), ['prioridade_alta_sem_urgencia']);
+  a.avaliacao_editorial.texto = a.avaliacao_editorial.texto.replace('alta', 'média'); assertEquals(criterios(a), []);
+  a.gatilho_pontuavel!.categorias = ['impacto_social']; a.gatilho_pontuavel!.justificativa = 'Relevância comprovada. O documento não comprova dano à espécie nem impacto social.';
+  assertEquals(criterios(a), ['categoria_contradiz_motivo']);
+  const b = boa(); b.proposta_abordagem.texto = 'Título: Mineradora X abre consulta sobre mina\nSubtítulo: b'; assertEquals(criterios(b), ['ato_atribuido_a_empresa']);
+  b.proposta_abordagem.texto = 'Título: Semad abre prazo para pedir audiência\nSubtítulo: b'; assertEquals(criterios(b), []);
+  const c = boa(); c.proposta_abordagem.rascunho_pre_release += ' A modelagem indicou PTS e MP₁₀ acima do padrão.'; c.avaliacao_editorial.texto += ' O dossiê não mede isso.';
+  assertEquals(criterios(c), ['linguagem_interna', 'linguagem_interna']);
+});

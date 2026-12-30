@@ -178,7 +178,19 @@ export function validarAnalise(textoBruto: string, entradaTexto: string, nEviden
   }
 
   // A IA não atribui score/prioridade nem libera publicação.
-  const tudo = JSON.stringify(analise);
+  // Exceção: nota de índice oficial que está, com as mesmas palavras e o mesmo número, numa evidência (ex.: desempenho ambiental num parecer).
+  // Só vale nas seções factuais; "score" e a avaliação da própria IA continuam barrados.
+  const provas = (entradaTexto.split('EVIDÊNCIAS NUMERADAS')[1] ?? '').toLowerCase();
+  const semCitacaoOficial = (t: string) => t.replace(/\b(?:pontua[cç][aã]o|nota)\s*(?:final)?\s*[:=]?\s*\d+(?:[.,]\d+)*/gi, (m) => {
+    const alvo = m.replace(/\s+/g, ' ').toLowerCase().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    return new RegExp(`(?<![\\p{L}\\d])${alvo}(?![\\d]|[.,]\\d)`, 'u').test(provas) ? '' : m;
+  });
+  const tudo = JSON.stringify({
+    ...analise,
+    fato_confirmado: { texto: semCitacaoOficial(analise.fato_confirmado.texto) },
+    contexto_documental: { texto: semCitacaoOficial(analise.contexto_documental.texto) },
+    proposta_abordagem: { ...analise.proposta_abordagem, rascunho_pre_release: semCitacaoOficial(analise.proposta_abordagem.rascunho_pre_release ?? '') },
+  });
   if (/\b(score|pontua[cç][aã]o|nota)\s*(final|de relev[aâ]ncia)?\s*[:=]?\s*\d/i.test(tudo) || /\bprioridade\s*[:=]?\s*"?[ABCD]\b/.test(tudo)) {
     erros.push('atribui_score_ou_prioridade');
   }
