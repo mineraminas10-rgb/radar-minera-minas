@@ -161,9 +161,12 @@ def _traz_regua(bloco: Any) -> bool:
 
 def _tirar_opcionais(secao: str, corpo: dict) -> List[str]:
     """Blocos que só algumas carteiras usam: saem da comparação com a carta-base e passam pela conferência própria."""
+    import empresas
     import impacto_comunicado
+    import lista_apuracao
     erros = []
-    for caminho, conferir in ((impacto_comunicado.CAMINHO, impacto_comunicado.erros),):
+    nomes = [(f"modulos.{m}.identidade_empresas", lambda cfg, onde=f"modulos.{m}.identidade_empresas": empresas.erros(cfg, onde)) for m in ("M8", "M9A")]
+    for caminho, conferir in ((impacto_comunicado.CAMINHO, impacto_comunicado.erros), (lista_apuracao.CAMINHO, lista_apuracao.erros), *nomes):
         partes, alvo = caminho.split("."), {secao: corpo}
         for parte in partes[:-1]:
             alvo = alvo.get(parte) if isinstance(alvo, dict) else None

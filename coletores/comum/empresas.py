@@ -20,6 +20,18 @@ def _tokens(nome: Optional[str]) -> List[str]:
     return re.sub(r"[^\w\s]", " ", t).split()
 
 
+def _textos(v) -> bool:
+    return isinstance(v, list) and all(isinstance(t, str) and _tokens(t) for t in v)
+
+
+def erros(cfg, onde: str) -> List[str]:
+    """Conferência do bloco quando ele vem dentro de uma regra de carteira."""
+    if not isinstance(cfg, dict) or set(cfg) != {"ativo", "nomes"} or not isinstance(cfg["ativo"], bool) or not isinstance(cfg["nomes"], dict) or not cfg["nomes"]:
+        return [f"{onde}: precisa de ativo (verdadeiro ou falso) e nomes"]
+    return [f"{onde}.nomes.{k}: nome_exato e/ou comeca_com, listas de textos" for k, n in cfg["nomes"].items()
+            if not isinstance(n, dict) or not n or set(n) - {"nome_exato", "comeca_com"} or not all(_textos(v) for v in n.values()) or not any(n.values())]
+
+
 def do_modulo(tema: str, modulo: str) -> Optional[dict]:
     """{empresa: como o nome se escreve} quando a carta liga a conferência; None = nada muda."""
     cfg = cartas_config.opcional(tema, f"modulos.{modulo}.identidade_empresas")

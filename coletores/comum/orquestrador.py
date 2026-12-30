@@ -30,7 +30,9 @@ def conjunto_do_dia(sb, dia: date, empresas=None, incluir_status=()) -> Conjunto
     return c
 
 
-def filtrar(c: Conjunto, grupos: List[Grupo], captura: Optional[str], regra: Optional[str]) -> List[Grupo]:
+def filtrar(c: Conjunto, grupos: List[Grupo], captura: Optional[str], regra: Optional[str], adaptador: Optional[str] = None) -> List[Grupo]:
+    if adaptador:
+        grupos = [g for g in grupos if g.principal.adaptador == adaptador]
     if captura:
         grupos = [g for g in grupos if g.captura.startswith(captura) or g.leitura.startswith(captura)]
     if regra:
@@ -163,7 +165,8 @@ def _rodar_modulo(grupo: Grupo, c: Conjunto, ambiente: str, id_manifesto: str, s
 
 def rodar(sb, dia: date, ambiente: str, linha_de_comando: Callable, empresas=None, captura: Optional[str] = None,
           regra: Optional[str] = None, simular: bool = False, incluir_status=(), sessao=None,
-          chamar: Callable = subprocess.run, agora: Optional[datetime] = None, forcar: bool = False) -> dict:
+          chamar: Callable = subprocess.run, agora: Optional[datetime] = None, forcar: bool = False,
+          adaptador: Optional[str] = None) -> dict:
     """Roda as regras da vez. Falha de uma captura não impede as outras.
 
     Com `agora`, vale a agenda de cada regra (rondas, janela, intervalos): o que já foi lido na ronda não é lido de
@@ -175,7 +178,7 @@ def rodar(sb, dia: date, ambiente: str, linha_de_comando: Callable, empresas=Non
     if agora is not None and not simular:
         c.regras, decisoes = agendar(sb, c, agora, forcar)
     id_manifesto = regras_config.manifesto(c.regras)["id"]
-    grupos = filtrar(c, regras_config.agrupar(c.regras), captura, regra)
+    grupos = filtrar(c, regras_config.agrupar(c.regras), captura, regra, adaptador)
     resultados, preparados = [], set()
     with tempfile.TemporaryDirectory(prefix="radar-captura-") as cache:
         anterior = os.environ.get("RADAR_CACHE_CAPTURA")

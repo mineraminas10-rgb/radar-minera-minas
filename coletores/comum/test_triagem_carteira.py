@@ -146,6 +146,77 @@ class TestListaAApurar(unittest.TestCase):
         self.assertEqual((a["crit"], b["crit"], a["nota"] - b["nota"]), (70.0, 50.0, 1))
 
 
+def semente(arquivo, chave):
+    return next(r for r in json.loads(Path(RAIZ, "cartas", "regras", arquivo).read_text(encoding="utf-8"))["regras"] if (r.get("chave") or r["config"]["chave"]) == chave)
+
+
+def rodar_pela_regra(arquivo, chave, codigo):
+    """O mesmo código, com a carta que o orquestrador monta a partir da regra cadastrada."""
+    import gerar_sementes_regras as g, regras_config as rc
+    s, f = semente(arquivo, chave), semente("minera-minas.json", "descoberta-p1-p12")
+    r = rc.Regra("r1", s["versao"], "x", s["tipo_evento"], g.configuracao(s), {"id": "e"}, {"id": "c"}, {})
+    filtro = rc.Regra("f1", 1, "f", f["tipo_evento"], g.configuracao(f), {"id": "e"}, {"id": "c"}, {})
+    with tempfile.TemporaryDirectory() as d:
+        rc.materializar(r, [r, filtro], d)
+        p = subprocess.run([sys.executable, "-c", SEM_BANCO + codigo], cwd=os.path.join(RAIZ, "coletores", "m9a_movimentacoes"), capture_output=True, text=True,
+                           env={**os.environ, "RADAR_CARTAS_DIR": d, "RADAR_REGRA_ID": "r1", "RADAR_REGRA_VERSAO": str(s["versao"]), "PYTHONPATH": os.path.join(RAIZ, "coletores", "comum")})
+        if p.returncode:
+            raise AssertionError(p.stderr[-1500:])
+        return json.loads(p.stdout.strip().splitlines()[-1])
+
+
+NOVAS, ANTERIORES = "minera-minas-20270109-triagem-aprovada.json", "minera-minas-20261229-impacto-comprovado.json"
+
+
+class TestTriagemNasRegras(unittest.TestCase):
+    """As correções aprovadas em 30/12/2026 valem também quando a coleta é pela regra da carteira."""
+
+    def test_as_novas_versoes_so_acrescentam_os_blocos_aprovados(self):
+        import gerar_sementes_regras as g, regras_config as rc
+        for chave, versao, tema, mod, blocos in (("movimentacoes-anm", 6, "direitos-minerarios", "M9A", ("identidade_empresas", "encaminhamento.lista_a_apurar")),
+                                                 ("acidentes-semad", 4, "acidentes-ambientais", "M8", ("identidade_empresas",))):
+            nova, velha = semente(NOVAS, chave), semente(ANTERIORES, chave)
+            self.assertEqual((nova["versao"], velha["versao"]), (versao, versao - 1))
+            cfg, antes = g.configuracao(nova), g.configuracao(velha)
+            self.assertEqual(rc.erros_config(cfg), [])
+            aprovado = json.loads(Path(RAIZ, "cartas", "ajustes", f"{tema}.json").read_text(encoding="utf-8"))["modulos"][mod]
+            for b in blocos:
+                alvo, certo = cfg["modulos"][mod], aprovado
+                *meio, fim = b.split(".")
+                for k in meio:
+                    alvo, certo = alvo[k], certo[k]
+                self.assertEqual(alvo.pop(fim), certo[fim], b)
+            self.assertEqual(cfg, antes)        # régua, janela, filtro e termos iguais aos da versão anterior
+
+    def test_transferencia_fica_em_apuracao_com_nota_zero(self):
+        ligada = rodar("m9a_movimentacoes", lambda c: None, CASO_M9A)
+        r, v5 = rodar_pela_regra(NOVAS, "movimentacoes-anm", CASO_M9A), rodar_pela_regra(ANTERIORES, "movimentacoes-anm", CASO_M9A)
+        self.assertEqual({k: v["status"] for k, v in r.items()}, {k: v["status"] for k, v in ligada.items()})
+        self.assertEqual({(v["nota"], v["crit"]) for v in r.values()}, {(0.0, 0.0)})
+        self.assertEqual({v["status"] for v in v5.values()}, {"arquivado"})      # o que se perderia com a versão 5
+
+    def test_transferencia_a_apurar_tem_vaga_no_lote(self):
+        codigo = CASO_M9A.split("print(json.dumps(")[0] + """
+cfg = {"nome": "x", "bandas": {"A": 80.0, "B": 60.0, "C": 40.0}, "pesos": [], "criterios": {}}
+def pre(a):
+    p = m._preclassificar_carteira([a], cfg, criticidade_caso.criticidade_do_caso([a], regua.carregar("direitos-minerarios", "M9A"), date(2026, 12, 30)))
+    return [p["prioridade"], p["score"]]
+print(json.dumps([pre(ato()), pre(ato(data_evento="2026-06-01"))]))
+"""
+        for r in (rodar("m9a_movimentacoes", lambda c: None, codigo), rodar_pela_regra(NOVAS, "movimentacoes-anm", codigo)):
+            self.assertEqual(r, [["A", 0], ["D", 0]])
+
+    def test_bloco_errado_bloqueia_a_regra(self):
+        import copy, gerar_sementes_regras as g, regras_config as rc
+        cfg = g.configuracao(semente(NOVAS, "movimentacoes-anm"))
+        def estragar(f):
+            c = copy.deepcopy(cfg); f(c["modulos"]["M9A"]); return rc.erros_config(c)
+        for f in (lambda m: m["identidade_empresas"].pop("nomes"), lambda m: m["identidade_empresas"]["nomes"].update(vale={}), lambda m: m["identidade_empresas"]["nomes"].update(vale={"nome_exato": "vale"}),
+                  lambda m: m["encaminhamento"]["lista_a_apurar"].pop("texto"), lambda m: m["encaminhamento"]["lista_a_apurar"].update(atualidade_dias=0),
+                  lambda m: m["encaminhamento"]["lista_a_apurar"].update(exige_um_de=["porte"]), lambda m: m["encaminhamento"].update(lista_nova={})):
+            self.assertTrue(estragar(f))
+
+
 CASO_M6 = '''
 import json
 from unittest import mock
