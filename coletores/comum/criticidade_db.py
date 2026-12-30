@@ -19,11 +19,18 @@ versão, e a régua de uma carteira nunca refaz nota de outra versão, em nenhum
 import re
 from typing import Optional
 
+import regra_execucao
 from criticidade import ANTERIORES_AO_ACERVO, VERSAO_ACERVO, VERSOES_DE_ARQUIVO, ResultadoCriticidade
 
 
+MARCA_REAVALIACAO = "reavaliacao_pos_ia"      # em componentes: nota final escrita pela reavaliação (reavaliacao_pos_ia.py)
+
+
 def estagio_da_classificacao(res: ResultadoCriticidade) -> str:
-    """Só marca como final quando a classificação é avaliável e consolidada pela evidência."""
+    """Só marca como final quando a classificação é avaliável e consolidada pela evidência. Na régua de contexto, zero por
+    não saber a causa nem a consequência é zero preliminar: a relevância não foi demonstrada, nem afastada."""
+    if (res.contexto or {}).get("resultado") in ("indeterminado", "a_apurar"):
+        return "preliminar"
     return "final" if (res.avaliavel and res.evidencia_suficiente and not res.provisoria
                        and not res.nivel_potencial) else "preliminar"
 
@@ -46,6 +53,8 @@ def linha_score(event_id: str, res: ResultadoCriticidade, empresa_id: Optional[s
         "vigente": True,
         "estagio": estagio,
         "empresa_id": empresa_id,
+        # qual regra cadastrada deu esta nota; fora da rodada por regras não acrescenta nada
+        **regra_execucao.campos_da_regra(),
     }
 
 
@@ -80,6 +89,10 @@ def gravar_criticidade(sb, event_id: str, res: ResultadoCriticidade, empresa_id:
             and _mesma_classificacao(atual[0].get("componentes"), res)
             and atual[0].get("estagio") == estagio):
         return "inalterado"
+    # A coleta não lê os documentos que sustentaram a reavaliação: sem conclusão própria, não a desfaz.
+    # (No M8 a coleta lê a mesma revisão humana que a reavaliação usou: se a pessoa voltou atrás, a nota acompanha.)
+    if res.modulo == "M9A" and (res.contexto or {}).get("resultado") != "comprovado" and any((a.get("componentes") or {}).get(MARCA_REAVALIACAO) for a in atual):
+        return "preservado"
     outras = [a.get("versao_score") for a in atual if a.get("versao_score") != res.versao_regra]
     sobe_para_o_acervo = res.versao_regra == VERSAO_ACERVO and all(v in ANTERIORES_AO_ACERVO for v in outras)
     if outras and res.modulo == "M9A" and not sobe_para_o_acervo:

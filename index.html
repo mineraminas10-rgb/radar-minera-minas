@@ -548,6 +548,20 @@ function scoreParaRanking(vig){
 const SCORE_CORTE = 40;                         // limiar de prioridade; score baixo não exclui o assunto
 const NIVEIS_GATILHO_FORTE = ['CRITICO','ALTA','POTENCIAL_CRITICO_PENDENTE_EVIDENCIA','POTENCIAL_ALTA_PENDENTE_EVIDENCIA'];
 
+// O M8 e o M9A guardam duas notas vigentes: a de sinais do módulo (SCORE-*) e a da régua da carteira (CRIT-*).
+// Mesma ordem do banco (app_private.ordem_da_nota): decisão de uma pessoa, régua da carteira, demais; empate, a primeira.
+function notaVigente(scores){
+  const lista = scores || [], vigentes = lista.filter(s=>s.vigente);
+  const ordem = s => s.score_relevancia != null ? 0 : /^CRIT-/.test(s.versao_score || '') ? 1 : 2;
+  return vigentes.reduce((m,s)=> m && ordem(m) <= ordem(s) ? m : s, null) || lista[0];
+}
+
+// O que aconteceu com a nota depois da IA assistida. A IA nunca dá a nota: quem calcula é a régua da carteira.
+function estadoPosIa(situacao){
+  return ({ pendente:'reavaliação pendente', aguardando_evidencia:'aguardando comprovação do impacto', aguardando_regra:'aguardando vínculo com a regra da carteira',
+    recalculado:'score reavaliado pela regra da carteira', sem_alteracao:'nota preservada', falha_tecnica:'falha técnica na reavaliação' })[situacao] || 'reavaliação em estado desconhecido';
+}
+
 function decisaoScore(vig){
   const base = { score_valor:null, score_decisorio:false, score_estagio:null, score_versao:null, score_motivo:'PENDENTE_DE_SCORE' };
   if(!vig) return base;
@@ -1619,7 +1633,7 @@ async function carregarFila(){
     }
 
     filaData = (allEvents || []).map(e=>{
-      const vig = (e.event_scores||[]).find(s=>s.vigente) || (e.event_scores||[])[0];
+      const vig = notaVigente(e.event_scores);
       const item = montarItemFila(e, vig, fontesEventoPorId, regrasDb ? (regrasDb[e.id] || null) : null);
       if (fallbackRegras) { item.regrasOrigem = 'fallback'; item.regrasFallback = fallbackRegras; }
       return item;
@@ -1986,7 +2000,7 @@ function cardHTML(item){
       <span class="ind ind-entrada entradaTopo" title="Data e hora em que o assunto entrou no sistema"><span class="indLbl">Entrada</span><b>${esc(formatarEntradaSistema(e.created_at))}</b></span>
       <span class="ind ind-ined" title="Registro de publicação no Radar; não prova exclusividade, atualidade ou ausência de cobertura externa"><span class="indLbl">Publicação</span><b class="${item.ineditismo.inedito?'ined-sim':'ined-nao'}">${esc(item.ineditismo.texto)}</b></span>
       <span class="ind"><span class="indLbl">Status</span><span class="statusTag st-${e.status_editorial}">${STATUS_LABEL[e.status_editorial]||e.status_editorial}</span></span>
-      ${iaAnalisados[e.id] ? `<span class="statusTag seloIa" title="Análise de IA concluída em ${esc(formatarEntradaSistema(iaAnalisados[e.id]))}; o pré-release é independente, a relevância ainda depende da avaliação das evidências." style="background:#eef2ff;color:#3730a3;border:1px solid #c7d2fe">${temPre ? 'IA processada · pré-release salvo' : 'IA processada · sem pré-release salvo'}</span>` : ''}
+      ${iaAnalisados[e.id] ? `<span class="statusTag seloIa" title="Análise de IA concluída em ${esc(formatarEntradaSistema(iaAnalisados[e.id]))}; o pré-release é independente, a relevância ainda depende da avaliação das evidências." style="background:#eef2ff;color:#3730a3;border:1px solid #c7d2fe">${temPre ? 'IA assistida concluída · pré-release salvo' : 'IA assistida concluída · sem pré-release salvo'}</span>` : ''}
       <div class="grow"></div>
       <span class="sub">${esc(e.empresa||'')}${e.municipio?' · '+esc(e.municipio):''}</span>
     </div>
@@ -1999,8 +2013,8 @@ function cardHTML(item){
     ${sit.codigo==='FORA_DA_SELECAO_MANTIDO_POR_TRAVA' ? `<div class="avisoFila pendente">Decisão editorial já registrada. O score não altera esse status.</div>` : ''}
     ${sit.codigo==='SCORE_BAIXO_COM_GATILHO_FORTE' ? `<div class="avisoFila gatilho">Score abaixo do corte prioritário; caso mantido na fila para análise.</div>` : ''}
     ${sit.codigo==='PENDENTE_DE_SCORE' ? `<div class="avisoFila pendente">PENDENTE_DE_SCORE · sem score registrado; permanece na fila aguardando análise.</div>` : ''}
-    ${reavaliacoesPosIa[e.id] ? `<div class="avisoFila pendente">Reavaliação pós-IA: ${esc(({pendente:'aguardando executor',aguardando_regra:'aguardando régua vinculada',aguardando_evidencia:'aguardando comprovação',recalculado:'nota reavaliada pelas evidências',sem_alteracao:'nota preservada',falha_tecnica:'falha técnica; revisão necessária'})[reavaliacoesPosIa[e.id]] || 'estado a verificar')}</div>` : ''}
-    ${iaAnalisados[e.id] && !dec.score_decisorio ? `<div class="avisoFila pendente">IA processada não homologa o score. A relevância depende de evidência validada e da régua versionada da carteira.</div>` : ''}
+    ${reavaliacoesPosIa[e.id] ? `<div class="avisoFila pendente">IA assistida concluída · ${esc(estadoPosIa(reavaliacoesPosIa[e.id]))}</div>` : ''}
+    ${iaAnalisados[e.id] && !dec.score_decisorio ? `<div class="avisoFila pendente">IA assistida concluída não homologa o score. A relevância depende de evidência validada e da régua versionada da carteira.</div>` : ''}
     ${dec.score_valor === 0 && !dec.score_decisorio ? `<div class="sub">Zero preliminar: relevância ainda não demonstrada; não é descarte comprovado.</div>` : ''}
     <div class="titulo">${esc(e.titulo_fato || e.id_evento)}</div>
     ${(e.processo||e.tipo_evento||e.decisao||e.situacao_processual)?`<div class="sub">${[e.processo?('Processo: '+e.processo):'',e.tipo_evento?('Tipo: '+e.tipo_evento):'',e.decisao?('Decisão: '+e.decisao):'',e.situacao_processual?('Situação: '+e.situacao_processual):''].filter(Boolean).map(esc).join(' · ')}</div>`:''}
@@ -2223,7 +2237,7 @@ async function abrirDetalheCarteira(id){
   }
 
   const scores = (rScores.data || []).map(e=>{
-    const vig = (e.event_scores||[]).find(s=>s.vigente) || (e.event_scores||[])[0];
+    const vig = notaVigente(e.event_scores);
     return vig ? {
       titulo_fato: e.titulo_fato,
       score: scoreParaRanking(vig),

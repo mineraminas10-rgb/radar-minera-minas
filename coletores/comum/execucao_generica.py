@@ -35,6 +35,7 @@ from regras_config import Grupo, Regra
 VERSAO_COLETOR = "regras-v0.1"
 CAMPO_VIGIADO = "campos_vigiados"
 MAX_TRECHO = 4000
+MAX_PROVA = 60000      # a prova dos campos da régua não pode ser cortada: ato do Diário Oficial passa fácil de 4 mil letras
 CONTAGENS = ("novos", "atualizados", "identicos", "duplicatas_bloqueadas", "descartados")
 
 
@@ -165,8 +166,9 @@ def _documento(sb, regra: Regra, event_id: str, reg: adaptadores.Registro) -> st
 
 
 def _evidencia(sb, regra: Regra, event_id: str, doc_id: str, campo: str, trecho: str, impressao: str) -> None:
+    limite = MAX_PROVA if campo == reavaliacao_pos_ia.CAMPO_PROVA else MAX_TRECHO
     sb.table("evidencias").insert({
-        "event_id": event_id, "documento_id": doc_id, "trecho_literal": trecho[:MAX_TRECHO], "campo_sustentado": campo,
+        "event_id": event_id, "documento_id": doc_id, "trecho_literal": trecho[:limite], "campo_sustentado": campo,
         "hash_evidencia": impressao, "tipo_afirmacao": "fato", "metodo_extracao": f"regra:{regra.adaptador}",
         "data_hora_consulta": datetime.now(timezone.utc).isoformat(), "empresa_id": regra.empresa["id"]}).execute()
 
@@ -211,7 +213,7 @@ def _provar(sb, regra: Regra, event_id: str, reg, a: motor_regras.Avaliacao, ja_
             prova = reavaliacao_pos_ia.prova_campos(regra.config, regra.id, regra.versao,
                                                   reg.campos, a.id_evento, reg.hash_documento)
             trecho = json.dumps(prova, ensure_ascii=False, sort_keys=True, default=str)
-            if len(trecho) <= MAX_TRECHO and sem_cpf(trecho, regra, reg.campos) == trecho:
+            if len(trecho) <= MAX_PROVA and sem_cpf(trecho, regra, reg.campos) == trecho:
                 impressao = hashlib.sha256(trecho.encode("utf-8")).hexdigest()
                 campo = reavaliacao_pos_ia.CAMPO_PROVA
                 if (campo, impressao) not in ja_gravadas:

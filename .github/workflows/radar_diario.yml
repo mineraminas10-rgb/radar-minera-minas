@@ -7,6 +7,7 @@ name: Rodada diária - cartas, coletores e IA assistida (sem custo)
 #   3. IA assistida SÓ PREPARA: confere a versão do prompt e lista a fila elegível, sem chamada paga e sem gravar.
 #   4. produção automática: do fato novo ao pré-release para o editor. DESLIGADA até a variável RADAR_PRODUCAO = ligada;
 #      mesmo ligada, cada carteira tem a própria chave no banco (carteira_autonomia) e o próprio teto de gasto.
+#   5. reavaliação da nota depois da IA assistida, pela régua da carteira. DESLIGADA até RADAR_REAVALIACAO_POS_IA = ligada.
 #
 # HORÁRIO: 06h de Brasília (09:00 UTC; o Brasil não tem horário de verão desde 2019), uma vez por dia.
 # O GitHub não garante o horário: em dezembro de 2026 começou de 6 a 10 horas depois. Com a migração 20270104 aplicada, quem
@@ -172,3 +173,35 @@ jobs:
           RADAR_EMPRESA_ID: ${{ vars[format('RADAR_EMPRESA_ID_{0}', matrix.empresa)] }}
           RADAR_EMPRESA_NOME: ${{ matrix.empresa }}
         run: python coletores/comum/producao_diaria.py
+
+  reavaliacao_pos_ia:
+    # Nota depois da IA assistida, pela régua da carteira (RAD-108). Sem IA, sem coleta e sem agente. DESLIGADA enquanto a
+    # variável RADAR_REAVALIACAO_POS_IA não for `ligada`; é independente de RADAR_PRODUCAO.
+    needs: [validar_cartas, coletar, ia_assistida_preparar, producao_automatica]
+    if: ${{ always() && vars.RADAR_REAVALIACAO_POS_IA == 'ligada' && needs.validar_cartas.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    # uma de cada vez entre as duas agendas; a reserva no banco impede nota repetida de qualquer forma
+    concurrency:
+      group: reavaliacao-pos-ia-${{ matrix.empresa }}
+      cancel-in-progress: false
+    strategy:
+      fail-fast: false
+      matrix:
+        empresa: [MINERAMINAS, PODERMINAS]   # sem a variável RADAR_EMPRESA_ID_<EMPRESA>, não lê nem grava nada
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install -r coletores/m8_acidentes/requirements.txt
+      - name: Testes da reavaliação
+        working-directory: coletores/comum
+        run: python -m unittest test_reavaliacao_pos_ia -v
+      - name: Reavaliar as análises concluídas
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          RADAR_EMPRESA_ID: ${{ vars[format('RADAR_EMPRESA_ID_{0}', matrix.empresa)] }}
+          RADAR_REAVALIACAO_POS_IA: ${{ vars.RADAR_REAVALIACAO_POS_IA }}
+        run: python coletores/comum/reavaliacao_pos_ia.py

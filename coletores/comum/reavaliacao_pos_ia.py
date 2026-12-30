@@ -22,6 +22,11 @@ CAMPO_PROVA = "campos_pontuacao_regra"
 MAX_ITENS = 200
 MAX_PROVAS = 300
 TRAVADOS = {"publicado", "pronto_para_publicar", "arquivado", "descartado"}
+# O M9A lê a planilha oficial de microdados (SCM/ANM): o valor da coluna é a prova e não há documento aberto por evento.
+METODO_REGISTRO_ANM = "planilha_scm"
+# Fatos do M8 que uma pessoa confirma; a mesma lista de m8_acidentes/db_writer.CAMPOS_CONFIRMAVEIS_POR_REVISAO, para a
+# coleta seguinte e a reavaliação chegarem à mesma nota.
+CAMPOS_M8 = ("atingiu_curso_agua", "vitimas", "risco_estrutura", "risco_abastecimento", "saiu_limite_operacao")
 
 
 def impressao(x):
@@ -64,8 +69,37 @@ def _host(url):
         return None
 
 
-def _provas_oficiais(evidencias, docs, evento, fonte):
-    hosts = {_host(fonte.get(k)) for k in ("url_base", "url_secundaria")} - {None}
+def nota_base(notas):
+    """(nota de partida, ambígua). Um evento do M8 e do M9A tem duas notas vigentes de famílias diferentes: a de sinais do
+    módulo (SCORE-*) e a da régua da carteira (CRIT-*). A mesma ordem de app_private.ordem_da_nota: decisão de uma pessoa,
+    régua da carteira, demais. Duas notas na mesma posição são ambíguas: nada é escolhido sozinho."""
+    if not notas:
+        return None, False
+    def ordem(n):
+        return 0 if n.get("score_relevancia") is not None else 1 if str(n.get("versao_score") or "").startswith("CRIT-") else 2
+    menor = min(map(ordem, notas))
+    primeiras = [n for n in notas if ordem(n) == menor]
+    return (primeiras[0], False) if len(primeiras) == 1 else (None, True)
+
+
+def _hosts(fonte):
+    return {_host(fonte.get(k)) for k in ("url_base", "url_secundaria")} - {None}
+
+
+def _registros_anm(evidencias, evento):
+    """Colunas da planilha oficial da ANM gravadas pelo próprio M9A. Quem chama já conferiu que a fonte do evento é da
+    empresa, está ativa e pode comprovar."""
+    if str(evento.get("modulo")) != "M9A_anm_movimentacoes":
+        return []
+    return [v for v in evidencias if v.get("event_id") == evento["id"] and v.get("empresa_id") == evento["empresa_id"]
+            and not v.get("superseded") and v.get("tipo_afirmacao") == "fato" and not v.get("documento_id")
+            and v.get("metodo_extracao") == METODO_REGISTRO_ANM and str(v.get("trecho_literal") or "").strip()]
+
+
+def _provas_oficiais(evidencias, docs, evento, fonte, outros_hosts=()):
+    """`outros_hosts`: sites das demais fontes ativas da MESMA empresa que podem comprovar (só M8 e M9A usam: a causa de um
+    ato da ANM costuma estar no Diário Oficial ou no SEI, não na planilha)."""
+    hosts = _hosts(fonte) | set(outros_hosts)
     validas = []
     for v in evidencias:
         d = docs.get(v.get("documento_id")) or {}
@@ -84,12 +118,13 @@ def _campos_genericos(cfg, regra, evento, provas, docs):
     if cfg.get("agrupar") or (cfg.get("captura") or {}).get("expandir"):
         return None, [], "captura agrupada/expandida exige prova de todos os membros"
     campos = campos_necessarios(cfg)
-    coletados = []
+    coletados, leituras = [], {}
     metodo = "regra:" + cfg["adaptador"]
     for v in provas:
-        if v.get("metodo_extracao") != metodo:
+        if v.get("metodo_extracao") != metodo or v.get("campo_sustentado") not in (CAMPO_PROVA, "registro_da_fonte"):
             continue
         d = docs[v["documento_id"]]
+        leituras[d["id"]] = max(leituras.get(d["id"], ""), str(v.get("created_at") or ""))
         try:
             x = json.loads(v["trecho_literal"])
             if v["campo_sustentado"] == CAMPO_PROVA:
@@ -115,17 +150,23 @@ def _campos_genericos(cfg, regra, evento, provas, docs):
                 continue
             if motor_regras.id_evento(cfg, valores) != evento["id_evento"]:
                 continue
-            coletados.append((valores, v["id"]))
+            coletados.append((valores, v["id"], d["id"]))
         except (ValueError, TypeError, KeyError, AttributeError):
             continue
     if not coletados:
         return None, [], "faltam campos rastreáveis da régua na fonte oficial"
-    if len({impressao(c) for c, _ in coletados}) != 1:
+    # O registro da fonte muda com o tempo e cada mudança entra como prova nova: vale a leitura mais recente, para cima ou
+    # para baixo. Se ela não traz os campos da régua, a anterior não serve de substituta.
+    ultima = max(leituras.values())
+    atuais = [x for x in coletados if leituras[x[2]] == ultima]
+    if not atuais:
+        return None, [], "a leitura mais recente da fonte não traz todos os campos da régua"
+    if len({impressao(c) for c, _, _ in atuais}) != 1:
         return None, [], "campos divergentes: validar versão e identidade documental"
-    return coletados[0][0], [v for _, v in coletados], ""
+    return atuais[0][0], [v for _, v, _ in atuais], ""
 
 
-def avaliar(q, evento, regra, carteira, fonte, score, evidencias, docs, duplicidade=False, hoje=None, detalhe_m8=None, revisoes_m8=()):
+def avaliar(q, evento, regra, carteira, fonte, score, evidencias, docs, duplicidade=False, hoje=None, detalhe_m8=None, revisoes_m8=(), outros_hosts=()):
     """Avaliação pura; somente a RPC consome o resultado, jamais um agente."""
     if not evento or evento.get("empresa_id") != q["empresa_id"] or evento.get("carteira_id") != q["carteira_id"]:
         return _resultado("aguardando_regra", "escopo do evento alterado")
@@ -155,11 +196,14 @@ def avaliar(q, evento, regra, carteira, fonte, score, evidencias, docs, duplicid
             raise ValueError("bandas")
     except (KeyError, TypeError, ValueError):
         return _resultado("aguardando_regra", "bandas inválidas ou alteradas após IA")
-    validas = _provas_oficiais(evidencias, docs, evento, fonte)
+    por_modulo = not cfg.get("pontuacao")
+    validas = _provas_oficiais(evidencias, docs, evento, fonte, outros_hosts if por_modulo else ())
+    if por_modulo:
+        validas += _registros_anm(evidencias, evento)
     if not validas:
         return _resultado("aguardando_evidencia", "não há documento oficial válido vinculado ao fato")
     # Não fazer fallback às cartas de arquivo, nem aplicar a régua genérica ao M8/M9A.
-    if not cfg.get("pontuacao"):
+    if por_modulo:
         return _avaliar_crit(q, evento, regra, score, validas, docs, hoje or date.today(), detalhe_m8, revisoes_m8)
     if not cfg["pontuacao"].get("impacto"):
         return _resultado("aguardando_regra", "regra genérica sem critério explícito de impacto comprovado")
@@ -194,6 +238,7 @@ def avaliar(q, evento, regra, carteira, fonte, score, evidencias, docs, duplicid
 def _avaliar_crit(q, evento, regra, score, provas, docs, hoje, detalhe_m8, revisoes_m8):
     """Via M9A com contexto comprovado. M8 exige as confirmações humanas de sua régua.
     Não reusa termos citados como fatos confirmados nem reclassifica notas de arquivo."""
+    import contexto
     import criticidade
     import criticidade_db
     cfg = regra["config_json"]
@@ -209,13 +254,18 @@ def _avaliar_crit(q, evento, regra, score, provas, docs, hoje, detalhe_m8, revis
     def valores(c):
         return sorted({v["trecho_literal"].strip() for v in provas if v.get("campo_sustentado") == c})
     tipos, titulares, subst, areas, municipios = (valores(c) for c in ("descricao_tipo_evento", "titular", "substancia", "area_ha", "municipio"))
+    municipios = sorted({m.strip() for x in municipios for m in x.split(";") if m.strip()})
+    # Mais de um ato no mesmo caso: a planilha não diz qual coluna é de qual ato, então ninguém escolhe um deles aqui.
     if len(tipos) != 1 or len(titulares) != 1 or len(areas) != 1 or not subst or not municipios:
         return _resultado("aguardando_evidencia", "M9A: ato, titular, área, substância e município exigem prova estruturada inequívoca")
     # Só documento/trecho literal identificado como conteúdo do ato ou consequência, não
     # título, classificação, resposta de IA, área do mapa ou a descrição de um mineral.
-    textos = [v for v in provas if v.get("campo_sustentado") in
-              {"texto_oficial_ato", "consequencia_comprovada", "fundamento_decisao"} and
-              v.get("metodo_extracao") in {"validacao_editorial", "documento_oficial"}]
+    textos = [(v, contexto.ORIGEM_DO_ATO if v["campo_sustentado"] != "consequencia_comprovada" else "")
+              for v in provas if v.get("campo_sustentado") in {"texto_oficial_ato", "consequencia_comprovada", "fundamento_decisao"}
+              and v.get("metodo_extracao") in {"validacao_editorial", "documento_oficial"}]
+    # O texto que a própria ANM publicou para o ato. A régua retira a frase padrão e só pontua impacto escrito.
+    textos += [(v, contexto.ORIGEM_DO_ATO) for v in provas if v.get("metodo_extracao") == METODO_REGISTRO_ANM
+               and v.get("campo_sustentado") in {"evento_tipo", "descricao_tipo_evento"}]
     if not textos or not evento.get("data_evento"):
         return _resultado("aguardando_evidencia", "M9A: faltam documento oficial da causa/consequência e data material")
     try:
@@ -225,12 +275,13 @@ def _avaliar_crit(q, evento, regra, score, provas, docs, hoje, detalhe_m8, revis
         r = criticidade.classificar_m9a({"tipo_scm": tipos[0], "titular": titulares[0],
             "substancia": "; ".join(subst), "area_ha": area, "n_municipios": len(municipios),
             "data_ato": evento["data_evento"], "tem_evidencia": True,
-            "documentos": [{"texto": v["trecho_literal"], "origem": v["documento_id"]} for v in textos],
+            "documentos": [{"texto": v["trecho_literal"], "origem": f"{v.get('documento_id') or 'registro da ANM'} {de}".strip()} for v, de in textos],
             "cruzamento": None}, par, hoje)
         if (r.contexto or {}).get("resultado") != "comprovado" or criticidade_db.estagio_da_classificacao(r) != "final":
             return _resultado("aguardando_evidencia", "M9A: causa e consequência não consolidadas")
         nota = criticidade_db.linha_score(evento["id"], r, evento["empresa_id"])
         nota.update(regra_evento_id=regra["id"], regra_evento_versao=regra["versao"], calculador="criticidade")
+        nota["componentes"][criticidade_db.MARCA_REAVALIACAO] = True
         return _resultado("recalculado", "M9A: contexto comprovado, mesma versão da criticidade", [v["id"] for v in provas], nota)
     except (KeyError, TypeError, ValueError):
         return _resultado("aguardando_regra", "M9A: parâmetros de criticidade incompatíveis")
@@ -244,13 +295,12 @@ def _avaliar_m8(evento, regra, score, provas, docs, hoje, par, detalhe, revisoes
         return _resultado("aguardando_regra", "M8: falta versão de criticidade vinculada")
     if not detalhe or detalhe.get("status_processamento") != "processado" or detalhe.get("faixa_vinculo") != "confirmado":
         return _resultado("aguardando_evidencia", "M8: comunicado e vínculo minerário ainda não confirmados")
-    provas = [v for v in provas if docs[v["documento_id"]]["hash_documento"] == detalhe.get("hash_documento")]
+    provas = [v for v in provas if (docs.get(v.get("documento_id")) or {}).get("hash_documento") == detalhe.get("hash_documento")]
     if not provas or not detalhe.get("data_hora_ocorrencia"):
         return _resultado("aguardando_evidencia", "M8: falta documento correspondente à ocorrência")
-    permitidos = {"vitimas","risco_estrutura","risco_abastecimento","atingiu_curso_agua","saiu_limite_operacao","rejeito_ou_perigoso","atuacao_orgao_publico"}
     ultimas = {}
     for rev in sorted(revisoes, key=lambda x: (x.get("created_at") or "", x["id"])):
-        if rev.get("event_id") == evento["id"] and rev.get("empresa_id") == evento["empresa_id"] and rev.get("campo") in permitidos:
+        if rev.get("event_id") == evento["id"] and rev.get("empresa_id") == evento["empresa_id"] and rev.get("campo") in CAMPOS_M8:
             ultimas[rev["campo"]] = rev
     confirmadas = {c: True for c,v in ultimas.items() if v.get("decisao") == "confirmado" and str(v.get("justificativa") or "").strip()}
     if not confirmadas:
@@ -264,6 +314,7 @@ def _avaliar_m8(evento, regra, score, provas, docs, hoje, par, detalhe, revisoes
             return _resultado("aguardando_evidencia", "M8: criticidade ainda provisória")
         nota = criticidade_db.linha_score(evento["id"], r, evento["empresa_id"])
         nota.update(regra_evento_id=regra["id"], regra_evento_versao=regra["versao"], calculador="criticidade")
+        nota["componentes"][criticidade_db.MARCA_REAVALIACAO] = True
         nota["componentes"]["revisoes_m8"] = sorted(v["id"] for v in ultimas.values())
         return _resultado("recalculado", "M8: comunicado oficial e revisão humana existente; mesma régua", [v["id"] for v in provas], nota)
     except (KeyError, TypeError, ValueError):
@@ -285,7 +336,7 @@ def _uma(sb, tabela, **filtros):
 def consumir(sb, empresa_id, limite=MAX_ITENS, agora=None):
     """A reserva e a conclusão são RPCs restritas. Leitura limitada a um evento por vez.
     O log é agregado: não expõe documentos, nomes, IDs ou credenciais nos Actions."""
-    total = Counter()
+    total, hosts_da_empresa = Counter(), None
     for _ in range(min(max(0, limite), MAX_ITENS)):
         q = sb.rpc("reavaliacao_pos_ia_reservar", {"p_empresa": empresa_id}).execute().data
         if not q:
@@ -298,8 +349,8 @@ def consumir(sb, empresa_id, limite=MAX_ITENS, agora=None):
             regra = _uma(sb, "regras_evento", id=q.get("regra_evento_id"), carteira_id=q.get("carteira_id"))
             fonte = _uma(sb, "sources", id=(e or {}).get("fonte_id"), empresa_id=empresa_id)
             notas = (sb.table("event_scores").select("*").eq("event_id", q["event_id"]).eq("empresa_id", empresa_id)
-                     .eq("vigente", True).limit(2).execute().data or [])
-            evid = (sb.table("evidencias").select("id,event_id,empresa_id,documento_id,trecho_literal,campo_sustentado,tipo_afirmacao,metodo_extracao,superseded")
+                     .eq("vigente", True).limit(20).execute().data or [])
+            evid = (sb.table("evidencias").select("id,event_id,empresa_id,documento_id,trecho_literal,campo_sustentado,tipo_afirmacao,metodo_extracao,superseded,created_at")
                     .eq("event_id", q["event_id"]).eq("empresa_id", empresa_id).limit(MAX_PROVAS+1).execute().data or [])
             if len(evid) > MAX_PROVAS:
                 # Não concluir com um subconjunto desconhecido; reserva expira e limite controla.
@@ -320,10 +371,14 @@ def consumir(sb, empresa_id, limite=MAX_ITENS, agora=None):
                 revisoes_m8 = sb.table("revisoes_humanas_criticidade").select("id,empresa_id,event_id,campo,decisao,justificativa,created_at").eq("event_id",q["event_id"]).eq("empresa_id",empresa_id).limit(301).execute().data or []
                 if len(revisoes_m8)>300:
                     raise RuntimeError("revisões excedem limite; revisar evento")
-            if len(notas) > 1:
-                r = _resultado("aguardando_regra", "múltiplas notas vigentes; validar baseline sem substituir")
+            nota_atual, ambigua = nota_base(notas)
+            if ambigua:
+                r = _resultado("aguardando_regra", "múltiplas notas vigentes da mesma família; validar baseline sem substituir")
             else:
-                r = avaliar(q, e, regra, cart, fonte, notas[0] if notas else None, evid, docs, duplicidade, agora, detalhe_m8, revisoes_m8)
+                if hosts_da_empresa is None:
+                    hosts_da_empresa = set().union(*(_hosts(f) for f in sb.table("sources").select("url_base,url_secundaria")
+                                                     .eq("empresa_id", empresa_id).eq("ativa", True).eq("pode_comprovar", True).execute().data or []))
+                r = avaliar(q, e, regra, cart, fonte, nota_atual, evid, docs, duplicidade, agora, detalhe_m8, revisoes_m8, hosts_da_empresa)
             nota = r["nota"]
             if nota is not None:
                 nota["evidencias_snapshot"] = snapshot

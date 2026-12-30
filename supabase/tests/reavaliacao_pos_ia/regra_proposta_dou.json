@@ -1,0 +1,423 @@
+{
+ "schema": "radar-regra/1",
+ "chave": "dou-mineracao-a-triar",
+ "adaptador": "json-listagem",
+ "descricao": "Ato do dia, na Seção 1, que cita mineração e não é norma nem despacho da ANM: entra para triagem humana.",
+ "temas": [
+  "diario-oficial-sem-tema"
+ ],
+ "execucao": {
+  "dias_semana": [
+   "seg",
+   "ter",
+   "qua",
+   "qui",
+   "sex"
+  ],
+  "timeout_minutos": 15,
+  "ordem": 16,
+  "intervalo_maximo_horas": 96
+ },
+ "captura": {
+  "parametros": {
+   "data": "{hoje:%d-%m-%Y}",
+   "secao": "do1"
+  },
+  "elemento": "params",
+  "lista": "jsonArray",
+  "campos": {
+   "id": "urlTitle",
+   "titulo": "title",
+   "texto": "content",
+   "tipo": "artType",
+   "orgao": "hierarchyStr",
+   "data": "pubDate",
+   "secao": "pubName"
+  }
+ },
+ "identidade": {
+  "prefixo": "dou-triar-",
+  "campos": [
+   "id"
+  ]
+ },
+ "filtros": {
+  "incluir": [
+   {
+    "nome": "assunto_mineracao",
+    "campos": [
+     "titulo",
+     "texto"
+    ],
+    "termos": [
+     "minera",
+     "garimp",
+     "cfem",
+     "barragem de rejeito",
+     "barragens de rejeito",
+     "terras raras",
+     "lítio",
+     "nióbio"
+    ]
+   }
+  ],
+  "excluir": [
+   {
+    "nome": "norma_tem_regra_propria",
+    "campo": "tipo",
+    "igual": [
+     "Lei",
+     "Lei Complementar",
+     "Decreto",
+     "Medida Provisória",
+     "Resolução",
+     "Resolução Conjunta",
+     "Portaria",
+     "Portaria Conjunta",
+     "Portaria Interministerial",
+     "Instrução Normativa",
+     "Decreto Legislativo",
+     "Ato Normativo"
+    ]
+   },
+   {
+    "nome": "ato_rotineiro_da_anm",
+    "campos": [
+     "orgao"
+    ],
+    "termos": [
+     "agência nacional de mineração"
+    ]
+   },
+   {
+    "nome": "petroleo_e_outros",
+    "campos": [
+     "texto"
+    ],
+    "termos": [
+     "betuminos",
+     "água mineral",
+     "óleo mineral"
+    ]
+   },
+   {
+    "nome": "ato_de_pessoal",
+    "campos": [
+     "titulo",
+     "texto"
+    ],
+    "termos": [
+     "portaria de pessoal",
+     "nomear",
+     "exonerar",
+     "designar",
+     "dispensar o servidor",
+     "dispensar a servidora",
+     "substituto eventual",
+     "aposentadoria"
+    ]
+   }
+  ],
+  "janela": {
+   "campo": "data",
+   "dias_atras": 5,
+   "incluir_futuro": true,
+   "sem_data": "pendencia"
+  }
+ },
+ "novidade": {
+  "vigiar": [
+   "data"
+  ]
+ },
+ "evento": {
+  "tipo_evento": "dou_a_triar",
+  "titulo": "{titulo} ({orgao})",
+  "mapa": {
+   "data_publicacao": "data",
+   "data_evento": "data",
+   "instrumento": "tipo",
+   "resumo_factual": "texto"
+  },
+  "fixos": {},
+  "url": "https://www.in.gov.br/web/dou/-/{id}"
+ },
+ "pontuacao": {
+  "base": 0,
+  "gatilhos": [
+   {
+    "nome": "cita_minas",
+    "quando": {
+     "campos": [
+      "texto"
+     ],
+     "termos": [
+      "minas gerais",
+      "/mg"
+     ]
+    },
+    "pontos": 5
+   }
+  ],
+  "redutores": [],
+  "tetos": [],
+  "pisos": [],
+  "impacto": {
+   "campos": [
+    "titulo",
+    "texto"
+   ],
+   "graus": {
+    "grave": 80,
+    "relevante": 65,
+    "moderado": 50
+   },
+   "impactos": {
+    "ambiental": [
+     {
+      "grau": "grave",
+      "termos": [
+       "rompimento* barrage*",
+       "mortandade",
+       "contaminacao rio*",
+       "contaminacao agua*",
+       "contaminacao lencol",
+       "vazamento* rejeito*",
+       "dano* ambienta* grave*",
+       "dano* ambienta* irreversive*"
+      ]
+     },
+     {
+      "grau": "relevante",
+      "termos": [
+       "contamina*",
+       "polui*",
+       "vazamento*",
+       "extravasamento*",
+       "dano* ambienta*",
+       "dano* ao meio ambiente",
+       "degradacao ambiental",
+       "desmat*",
+       "supressao vegetacao",
+       "rebaixamento lencol",
+       "intervencao area preservacao",
+       "soterramento nascente*"
+      ]
+     },
+     {
+      "grau": "moderado",
+      "termos": [
+       "assoreamento*",
+       "carreamento sedimento*"
+      ]
+     },
+     {
+      "grau": "relevante",
+      "termos": [
+       "contaminou",
+       "contaminaram",
+       "vazou",
+       "vazaram",
+       "rompeu",
+       "romperam",
+       "soterrou",
+       "soterraram"
+      ]
+     }
+    ],
+    "social": [
+     {
+      "grau": "grave",
+      "termos": [
+       "morte*",
+       "obito*",
+       "vitima* fata*",
+       "remocao comunidade*",
+       "desabriga*"
+      ]
+     },
+     {
+      "grau": "relevante",
+      "termos": [
+       "evacua*",
+       "desaloja*",
+       "reassentamento*",
+       "remocao familias",
+       "desapropria*",
+       "ferido*",
+       "interrupcao abastecimento agua",
+       "dano* patrimonio cultural",
+       "dano* sitio* arqueologico*"
+      ]
+     },
+     {
+      "grau": "moderado",
+      "termos": [
+       "rachadura*",
+       "trinca* casa*",
+       "interdicao estrada*"
+      ]
+     }
+    ],
+    "economico": [
+     {
+      "grau": "grave",
+      "termos": [
+       "fechamento definitivo mina",
+       "encerramento definitivo mina"
+      ]
+     },
+     {
+      "grau": "relevante",
+      "termos": [
+       "fechamento mina",
+       "interrupcao producao",
+       "perda arrecadacao",
+       "cancelamento investimento*",
+       "desabastecimento",
+       "demissao massa"
+      ]
+     },
+     {
+      "grau": "moderado",
+      "termos": [
+       "demissao*",
+       "demitid*",
+       "demitiu",
+       "dispensa coletiva",
+       "ferias coletivas",
+       "reducao producao",
+       "queda arrecadacao",
+       "perda receita",
+       "prejuizo*"
+      ]
+     }
+    ]
+   },
+   "causas": {
+    "ambiental": [
+     "unidade* conservacao",
+     "snuc",
+     "area* preservacao",
+     "area* protegida*",
+     "mata atlantica",
+     "dano* ambienta*",
+     "licenca* ambienta*",
+     "licenciamento ambiental",
+     "supressao vegetacao",
+     "recurso* hidrico*",
+     "nascente*",
+     "cavidade*",
+     "contamina*",
+     "polui*"
+    ],
+    "seguranca_operacional": [
+     "barrage*",
+     "rompimento*",
+     "instabilidade*",
+     "risco iminente",
+     "risco geotecnico",
+     "talude*",
+     "seguranca operacional",
+     "acidente*"
+    ],
+    "conflito_territorial": [
+     "terra* indigena*",
+     "quilombol*",
+     "povo* tradiciona*",
+     "comunidade* tradiciona*",
+     "consulta previa",
+     "conflito fundiario",
+     "conflito territorial",
+     "superficiario*",
+     "desapropria*"
+    ],
+    "sancao_sem_motivo": [
+     "multa*",
+     "embarg*",
+     "indefer*",
+     "utilidade publica"
+    ]
+   },
+   "negacoes": [
+    "sem",
+    "nao",
+    "nem",
+    "inexist*",
+    "ausencia",
+    "nenhum*"
+   ],
+   "ressalvas": [
+    "risco*",
+    "possivel",
+    "possiveis",
+    "possibilidade",
+    "potencial*",
+    "pode",
+    "podem",
+    "podera*",
+    "poderia*",
+    "eventual*",
+    "hipotese",
+    "caso",
+    "prevencao",
+    "prevenir",
+    "evitar",
+    "mitigar",
+    "previst*",
+    "previsao",
+    "estimad*",
+    "plano",
+    "condicionante*",
+    "suspeita",
+    "supost*",
+    "alega*",
+    "denuncia*",
+    "autoriza*",
+    "licenca",
+    "requer*",
+    "solicita*",
+    "pedido"
+   ],
+   "janela_negacao": 4,
+   "ajuste_maximo": 20
+  }
+ },
+ "encaminhamento": {
+  "status_inicial": "em_apuracao",
+  "revisao_inicial": "Pendente",
+  "prioridades_fila": [
+   "A",
+   "B"
+  ],
+  "ia": "clique_humano"
+ },
+ "enriquecimento": {
+  "trilhas": [
+   {
+    "chave": "cronologia",
+    "pergunta": "Quanto tempo separa os atos registrados?",
+    "etapa": "reanalise",
+    "operacao": "cronologia"
+   },
+   {
+    "chave": "mudancas",
+    "pergunta": "O que mudou entre as leituras da fonte?",
+    "etapa": "reanalise",
+    "operacao": "mudancas"
+   },
+   {
+    "chave": "recorrencia",
+    "pergunta": "Quem aparece aqui já apareceu em outros eventos do Radar?",
+    "etapa": "reanalise",
+    "operacao": "recorrencia"
+   },
+   {
+    "chave": "tema",
+    "pergunta": "A qual tema das carteiras este ato pertence?",
+    "etapa": "fontes_complementares",
+    "fonte": "Leitura da íntegra"
+   }
+  ]
+ }
+}
