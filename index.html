@@ -715,7 +715,7 @@ function bloqueiosPublicacao(item, acao){
   return r;
 }
 
-let sb, filaData = [], filaCarteiras = [], filaCarteiraSelecionada = null;
+let sb, filaData = [], filaCarteiras = [], filaCarteiraSelecionada = null, filaCarregando = false;
 let reavaliacoesPosIa = {}; // estado prospectivo; sem inferir que análise IA homologa uma nota
 let iaAnalisados = {};   // event_id -> data da última análise de IA concluída (só master; vazio para os demais)
 let clientesCache = [], clienteSelecionado = null;
@@ -1390,9 +1390,9 @@ async function trocarCliente(){
   clienteSelecionado = novo;
   atualizarTituloCliente();
   document.getElementById('carteiraDetail').innerHTML = '<div class="empty">Selecione uma carteira à esquerda ou crie uma nova.</div>';
-  await carregarFila();
+  // As duas telas não dependem uma da outra: a aba Carteiras não espera a fila inteira carregar.
   const abaCarteiras = document.getElementById('view-carteiras').classList.contains('active');
-  if(abaCarteiras) await carregarCarteirasTab();
+  await Promise.all([carregarFila(), abaCarteiras ? carregarCarteirasTab() : null]);
 }
 
 function slugCliente(nome){
@@ -1550,6 +1550,7 @@ async function carregarFila(){
   const esc0 = escopoAtual();
   document.getElementById('filaWrap').innerHTML = '<div class="empty">Carregando…</div>';
   setEstado('carregando');
+  filaCarregando = true;   // enquanto os eventos não chegam, a lista de carteiras mostra "…" no lugar da contagem
   const TIMEOUT_MS = 15000;
   try{
     if (!sb) throw new Error('Cliente Supabase ainda não foi inicializado (falha no boot).');
@@ -1570,6 +1571,7 @@ async function carregarFila(){
     const fontesEventoPorId = {};
     (rFontes.data || []).forEach(s => { fontesEventoPorId[s.id] = s; });
     filaCarteiras = (rCarteiras.data || []).filter(c => c.empresa_id === esc0.empresa);
+    renderFilaCarteiras();   // mostra as carteiras já; não espera os eventos, que demoram muito mais
 
     // Fila única: todos os eventos são carregados diretamente de events.
     // O PostgREST limita cada resposta. Paginar evita omitir eventos antigos da fila.
@@ -1678,6 +1680,7 @@ async function carregarFila(){
       if (!reavaliacoesPosIa[r.event_id]) reavaliacoesPosIa[r.event_id] = r.situacao;
     }
 
+    filaCarregando = false;
     renderFilaCarteiras();
     preencherOpcoesFiltros();
     setEstado('carregado');
@@ -1711,11 +1714,12 @@ function renderFilaCarteiras(){
   if(!filaCarteiras.some(c => c.id === filaCarteiraSelecionada) && !['todas','sem_carteira'].includes(filaCarteiraSelecionada)) filaCarteiraSelecionada = null;
   if(!filaCarteiraSelecionada) filaCarteiraSelecionada = filaCarteiras.find(c => c.ativa !== false)?.id || filaCarteiras[0]?.id || 'todas';
   const botoes = [{id:'todas',nome:'Todas as carteiras',total:filaData.length}, ...filaCarteiras.map(c=>({id:c.id,nome:c.nome,total:porCarteira.get(c.id)||0}))];
-  if(semCarteira) botoes.push({id:'sem_carteira',nome:'Sem carteira',total:semCarteira});
-  nav.innerHTML = botoes.map(c=>`<button type="button" class="filaCarteiraBtn ${filaCarteiraSelecionada===c.id?'sel':''}" data-carteira="${esc(c.id)}" aria-pressed="${filaCarteiraSelecionada===c.id}"><span>${esc(c.nome)}${filaCarteiras.find(x=>x.id===c.id)?.ativa===false?' <span class="sub">(inativa)</span>':''}</span><span class="count">${c.total}</span></button>`).join('');
+  if(semCarteira && !filaCarregando) botoes.push({id:'sem_carteira',nome:'Sem carteira',total:semCarteira});
+  nav.innerHTML = botoes.map(c=>`<button type="button" class="filaCarteiraBtn ${filaCarteiraSelecionada===c.id?'sel':''}" data-carteira="${esc(c.id)}" aria-pressed="${filaCarteiraSelecionada===c.id}"><span>${esc(c.nome)}${filaCarteiras.find(x=>x.id===c.id)?.ativa===false?' <span class="sub">(inativa)</span>':''}</span><span class="count">${filaCarregando ? '…' : c.total}</span></button>`).join('');
   nav.querySelectorAll('[data-carteira]').forEach(btn=>btn.addEventListener('click',()=>{
     filaCarteiraSelecionada = btn.dataset.carteira;
     renderFilaCarteiras();
+    if(filaCarregando) return;   // a escolha fica guardada e vale assim que os eventos chegarem
     preencherOpcoesFiltros();
     renderFila();
   }));
