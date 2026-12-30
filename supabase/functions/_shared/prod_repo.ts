@@ -4,7 +4,7 @@
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import type { ExecDeps } from './executar.ts';
 import type {
-  ApiConfig, AuditoriaNova, ConsumoLimites, Dossie, Elegibilidade, Empresa, ExecucaoNova, ExecucaoPatch, GetUser, Perfil, Preco, Repo,
+  ApiConfig, AuditoriaNova, ConsumoLimites, Dossie, Elegibilidade, Empresa, ExecucaoNova, ExecucaoPatch, GetUser, Perfil, Preco, Repo, TarefaIA,
 } from './types.ts';
 
 export const getEnv = (n: string) => Deno.env.get(n);
@@ -159,6 +159,20 @@ export function criarRepo(db = admin()): Repo & { getElegibilidades(eventIds: st
       let jaChamado = false;
       if (eventId) { const e = await base().eq('event_id', eventId); falha('lote', e.error); jaChamado = (e.count ?? 0) > 0; }
       return { total: t.count ?? 0, evento_ja_chamado: jaChamado };
+    },
+    async getTarefa(id) {
+      const { data, error } = await db.from('producao_tarefas').select('id, empresa_id, carteira_id, event_id, responsavel, modo, situacao, events(execucao_criacao_id, modulo)').eq('id', id).maybeSingle();
+      falha('tarefa', error);
+      if (!data) return null;
+      const { events, ...t } = data as unknown as TarefaIA & { events: { execucao_criacao_id: string | null; modulo: string | null } | null };
+      return { ...t, execucao_criacao_id: events?.execucao_criacao_id ?? null, modulo: events?.modulo ?? null };
+    },
+    async liberarAutomatica(empresaId, eventId, loteId) {
+      const { error } = await db.from('operacao_liberacoes').upsert({
+        empresa_id: empresaId, event_id: eventId, lote_id: loteId, etapa: 'ia', liberado: true, liberado_por: null,
+        liberado_em: new Date().toISOString(), revogado_por: null, revogado_em: null,
+      }, { onConflict: 'empresa_id,event_id,lote_id,etapa' });
+      falha('liberacao', error);
     },
     async atualizarTotais(execucaoId) {
       const { error } = await db.rpc('ia_totais_atualizar', { p_execucao_id: execucaoId });

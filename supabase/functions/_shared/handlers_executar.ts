@@ -6,6 +6,7 @@ import { corsHeaders, json, lerJson, respostaDeErro } from './http.ts';
 import { executarIA } from './executar.ts';
 import { consultarElegibilidade } from './analise.ts';
 import type { ExecDeps } from './executar.ts';
+import { executarTarefa } from './automatica.ts';
 import type { GetUser } from './types.ts';
 import { admin } from './prod_repo.ts';
 import { LOTE_PILOTO_ID } from './analise.ts';
@@ -17,6 +18,11 @@ export function criarHandlerExecutarAi(deps: ExecDeps, getUser: GetUser) {
     if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors });
     try {
       if (req.method !== 'POST') throw new HttpError(405, 'metodo_invalido', 'Use POST.');
+      // rotina diária: não há usuário. Vale a chave de serviço e uma tarefa reservada; o resto do corpo é ignorado
+      if (req.headers.get('x-radar-rotina') === '1') {
+        const r = await executarTarefa(deps, req.headers.get('authorization'), await lerJson(req));
+        return json(r.status, r.body, cors);
+      }
       const ch = await autenticar(deps.repo, getUser, req);
       const body = await lerJson(req);
       if (body.acao === 'elegibilidade') return json(200, await consultarElegibilidade(deps.repo, ch, body), cors);

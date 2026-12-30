@@ -274,7 +274,7 @@ function errosSessao(s, campos) {
 }
 function errosAgenda(e) {
   const erros = [], hora = v => typeof v === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(v), entre = (v, a, b) => Number.isInteger(v) && v >= a && v <= b;
-  if ('horarios' in e) { const h = e.horarios; if (!Array.isArray(h) || !h.length || !h.every(hora) || h.some((x, i) => i && x <= h[i - 1])) erros.push('execucao.horarios: lista de HH:MM em ordem crescente e sem repetição'); }
+  ['horarios', 'horarios_reforco'].forEach(k => { if (!(k in e)) return; const h = e[k]; if (!Array.isArray(h) || !h.length || !h.every(hora) || h.some((x, i) => i && x <= h[i - 1])) erros.push('execucao.' + k + ': lista de HH:MM em ordem crescente e sem repetição'); });
   if ('janela' in e) { const j = e.janela; if (!obj(j) || Object.keys(j).sort().join() !== 'fim,inicio' || !hora(j.inicio) || !hora(j.fim) || j.inicio >= j.fim) erros.push('execucao.janela: inicio e fim em HH:MM, com inicio antes do fim'); }
   ['intervalo_minimo_horas', 'intervalo_maximo_horas'].forEach(k => { if (k in e && !entre(e[k], 1, 8760)) erros.push('execucao.' + k + ': inteiro entre 1 e 8760'); });
   if (!erros.length && (e.intervalo_minimo_horas || 0) > (e.intervalo_maximo_horas || 8760)) erros.push('execucao.intervalo_minimo_horas: maior que o intervalo máximo');

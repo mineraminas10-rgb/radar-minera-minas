@@ -61,6 +61,8 @@ class TestDecidir(unittest.TestCase):
         for ruim in ({"horarios": ["9:00"]}, {"horarios": ["19:00", "09:00"]}, {"horarios": []}, {"janela": {"inicio": "20:00", "fim": "08:00"}},
                      {"prioridade": 0}, {"prioridade": True}, {"intervalo_minimo_horas": 10, "intervalo_maximo_horas": 5}):
             self.assertTrue(agenda.erros(ruim), ruim)
+        self.assertTrue(agenda.erros({"horarios_reforco": ["13:00", "13:00"]}))
+        self.assertEqual(agenda.erros({"horarios_reforco": ["13:00", "16:00"]}), [])
         self.assertEqual(agenda.erros({"horarios": ["09:00", "19:00"], "prioridade": 1, "janela": {"inicio": "08:00", "fim": "22:00"}}), [])
 
 
@@ -129,6 +131,32 @@ class TestOrquestradorComAgenda(unittest.TestCase):
         self.acertar_relogio("2026-12-28T09:01")
         self.assertEqual(self.rodar("2026-12-28T11:00")["resultados"], [])
         self.assertEqual(self.pedidos, 2)
+
+    def pouca(self, **por_carteira):
+        self.b.funcoes["carteira_indicadores"] = lambda p_carteira: {"alertas": []}
+        self.b.funcoes["carteira_estoque_elegivel"] = lambda p_carteira: {"buscar_mais": [{"chave": c} for c in por_carteira.get(p_carteira.replace("-", "_"), [])]}
+
+    def test_tema_com_pouca_cobertura_desempata_mas_nao_passa_a_prioridade(self):
+        self.empresa("a", {"temas": ["cheio"]}, {"chave": "outra", "temas": ["vazio"], "captura": {"parametros": {"q": "2"}}},
+                     {"chave": "terceira", "temas": ["urgente"], "captura": {"parametros": {"q": "3"}}})
+        self.b.tabelas["carteira_temas"] = [{"id": str(i), "carteira_id": f"c-a-{i}", "chave": k, "prioridade": p, "situacao": "ativo"}
+                                            for i, (k, p) in enumerate((("cheio", 3), ("vazio", 3), ("urgente", 1)))]
+        self.pouca(c_a_1=["vazio"])
+        self.assertEqual([x["regra"].split("/")[1] for x in self.rodar("2026-12-28T09:01")["resultados"]], ["c-a-2", "c-a-1", "c-a-0"])
+
+    def test_ronda_de_reforco_so_abre_com_pouca_cobertura_e_so_na_regra_que_pediu(self):
+        reforco = {"temas": ["assunto"], "execucao": {"horarios": ["09:00"], "horarios_reforco": ["13:00"]}}
+        self.empresa("a", reforco, {"chave": "sem-reforco", "temas": ["assunto"], "execucao": {"horarios": ["09:00"]}, "captura": {"parametros": {"q": "2"}}})
+        self.pouca()
+        self.rodar("2026-12-28T09:01")
+        self.acertar_relogio("2026-12-28T09:01")
+        self.assertEqual(self.rodar("2026-12-28T13:05")["resultados"], [])
+        self.pouca(c_a_0=["assunto"], c_a_1=["assunto"])
+        r = self.rodar("2026-12-28T13:05")
+        self.assertEqual([(x["regra"].split("/")[1], x["novos"]) for x in r["resultados"]], [("c-a-0", 0)])  # mesmos critérios: nada repetido
+        self.assertTrue(all(d["tema_com_pouca_cobertura"] for d in r["agenda"]))
+        self.acertar_relogio("2026-12-28T13:05")
+        self.assertEqual(self.rodar("2026-12-28T15:00")["resultados"], [])
 
     def test_tema_prioritario_vem_antes(self):
         self.empresa("a", {"temas": ["comum"]}, {"chave": "outra", "temas": ["urgente"], "captura": {"parametros": {"q": "2"}}})

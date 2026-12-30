@@ -48,6 +48,8 @@ export interface ExecInput {
 
 export interface ExecOpts {
   somenteMaster?: boolean;   // chamadas vindas do painel Admin (teste de conexão / execução manual)
+  // rotina diária: quem autoriza é a tarefa reservada na fila (o banco confere de novo antes de cada chamada)
+  automatica?: { tarefa_id: string; agente: string; lote_id: string };
 }
 
 export interface ExecResultado { status: number; body: Record<string, unknown> }
@@ -224,6 +226,8 @@ async function executarIAInterno(
     statusEvento = input.status_evento;
   }
   let preIa = lerPreIa(input.pre_ia);
+  const loteId = opts.automatica?.lote_id ?? LOTE_PILOTO_ID;
+  const usuarioId = opts.automatica ? null : ch.userId;
 
   // --- autorização ---
   if (opts.somenteMaster || opCfg.so_master) exigirRole(ch, ['master']);
@@ -243,7 +247,7 @@ async function executarIAInterno(
   // (o banco repete esta regra com FK composta/trigger/RLS; aqui ela barra ANTES de qualquer custo)
   const negarEscopo = async (code: string, entidade: string, entidadeId: string | null): Promise<never> => {
     try {
-      await deps.repo.insertAuditoria({ usuario_id: ch.userId, empresa_id: empresaId, acao: 'consulta_bloqueada_escopo', entidade, entidade_id: entidadeId, valor_novo: { code, operacao } });
+      await deps.repo.insertAuditoria({ usuario_id: usuarioId, empresa_id: empresaId, acao: 'consulta_bloqueada_escopo', entidade, entidade_id: entidadeId, valor_novo: { code, operacao } });
     } catch { /* a recusa não depende da auditoria */ }
     throw new HttpError(403, code, 'Escopo da consulta inválido para esta empresa.');
   };
@@ -322,7 +326,7 @@ async function executarIAInterno(
   if (typeof input.hash_entrada === 'string' && /^[a-f0-9]{16,128}$/i.test(input.hash_entrada)) meta.hash_entrada_origem = input.hash_entrada.toLowerCase();
   if (Object.keys(preIa).length) meta.pre_ia = preIa;
   if (porDossie && elegibilidade) {
-    meta.lote_id = LOTE_PILOTO_ID;
+    meta.lote_id = loteId;
     meta.limite_ia = limiteIa;
     meta.usar_api_real = usarApiReal;
     meta.evidencias_enviadas = nEvidencias;
@@ -337,9 +341,10 @@ async function executarIAInterno(
   }
   eventoRef = eventId;
   if (opts.somenteMaster) meta.origem = 'painel_admin';
+  if (opts.automatica) { meta.origem = 'automatica'; meta.tarefa_id = opts.automatica.tarefa_id; meta.agente = opts.automatica.agente; }
 
   const base = {
-    empresa_id: empresaId, usuario_id: ch.userId, provider: PROVIDER, operacao, modulo, event_id: eventId, carteira_id: carteiraId, execucao_id: consultaId,
+    empresa_id: empresaId, usuario_id: usuarioId, provider: PROVIDER, operacao, modulo, event_id: eventId, carteira_id: carteiraId, execucao_id: consultaId,
     hash_entrada: hashIn, versao_prompt: versaoPrompt, versao_regra: versaoRegra, reasoning_effort: esforco,
     motivo_chamada: motivoChamada ?? `${modulo ?? 'sem_modulo'}:${operacao}`,
   };
@@ -421,7 +426,7 @@ async function executarIAInterno(
         return bloquear('bloqueado_limite', 409, 'evento_ja_analisado', 'Este evento já tem análise concluída; só é permitida uma reanálise V4 sem rascunho anterior, com nova validação de elegibilidade.', modelo, {});
       }
     }
-    const lote = await deps.repo.estadoLote(empresaId, LOTE_PILOTO_ID, eventId);
+    const lote = await deps.repo.estadoLote(empresaId, loteId, eventId);
     if (lote.evento_ja_chamado) {
       return bloquear('bloqueado_limite', 409, 'evento_ja_chamado_no_lote', 'Este evento já teve a sua chamada neste lote (sem nova tentativa automática).', modelo, { lote });
     }
@@ -446,6 +451,9 @@ async function executarIAInterno(
 
   // --- execução ---
   if (porDossie && input.reanalisar_v3_sem_rascunho === true) meta.reanalisar_v3_sem_rascunho = true;
+  // o banco soma o que já foi gasto com o que está reservado e recusa o que passar do orçamento (ia_orcamentos)
+  meta.reserva = est;
+  meta.modelo_pedido = modelo;
   let execId: string;
   try {
     execId = (await deps.repo.insertExecucao({ ...base, modelo, status: 'pendente', hash_chamada: hashCh, metadata: meta })).id;
@@ -453,6 +461,8 @@ async function executarIAInterno(
     // a trava do BANCO (trigger) é a última defesa do teto: se ela recusar, nada foi cobrado
     const m = e instanceof Error ? e.message : '';
     const g = /(limite_ia_do_lote_atingido|evento_ja_chamado_no_lote|analise_editorial_exige_lote)/.exec(m);
+    const o = /(orcamento_excedido|orcamento_ausente|custo_sem_estimativa|automatica_nao_autorizada|chamada_identica_em_andamento)(?::([^:"\n]+))?(?::([a-z_]+))?/.exec(m);
+    if (o) return bloquear('bloqueado_limite', 429, o[1], 'O banco recusou a chamada antes de ela sair: nenhum token foi gasto.', modelo, { origem_bloqueio: 'trigger_banco', alvo: o[2]?.trim() ?? null, limite: o[3] ?? null });
     if (porDossie && g) return bloquear('bloqueado_limite', 429, g[1], 'A trava de segurança do banco recusou a chamada: nenhum token foi gasto.', modelo, { origem_bloqueio: 'trigger_banco' });
     throw e;
   }

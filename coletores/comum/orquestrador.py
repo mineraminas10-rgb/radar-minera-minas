@@ -67,9 +67,10 @@ def execucoes_por_regra(sb, regras, agora: datetime) -> Dict[str, List[dict]]:
 
 
 def necessidades(sb, regras) -> dict:
-    """Prioridade dos temas e carteiras abaixo da meta. Só muda a ordem da rodada, nunca a quantidade de consultas."""
+    """Prioridade dos temas, carteiras abaixo da meta e temas com pouca cobertura. Muda a ordem da rodada; consulta a mais
+    só na regra com horarios_reforco. Nunca muda filtro, nota nem o que conta como relevante."""
     temas: Dict[tuple, int] = {}
-    abaixo = set()
+    abaixo, pouca = set(), set()
     try:
         for t in regras_config._todas(sb, "carteira_temas"):
             if t.get("situacao") == "ativo":
@@ -81,7 +82,15 @@ def necessidades(sb, regras) -> dict:
     except Exception as e:  # noqa: BLE001
         if not _ausente(e):
             print(f"[regras] aviso: prioridades editoriais não lidas ({type(e).__name__}: {e})"[:300], flush=True)
-    return {"temas": temas, "abaixo": abaixo}
+    for c in sorted({r.carteira["id"] for r in regras if r.config.get("temas")}):
+        try:
+            est = sb.rpc("carteira_estoque_elegivel", {"p_carteira": c}).execute().data or {}
+            pouca |= {(c, t["chave"]) for t in est.get("buscar_mais") or []}
+        except Exception as e:  # noqa: BLE001
+            if _ausente(e):
+                break
+            print(f"[regras] aviso: cobertura dos temas não lida ({type(e).__name__}: {e})"[:300], flush=True)
+    return {"temas": temas, "abaixo": abaixo, "pouca_cobertura": pouca}
 
 
 def agendar(sb, c: Conjunto, agora: datetime, forcar: bool = False) -> tuple:
@@ -91,13 +100,14 @@ def agendar(sb, c: Conjunto, agora: datetime, forcar: bool = False) -> tuple:
     nec = necessidades(sb, coletoras)
     decisoes, da_vez = [], []
     for r in coletoras:
-        d = agenda.decidir(r.config["execucao"], agora, passadas[r.id])
+        reforco = any((r.carteira["id"], t) in nec["pouca_cobertura"] for t in r.config.get("temas") or [])
+        d = agenda.decidir(r.config["execucao"], agora, passadas[r.id], reforco)
         if forcar and d.motivo in ("ronda_ja_feita", "intervalo_minimo", "tentativas_esgotadas_nesta_ronda", "retomada_de_etapa", "aguarda_pessoa"):
             d = agenda.Decisao(True, "forcada_por_pessoa", d.atrasada, d.ultima)
-        decisoes.append({"regra": r.rotulo, "regra_id": r.id, **d.como_dict()})
+        decisoes.append({"regra": r.rotulo, "regra_id": r.id, "tema_com_pouca_cobertura": reforco, **d.como_dict()})
         if d.rodar:
             temas = {k: p for (cart, k), p in nec["temas"].items() if cart == r.carteira["id"]}
-            da_vez.append((agenda.ordem(r, d, temas, nec["abaixo"]), r))
+            da_vez.append((agenda.ordem(r, d, temas, nec["abaixo"], reforco), r))
     da_vez.sort(key=lambda x: x[0])
     return [r for r in c.regras if r.tipo == "filtro"] + [r for _, r in da_vez], decisoes
 

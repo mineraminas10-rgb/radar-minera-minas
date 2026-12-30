@@ -10,7 +10,10 @@ const METAS = [['estoque_minimo', 'Estoque mínimo de matérias prontas'], ['pro
 const ALERTA = { estoque_abaixo_da_meta: 'Estoque', estoque_pouco_diverso: 'Estoque pouco variado', estoque_concentrado: 'Estoque concentrado', estoque_sem_configuracao: 'Temas do estoque', deficit_de_tema: 'Falta matéria', producao_abaixo_da_meta: 'Produção', sem_temas: 'Temas', tema_sem_monitoramento: 'Sem monitoramento', fonte_indisponivel: 'Fonte fora do ar',
   tema_nao_verificado: 'Verificação atrasada', sem_fato_novo: 'Sem fato novo', cobertura_insuficiente: 'Cobertura baixa', concentracao_de_tema: 'Concentração', concentracao_de_fonte: 'Concentração' };
 const CAUSA = { repor_do_acervo: 'há no acervo o que repor', sem_monitoramento: 'nenhuma regra ligada', fonte_indisponivel: 'a última leitura falhou', leitura_atrasada: 'fonte não lida no prazo', sem_fato_novo: 'fonte lida, sem fato novo relevante', fatos_sem_condicao: 'há fatos, mas nenhum pronto para virar matéria' };
-const SITUACAO_ESTOQUE = { abaixo_da_quantidade: 'abaixo da quantidade', sem_configuracao: 'temas não definidos', com_lacunas: 'com lacunas de tema', concentrada: 'concentrada em um tema', abastecida: 'abastecida' };
+const SITUACAO_ESTOQUE = { abaixo_da_quantidade: 'abaixo da quantidade', sem_configuracao: 'temas não definidos', com_lacunas: 'há tema sem leitura da fonte', concentrada: 'concentrada em um tema', abastecida: 'abastecida' };
+const ABAIXO = { abastecida: 'meta atingida', abaixo_com_falha_de_coleta: 'há fonte sem leitura: a falta pode ser de coleta', abaixo_com_fatos_a_revisar: 'há fatos que servem à espera de revisão', abaixo_sem_fato_relevante: 'fontes lidas, sem fato relevante para completar', abaixo_sem_temas: 'temas não definidos' };
+const GRUPO = { falha_de_coleta: 'falha de coleta', falta_de_cobertura: 'nenhuma regra ligada', ausencia_de_fato_relevante: 'fonte lida, sem fato relevante', fato_sem_condicao_de_materia: 'há fatos, mas nenhum serve hoje' };
+const ACAO = { ligar_regra: 'ligar uma regra', recuperar_fonte: 'recuperar a fonte', ler_a_fonte: 'ler a fonte', procurar_mais: 'procurar mais fatos' };
 const COLUNAS = 'id, chave, nome, descricao, prioridade, situacao, criterios, tema_pai_id, meta_eventos_janela, participacao_desejada, intervalo_maximo_horas';
 let e = null;
 const quando = v => v ? new Date(v).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo', dateStyle: 'short', timeStyle: 'short' }) : 'nunca';
@@ -41,26 +44,34 @@ async function abrir(carteira, escopo) {
       if (!vigente(eu)) return;
       if (rc.error) eu.div = null; else { const por = new Map(rc.data.map(t => [t.id, t])); eu.temas = eu.temas.map(t => ({ ...t, ...por.get(t.id) })); }
     }
+    const re = await sb.rpc('carteira_estoque_elegivel', { p_carteira: carteira.id });
+    if (!vigente(eu)) return;
+    eu.ele = re.error ? null : re.data;
     desenhar();
   } catch (x) { if (vigente(eu)) corpo.innerHTML = '<p class="regraErro">Não consegui abrir as metas: ' + esc(x.message || String(x)) + '</p>'; }
 }
 function desenhar() {
-  const i = e.ind, m = i.metas, p = i.producao, corpo = $('gestaoCorpo'), dono = master(), d = e.div;
-  const alertas = i.alertas.concat(d ? d.alertas.filter(a => !['estoque_abaixo_da_meta', 'deficit_de_tema'].includes(a.tipo)) : []);
+  const i = e.ind, m = i.metas, p = i.producao, corpo = $('gestaoCorpo'), dono = master(), d = e.div, el = e.ele, buscar = (el && el.buscar_mais) || [];
+  const alertas = i.alertas.concat(d ? d.alertas.filter(a => !['estoque_abaixo_da_meta', 'deficit_de_tema', ...(el && el.concentracao ? ['estoque_concentrado'] : [])].includes(a.tipo)) : [],
+    ((el && el.concentracao) || []).map(x => ({ tipo: 'estoque_concentrado', texto: `${x.tema} responde por ${x.participacao}% das matérias que servem. É só um aviso: nenhuma sai do estoque.` })));
   const situacaoTema = t => !t.ultima_tentativa ? (t.regras_ligadas ? 'aguarda a primeira leitura' : t.regras ? 'regra desligada' : 'sem regra') : quando(t.ultima_verificacao) + (t.ultima_situacao === 'falha' ? ' (a última tentativa falhou)' : '');
   // subtema logo abaixo do tema a que pertence
   const filhos = pai => i.temas.filter(t => (t.tema_pai_id || null) === pai), ordem = pai => filhos(pai).flatMap(t => [t, ...ordem(t.id)]), temas = ordem(null);
   corpo.innerHTML = `<div style="display:flex;flex-wrap:wrap;gap:10px">
-      ${cartao(i.estoque + ' de ' + m.estoque_minimo, 'prontas em estoque', 'mínimo desejado, não é limite')}
+      ${cartao(i.estoque + ' de ' + m.estoque_minimo, 'prontas em estoque', 'o mínimo é meta, não obrigação')}
+      ${el ? cartao(el.elegivel + ' de ' + el.estoque_minimo, 'servem para publicar hoje', ABAIXO[el.situacao] || 'com fonte, data e dentro da janela') : ''}
       ${d ? cartao(d.temas_cobertos + (d.min_temas_estoque ? ' de ' + d.min_temas_estoque : ''), 'temas com matéria pronta', 'estoque: ' + (SITUACAO_ESTOQUE[d.situacao] || d.situacao)) : ''}
       ${cartao(p.materias_novas + ' de ' + m.producao_diaria, 'matérias novas hoje', p.pautas_novas + ' de fato novo, ' + p.entregas_do_acervo + ' do acervo')}
       ${cartao(p.atualizacoes_materiais + p.complementacoes, 'textos atualizados hoje', p.atualizacoes_materiais + ' por fato novo, ' + p.complementacoes + ' complementados')}
       ${cartao(i.novidades_detectadas, 'novidades em processos conhecidos', 'detectadas hoje')}
       ${cartao(i.ia.chamadas, 'chamadas de IA hoje', 'custo estimado US$ ' + Number(i.ia.custo_usd).toFixed(2))}</div>
-    <h4>Alertas</h4>${alertas.length ? '<ul style="margin:6px 0;padding-left:18px">' + alertas.map(a => `<li><strong>${esc(ALERTA[a.tipo] || a.tipo)}:</strong> ${esc(a.texto)}</li>`).join('') + '</ul>' : `<p class="sub">${d && d.deficits.length ? 'Só os temas a repor, abaixo.' : 'Nenhum alerta.'}</p>`}
-    ${d && d.deficits.length ? `<h4>Temas a repor, nesta ordem</h4><div style="overflow-x:auto"><table class="miniTable"><thead><tr><th>Tema</th><th>Prioridade</th><th>Prontas</th><th>Falta</th><th>Situação</th></tr></thead><tbody>${d.deficits.map(x => `<tr>
+    <h4>Alertas</h4>${alertas.length ? '<ul style="margin:6px 0;padding-left:18px">' + alertas.map(a => `<li><strong>${esc(ALERTA[a.tipo] || a.tipo)}:</strong> ${esc(a.texto)}</li>`).join('') + '</ul>' : `<p class="sub">${d && d.deficits.length ? 'Só os temas a acompanhar, abaixo.' : 'Nenhum alerta.'}</p>`}
+    ${d && d.deficits.length ? `<h4>Temas a acompanhar</h4><div style="overflow-x:auto"><table class="miniTable"><thead><tr><th>Tema</th><th>Prioridade</th><th>Prontas</th><th>Falta</th><th>Situação</th></tr></thead><tbody>${d.deficits.map(x => `<tr>
         <td>${esc(x.nome)}</td><td>${x.prioridade}</td><td>${x.prontas}</td><td>${x.faltam}</td><td>${esc(CAUSA[x.causa] || x.causa)}${x.sugestoes.length ? '<ul style="margin:4px 0;padding-left:18px">' + x.sugestoes.map(g => `<li>${esc(g.titulo || g.id_evento)} <span class="sub">${g.acao === 'revisar_texto_pronto' ? 'revisar o texto pronto' : 'pedir texto na aba Editorial'}</span></li>`).join('') + '</ul>' : ''}</td></tr>`).join('')}</tbody></table></div>
       <div class="actions"><button class="smallBtn" type="button" data-g="registrar">Registrar a situação de hoje</button> <button class="smallBtn" type="button" data-g="registros">Ver registros</button></div>` : ''}
+    ${buscar.length ? `<h4>Onde procurar mais</h4><div style="overflow-x:auto"><table class="miniTable"><thead><tr><th>Tema</th><th>Prioridade</th><th>Fatos que servem</th><th>Por que falta</th><th>Próximo passo</th></tr></thead><tbody>${buscar.map(x => `<tr>
+        <td>${esc(x.nome)}</td><td>${x.prioridade}</td><td>${x.elegiveis + x.candidatas_elegiveis}</td><td>${esc(GRUPO[x.causa] || x.causa)}</td><td>${esc(ACAO[x.acao] || x.acao)}</td></tr>`).join('')}</tbody></table></div>
+      <p class="sub">Procurar mais não baixa o critério. Se nada relevante aparecer, o tema fica vazio.</p>` : ''}
     <h4>Temas (${m.janela_dias} dias)</h4>
     ${temas.length ? `<div style="overflow-x:auto"><table class="miniTable"><thead><tr><th>Tema</th><th>Prioridade</th><th>Fatos</th><th>Participação</th><th>Última leitura</th><th></th></tr></thead><tbody>${temas.map(t => `<tr>
         <td>${t.tema_pai_id ? '↳ ' : ''}${esc(t.nome)}${t.situacao === 'ativo' ? '' : ' <span class="badge">' + esc(SITUACAO[t.situacao] || t.situacao) + '</span>'}</td><td>${t.prioridade}</td>
@@ -69,10 +80,10 @@ function desenhar() {
       <p class="sub">${i.eventos_sem_tema} de ${i.eventos_janela} fatos da janela não se encaixam em nenhum tema.</p>` : '<p class="sub">Nenhum tema cadastrado.</p>'}
     ${e.temas.some(t => t.situacao === 'suspenso') ? '<p class="sub">Suspensos: ' + e.temas.filter(t => t.situacao === 'suspenso').map(t => dono ? `<button class="smallBtn" type="button" data-tema="${esc(t.id)}">${esc(t.nome)}</button>` : esc(t.nome)).join(' ') + '</p>' : ''}
     ${i.fontes.length ? `<h4>Fontes</h4><div style="overflow-x:auto"><table class="miniTable"><thead><tr><th>Fonte</th><th>Fatos</th><th>Participação</th><th>Última leitura</th></tr></thead><tbody>${i.fontes.map(f => `<tr><td>${esc(f.nome)}${f.ativa ? '' : ' <span class="badge">inativa</span>'}</td><td>${f.eventos_janela}</td><td>${f.participacao}%</td><td>${esc(quando(f.ultima_leitura) + (f.ultima_situacao ? ' (' + f.ultima_situacao + ')' : ''))}</td></tr>`).join('')}</tbody></table></div>` : ''}
-    <div class="actions" style="margin-top:10px"><button class="smallBtn" type="button" data-g="acervo">Ver acervo que pode virar matéria</button> <button class="smallBtn" type="button" data-g="dossies">Ver enriquecimento pendente</button> <button class="smallBtn" type="button" data-g="ia">IA da carteira</button>
+    <div class="actions" style="margin-top:10px"><button class="smallBtn" type="button" data-g="acervo">Ver acervo que pode virar matéria</button> <button class="smallBtn" type="button" data-g="dossies">Ver enriquecimento pendente</button> <button class="smallBtn" type="button" data-g="ia">IA da carteira</button> <button class="smallBtn" type="button" data-g="operacao">Operação automática</button>
       ${dono ? '<button class="smallBtn" type="button" data-g="metas">Alterar metas</button> <button class="smallBtn" type="button" data-g="tema">+ Novo tema</button>' : ''}</div>
     <div id="gestaoArea"></div>`;
-  const area = $('gestaoArea'), faz = { acervo, dossies, metas, registrar, registros, ia: a => ia(a), tema: a => tema(a, null) };
+  const area = $('gestaoArea'), faz = { acervo, dossies, metas, registrar, registros, ia: a => ia(a), operacao, tema: a => tema(a, null) };
   const rodar = f => Promise.resolve().then(f).catch(x => { area.innerHTML = '<div class="regraErro">' + esc(x.message || String(x)) + '</div>'; });
   corpo.querySelectorAll('[data-g]').forEach(b => { b.onclick = () => rodar(() => faz[b.dataset.g](area)); });
   corpo.querySelectorAll('[data-tema]').forEach(b => { b.onclick = () => rodar(() => tema(area, e.temas.find(t => t.id === b.dataset.tema))); });
@@ -84,7 +95,7 @@ async function acervo(area) {
   const t = data.totais;
   area.innerHTML = `<div class="regraForm"><h4>Acervo que pode virar matéria</h4><p>${t.aptos} de ${t.no_acervo} fatos têm prova e ainda não viraram matéria: ${t.aguardam_revisao_do_texto} já têm texto para revisar e ${t.sem_texto} não têm texto.</p>
     ${data.itens.length ? `<div style="overflow-x:auto"><table class="miniTable"><thead><tr><th>Fato</th><th>Tema</th><th>Prioridade</th><th>Próximo passo</th></tr></thead><tbody>${data.itens.map(x => `<tr><td>${esc(x.titulo || x.id_evento)}<div class="sub">${esc(x.id_evento)}</div></td><td>${esc(x.tema || 'sem tema')}</td><td>${esc(x.prioridade || '')}</td><td>${x.acao === 'revisar_texto_pronto' ? 'revisar o texto pronto' : 'pedir texto na aba Editorial'}</td></tr>`).join('')}</tbody></table></div>` : ''}
-    <p class="sub">Temas com menos fatos aparecem primeiro. Nada foi coletado nem enviado à IA.</p></div>`;
+    <p class="sub">Os mais relevantes aparecem primeiro; o tema só desempata. Nada foi coletado nem enviado à IA.</p></div>`;
 }
 async function registrar(area) {
   const eu = e; empresaParaGravar(); area.innerHTML = '<p class="sub">Registrando…</p>';
@@ -124,7 +135,7 @@ const inteiro = (v, nome, min, max, vazio) => { if (v === '' && vazio) return nu
 function metas(area) {
   // variedade e prioridade só aparecem quando o banco já as aceita (migração 20261229); vazio quer dizer que a carteira não exige
   const m = { ...e.ind.metas, ...(e.div ? { min_temas_estoque: e.div.min_temas_configurado, prioridade_obrigatoria: e.div.prioridade_obrigatoria } : {}) };
-  const VAZIO = ['min_temas_estoque', 'prioridade_obrigatoria'], METAS_BANCO = e.div ? [...METAS, ['min_temas_estoque', 'Temas diferentes no estoque'], ['prioridade_obrigatoria', 'Toda prioridade até este número precisa de matéria pronta']] : METAS;
+  const VAZIO = ['min_temas_estoque', 'prioridade_obrigatoria'], METAS_BANCO = e.div ? [...METAS, ['min_temas_estoque', 'Temas diferentes no estoque'], ['prioridade_obrigatoria', 'Acompanhar de perto temas até a prioridade']] : METAS;
   const LIM = { min_temas_estoque: [1, 50], prioridade_obrigatoria: [1, 5], estoque_minimo: [0, 1000], producao_diaria: [0, 1000], janela_dias: [1, 365], dias_fato_novo: [1, 90], max_participacao_tema: [1, 100], max_participacao_fonte: [1, 100] };
   formulario(area, `<h4>Metas de ${esc(e.carteira.nome)}</h4><p class="sub">Salvar cria uma versão nova; a anterior fica guardada. Meta abaixo do esperado gera alerta e nunca dispara coleta nem IA.</p>
     <div class="row3">${METAS_BANCO.map(([k, t]) => campo(k, t, m[k], VAZIO.includes(k) ? 'vazio: não exige' : '', 'number')).join('')}</div>${campo('observacao', 'Motivo da mudança', '')}`, async v => {
@@ -141,7 +152,7 @@ function tema(area, t) {
       <div class="field"><label>Subtema de</label>${sel('pai', [['', 'nenhum'], ...(temFilho ? [] : pais.map(x => [x.id, x.nome]))], t && t.tema_pai_id)}</div></div>
     <div class="row3">${campo('prioridade', 'Prioridade (1 é a mais alta, até 5)', t ? t.prioridade : 3, '', 'number')}${campo('intervalo', 'Máximo sem verificar (horas)', t ? t.intervalo_maximo_horas : 72, '', 'number')}<div class="field"><label>Situação</label>${sel('situacao', Object.entries(SITUACAO), t ? t.situacao : 'rascunho')}</div></div>
     <div class="row3">${campo('meta', 'Fatos desejados na janela', t && t.meta_eventos_janela, 'opcional', 'number')}${campo('desejada', 'Participação desejada (%)', t && t.participacao_desejada, 'referência, não é cota', 'number')}</div>
-    ${e.div && !(t && t.tema_pai_id) ? `<div class="row3">${campo('estoque', 'Matérias prontas que o tema precisa ter', t && t.estoque_minimo, 'vazio: vale a regra de prioridade da carteira', 'number')}${campo('teto', 'Máximo do tema no estoque (%)', t && t.participacao_maxima, 'vazio: vale o alerta de concentração da carteira', 'number')}</div>` : ''}
+    ${e.div && !(t && t.tema_pai_id) ? `<div class="row3">${campo('estoque', 'Matérias prontas desejadas no tema', t && t.estoque_minimo, 'vazio: vale a regra de prioridade da carteira', 'number')}${campo('teto', 'Avisar concentração acima de (%)', t && t.participacao_maxima, 'só avisa, não tira matéria; vazio: vale o da carteira', 'number')}</div>` : ''}
     ${campo('termos', 'Termos', (c.termos || []).join('; '), 'separados por ponto e vírgula; basta um aparecer no fato')}
     <div class="row3">${campo('tipos', 'Tipos de evento', (c.tipos_evento || []).join('; '))}${campo('modulos', 'Módulos', (c.modulos || []).join('; '))}</div>${campo('descricao', 'Descrição', t && t.descricao)}`, async v => {
     if (!v('nome')) throw new Error('dê um nome ao tema');
@@ -149,7 +160,7 @@ function tema(area, t) {
     const crit = Object.fromEntries([['termos', 'termos'], ['tipos_evento', 'tipos'], ['modulos', 'modulos']].map(([k, i]) => [k, lista(v(i))]).filter(x => x[1].length));
     const linha = { nome: v('nome'), descricao: v('descricao') || null, tema_pai_id: v('pai') || null, situacao: v('situacao'), prioridade: inteiro(v('prioridade'), 'Prioridade', 1, 5), criterios: crit,
       intervalo_maximo_horas: inteiro(v('intervalo'), 'Máximo sem verificar', 1, 8760), meta_eventos_janela: inteiro(v('meta'), 'Fatos desejados', 0, 100000, true), participacao_desejada: inteiro(v('desejada'), 'Participação desejada', 0, 100, true) };
-    if (e.div && !(t && t.tema_pai_id)) Object.assign(linha, { estoque_minimo: inteiro(v('estoque'), 'Matérias prontas do tema', 0, 1000, true), participacao_maxima: inteiro(v('teto'), 'Máximo do tema no estoque', 1, 100, true) });
+    if (e.div && !(t && t.tema_pai_id)) Object.assign(linha, { estoque_minimo: inteiro(v('estoque'), 'Matérias prontas do tema', 0, 1000, true), participacao_maxima: inteiro(v('teto'), 'Avisar concentração', 1, 100, true) });
     const q = t ? sb.from('carteira_temas').update(linha).eq('id', t.id) : sb.from('carteira_temas').insert({ ...linha, chave: v('chave'), carteira_id: e.carteira.id, empresa_id: clienteSelecionado });
     const { data, error } = await q.select('id');
     if (error) throw error;
@@ -159,6 +170,43 @@ function tema(area, t) {
 // IA da carteira: janelas de atualidade e texto do prompt, um registro por módulo, versionado. Nada aqui chama IA.
 const CLASSE = [['fato_novo', 'Fato novo'], ['desdobramento', 'Desdobramento'], ['historico', 'Histórico']];
 const PARTE = [['orientacao', 'Orientação do módulo'], ['abordagem', 'Como escrever título, subtítulo e pré-release'], ['criterios', 'Critérios de relevância e de gatilho']];
+// Operação automática: a chave da carteira, o que falta para ligar, a simulação e os números. Só o master altera.
+const MODO = { desligado: 'desligada', simulacao: 'em simulação: mostra o que faria, sem escrever nem chamar IA', piloto: 'em piloto: gera pré-release para o editor' };
+const QUEM = { texto_simples: 'texto com os dados oficiais, sem IA', ia: 'IA', especialista: 'especialista', pessoa: 'decisão de uma pessoa' };
+const FORA = { anterior_a_ativacao: 'gravado antes da ativação', ja_decidido: 'o editor já decidiu', dispensado_pela_revisao: 'dispensado na revisão', ja_tem_tarefa: 'já está na fila', fora_da_carteira: 'de outra carteira', sem_prova: 'sem prova', sem_fonte: 'sem endereço oficial',
+  com_ressalva: 'com ressalva do editor', sem_data: 'sem data', ato_antigo: 'ato antigo', duplicado: 'repetido', sem_nota: 'sem nota', fato_incompleto: 'sem titular ou ato identificado', faixa_d_so_com_pessoa: 'faixa D: só uma pessoa pede', abaixo_da_prioridade: 'abaixo da prioridade', ja_tem_texto: 'já tem texto', ia_em_andamento: 'IA em andamento', ja_analisado_pela_ia: 'já analisado pela IA', limite_do_dia: 'passou do limite do dia' };
+const LIMITES = [['max_tarefas_dia', 'Tarefas por dia', 0, 200, 10], ['max_ia_dia', 'Chamadas de IA por dia', 0, 100, 5], ['max_falhas_seguidas', 'Parar depois de falhas seguidas', 1, 50, 3], ['max_rejeicao_pct', 'Parar se o editor recusar (%)', 1, 100, 50], ['min_avaliadas', 'Contar a recusa a partir de (matérias)', 1, 200, 10]];
+const contagem = (d, nomes) => Object.entries(d || {}).sort((a, b) => b[1] - a[1]).map(([k, n]) => `<li>${n}: ${esc(nomes[k] || k)}</li>`).join('');
+async function operacao(area) {
+  const eu = e; area.innerHTML = '<p class="sub">Procurando…</p>';
+  const [rp, rc, ri] = await Promise.all([sb.rpc('producao_prontidao', { p_carteira: eu.carteira.id }),
+    sb.from('carteira_autonomia').select('*').eq('carteira_id', eu.carteira.id).eq('vigente', true).limit(1), sb.rpc('operacao_indicadores', { p_empresa: clienteSelecionado, p_dias: 7 })]);
+  if (!vigente(eu)) return;
+  if (rp.error) { if (!falta(rp.error)) throw rp.error; area.innerHTML = '<p class="sub">A operação automática ainda não foi instalada neste banco (migração 20270102 pendente).</p>'; return; }
+  const pr = rp.data, c = (rc.data || [])[0] || {}, n = ((ri.data && ri.data.carteiras) || []).find(x => x.carteira_id === eu.carteira.id), casos = (ri.data && ri.data.incidentes_abertos) || [], dono = master();
+  area.innerHTML = `<div class="regraForm"><h4>Operação automática de ${esc(eu.carteira.nome)}</h4><p>Agora: <strong>${esc(MODO[pr.modo_atual] || pr.modo_atual)}</strong>. Nada é publicado sozinho.</p>
+    <h4>O que falta</h4><ul style="margin:6px 0;padding-left:18px">${pr.itens.map(x => `<li>${x.ok ? '✓' : '○'} ${esc(x.item)}${x.detalhe ? ' <span class="sub">' + esc(x.detalhe) + '</span>' : ''}${x.ok || x.para !== 'piloto' ? '' : ' <span class="sub">(só para o piloto)</span>'}</li>`).join('')}</ul>
+    ${n ? `<h4>Últimos 7 dias</h4><div style="display:flex;flex-wrap:wrap;gap:10px">${cartao(n.producao.entregues_ao_editor, 'entregues ao editor', n.producao.sem_ia + ' sem IA, ' + n.producao.com_ia + ' com IA')}
+      ${cartao(n.aproveitamento.aceitas, 'aceitas', n.aproveitamento.descartadas + ' descartadas, ' + n.aproveitamento.sem_decisao + ' sem decisão')}${cartao(n.producao.esperando_pessoa, 'esperam uma pessoa', n.especialistas.pedidos + ' pedidos a especialista')}
+      ${cartao(n.ia.chamadas, 'chamadas de IA', n.ia.tokens + ' tokens' + (n.ia.custo_usd === undefined ? '' : ', US$ ' + Number(n.ia.custo_usd).toFixed(4)))}${cartao(n.coleta.duplicatas_evitadas, 'repetidos evitados', n.coleta.com_falha + ' leituras com falha')}</div>` : ''}
+    ${casos.length ? `<h4>Problemas abertos na empresa</h4><ul style="margin:6px 0;padding-left:18px">${casos.map(x => `<li>${esc(x.resumo)} <span class="sub">desde ${esc(quando(x.desde))}${x.vezes > 1 ? ', visto ' + x.vezes + ' vezes' : ''}</span></li>`).join('')}</ul>` : ''}
+    <div class="actions"><button class="smallBtn" type="button" data-o="simular">Simular com os últimos 7 dias</button>${dono ? ' <button class="smallBtn" type="button" data-o="alterar">Alterar</button>' : ''}</div><div data-o-area></div></div>`;
+  const dentro = area.querySelector('[data-o-area]'), liga = (k, f) => { const b = area.querySelector(`[data-o="${k}"]`); if (b) b.onclick = () => Promise.resolve().then(f).catch(x => { dentro.innerHTML = '<div class="regraErro">' + esc(x.message || String(x)) + '</div>'; }); };
+  liga('simular', async () => {
+    dentro.innerHTML = '<p class="sub">Simulando…</p>';
+    const { data, error } = await sb.rpc('producao_simular', { p_carteira: eu.carteira.id }); if (!vigente(eu)) return; if (error) throw error;
+    dentro.innerHTML = `<p>${data.fatos} fatos novos na semana; ${data.virariam_tarefa} virariam tarefa.</p>${data.virariam_tarefa ? '<ul style="margin:6px 0;padding-left:18px">' + contagem(data.por_responsavel, QUEM) + '</ul>' : ''}
+      ${Object.keys(data.ficaram_fora).length ? '<p>Ficariam de fora:</p><ul style="margin:6px 0;padding-left:18px">' + contagem(data.ficaram_fora, FORA) + '</ul>' : ''}<p class="sub">Só simulação: nada foi gravado, nenhuma IA e nenhum agente foi chamado.</p>`;
+  });
+  liga('alterar', () => formulario(area, `<h4>Operação automática de ${esc(eu.carteira.nome)}</h4><p class="sub">Salvar cria uma versão nova. Trocar de modo recomeça a contagem: o que já está no acervo não entra. Desligar esvazia a fila e não mexe no que existe.</p>
+    <div class="field"><label>Modo</label><select data-c="modo">${Object.entries(MODO).map(([k, t]) => `<option value="${k}"${pr.modo_atual === k ? ' selected' : ''}${k === 'piloto' && !pr.pode_ir_ao_piloto && pr.modo_atual !== 'piloto' ? ' disabled' : ''}>${esc(t)}</option>`).join('')}</select></div>
+    <div class="field"><label>Uso de IA</label><select data-c="politica_ia"><option value="quando_necessario"${c.politica_ia === 'nunca' ? '' : ' selected'}>só quando os dados não bastam</option><option value="nunca"${c.politica_ia === 'nunca' ? ' selected' : ''}>nunca</option></select></div>
+    <div class="field"><label>Fato sem nota</label><select data-c="aceita_sem_nota"><option value="false"${c.aceita_sem_nota ? '' : ' selected'}>não entra</option><option value="true"${c.aceita_sem_nota ? ' selected' : ''}>entra no fim da fila</option></select><div class="sub">Outorga não recebe nota na coleta.</div></div>
+    <div class="row3">${LIMITES.map(([k, t, , , pad]) => campo(k, t, c[k] === undefined ? pad : c[k], '', 'number')).join('')}</div>${campo('observacao', 'Motivo da mudança', '')}`, async v => {
+    const p = { modo: v('modo'), politica_ia: v('politica_ia'), aceita_sem_nota: v('aceita_sem_nota') === 'true', observacao: v('observacao') || null, ...Object.fromEntries(LIMITES.map(([k, t, a, b]) => [k, inteiro(v(k), t, a, b)])) };
+    const { error } = await sb.rpc('carteira_autonomia_salvar', { p_carteira: eu.carteira.id, p }); if (error) throw error;
+  }));
+}
 async function ia(area, modulo) {
   const eu = e, dono = master(); area.innerHTML = '<p class="sub">Procurando…</p>';
   const { data, error } = await sb.from('carteira_ia').select('modulo, versao, atualidade, prompt, observacao, created_at').eq('carteira_id', eu.carteira.id).eq('vigente', true).order('modulo');
