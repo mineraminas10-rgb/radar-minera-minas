@@ -3002,9 +3002,9 @@ const PILOTO_MAX = 100;
 const PILOTO_RECENTES = 250; // eventos mais recentes listados; consulta aceita a
 const PILOTO_EXTRAS_MAX = 100; // IDs manuais
 const PILOTO_CODIGO_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{2,79}$/;
-const PILOTO_MODULOS = ['M6_outorgas', 'M8_acidentes_ambientais', 'M9A_anm_movimentacoes'];
+const PILOTO_MODULOS = ['M6_outorgas', 'M7_copam_cmi', 'M8_acidentes_ambientais', 'M9A_anm_movimentacoes'];
 // V6: o texto editorial é o da carteira do evento (tabela carteira_ia); no código fica só o contrato técnico
-const PILOTO_PROMPT = { m6: 'M6_ANALISE_EDITORIAL_V6', m8: 'M8_ANALISE_EDITORIAL_V6', m9a: 'M9A_ANALISE_EDITORIAL_V6' };
+const PILOTO_PROMPT = { m6: 'M6_ANALISE_EDITORIAL_V6', m7: 'M7_ANALISE_EDITORIAL_V6', m8: 'M8_ANALISE_EDITORIAL_V6', m9a: 'M9A_ANALISE_EDITORIAL_V6' };
 // recusas que interrompem o lote inteiro (as demais só encerram aquele caso — e nunca há nova tentativa)
 const PILOTO_FATAIS = ['api_pausada', 'api_nao_configurada', 'credencial_ausente', 'modelo_nao_definido', 'modelo_sem_preco', 'limite_atingido',
   'limite_ia_do_lote', 'limite_ia_zero', 'usar_api_real_desligado', 'sem_permissao', 'nao_autenticado', 'trocar_senha', 'erro_provider', 'operacao_desconhecida', 'prompt_desconhecido', 'prompt_fora_da_carteira'];
@@ -3013,7 +3013,7 @@ const PILOTO_SECOES = [['fato_confirmado', 'Fato confirmado'], ['contexto_docume
 const pilotoState = { dados: null, itens: [], sel: new Set(), rodando: false, usarReal: true, limite: PILOTO_MAX, loteId: null, resultado: null, extras: [], extrasMsg: '' };
 
 const moduloCurtoUI = m => { const x = /^(M\d+[A-Z]?)_/.exec(String(m || '')); return x ? x[1].toLowerCase() : ''; };
-const rotuloModulo = m => ({ m6: 'M6', m8: 'M8', m9a: 'M9A' }[moduloCurtoUI(m)] || String(m || '—'));
+const rotuloModulo = m => ({ m6: 'M6', m7: 'M7', m8: 'M8', m9a: 'M9A' }[moduloCurtoUI(m)] || String(m || '—'));
 const ptStatusIa = { sucesso: 'Concluída', erro: 'Com erro', pendente: 'Pendente', bloqueado_limite: 'Bloqueada (limite)', bloqueado_config: 'Bloqueada (configuração)', bloqueado_pre_ia: 'Dispensada (pré-IA)', reutilizado: 'Reaproveitada' };
 const ptMotivoDispensa = {
   registro_identico: 'registro idêntico', hash_igual_ultimo_sucesso: 'mesma entrada já analisada', republicacao_literal: 'republicação literal',
@@ -3146,7 +3146,7 @@ function pilotoDesenhar(){
         <div style="display:flex;gap:6px"><input type="text" id="pilCodigo" autocomplete="off" spellcheck="false" placeholder="id_evento"><button class="smallBtn" id="pilIncluir" type="button">Incluir</button></div>
         <div class="sub" id="pilCodigoMsg">${esc(pilotoState.extrasMsg || '')}</div></div>
       <div style="overflow-x:auto"><table class="miniTable"><thead><tr><th></th><th>Módulo</th><th>Evento</th><th>Score / prioridade (antes da IA)</th><th>Atualidade</th><th>Elegibilidade</th></tr></thead><tbody>
-      ${pilotoState.itens.map(linha).join('') || '<tr><td colspan="6" class="empty">Nenhum evento M6/M8/M9A nesta empresa.</td></tr>'}</tbody></table></div>
+      ${pilotoState.itens.map(linha).join('') || '<tr><td colspan="6" class="empty">Nenhum evento M6/M7/M8/M9A nesta empresa.</td></tr>'}</tbody></table></div>
     </div>
     <div class="card"><strong>2. Parâmetros e confirmação</strong>
       <div class="field"><label><input type="checkbox" id="pilReal"${pilotoState.usarReal ? ' checked' : ''}> usar_api_real (desmarcado = nenhuma chamada paga; só registra o bloqueio)</label></div>
@@ -3195,7 +3195,7 @@ function pilotoDesenhar(){
       const faltam = bruto.filter(c => !achados.has(c));
       const naoExec = pilotoState.itens.filter(i => i.extra && bruto.includes(i.ev.id_evento) && !i.executavel).map(i => i.ev.id_evento);
       const msgs = [];
-      if (faltam.length) msgs.push('Não encontrado nesta empresa (M6/M8/M9A): ' + faltam.join(', ') + '.');
+      if (faltam.length) msgs.push('Não encontrado nesta empresa (M6/M7/M8/M9A): ' + faltam.join(', ') + '.');
       if (naoExec.length) msgs.push('Incluído, mas não elegível agora: ' + naoExec.join(', ') + ' (veja o motivo na lista).');
       pilotoState.extrasMsg = msgs.join(' ');
       const m = document.getElementById('pilCodigoMsg'); if (m) m.textContent = pilotoState.extrasMsg;
