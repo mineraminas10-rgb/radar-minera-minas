@@ -74,7 +74,7 @@ def test_provisorio_nao_rebaixa_e_aparece_como_pendente():
         br, pg = abrir(p)
         carregar(pg, casos())
         c = card(pg, 'MEDIA provisorio 99')
-        assert 'PENDENTE' in c['txt'] and '99 · Provisório' in c['txt']
+        assert 'PENDENTE' in c['txt'] and '99 · Preliminar' in c['txt']
         assert pe(pg)['CRITICO provisorio 20'][0] == 'A'          # criterio sem score continua valendo
         br.close()
 

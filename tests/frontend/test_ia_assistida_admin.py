@@ -21,6 +21,8 @@ SETUP = """
 }
 """
 
+RASCUNHO = {'nome': 'fila_rascunho_pre_release', 'args': {'p_event_id': 'ev-1'}}   # leitura do pré-release já salvo; não chama IA
+
 MATRIZ = {
   'master':  {'editorial': True, 'admin_painel': True, 'ia_assistida': True, 'ia_assistida_custo': True, 'todas_empresas': True, 'cliente_criar': True},
   'admin':   {'editorial': True, 'admin_painel': False, 'ia_assistida': True, 'ia_assistida_custo': False, 'todas_empresas': False, 'cliente_criar': False},
@@ -83,14 +85,14 @@ def test_admin_ve_status_e_analise_sem_modelo_custo_prompt():
 
 def test_admin_usa_a_funcao_do_servidor_e_nunca_consulta_api_execucoes_direto():
     o = rodar('admin')
-    assert o['rpcs'] == [{'nome': 'ia_assistida_evento', 'args': {'p_event_id': 'ev-1'}}]
+    assert o['rpcs'] == [{'nome': 'ia_assistida_evento', 'args': {'p_event_id': 'ev-1'}}, RASCUNHO]
     assert o['consultas'] == []
 
-def test_master_continua_com_a_visao_completa_e_sem_rpc():
+def test_master_continua_com_a_visao_completa_e_so_consulta_o_rascunho():
     o = rodar('master')
     t = o['texto']
     assert 'Modelo: MODELO-SECRETO' in t and 'Prompt: PROMPT-V9' in t and 'Custo' in t and 'Fato do parecer' in t
-    assert o['consultas'] == ['api_execucoes'] and o['rpcs'] == []
+    assert o['consultas'] == ['api_execucoes'] and o['rpcs'] == [RASCUNHO]
 
 def test_perfil_sem_permissao_nao_consulta_nada():
     o = rodar('cliente')
