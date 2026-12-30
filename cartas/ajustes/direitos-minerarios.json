@@ -1,0 +1,45 @@
+{
+  "schema": "radar-carta/1",
+  "tipo": "ajuste-da-carta",
+  "tema": "direitos-minerarios",
+  "empresa": "minera-minas",
+  "status": "desligado",
+  "nota": "Ajustes pedidos pela Raphaela em 30/12/2026. Cada um só vale quando ela aprovar e o valor passar a ligado (ativo=true).",
+  "modulos": {
+    "M9A": {
+      "identidade_empresas": {
+        "ativo": false,
+        "nomes": {
+          "vale": {
+            "nome_exato": [
+              "vale"
+            ],
+            "comeca_com": [
+              "vale s a",
+              "vale sa",
+              "companhia vale do rio doce"
+            ]
+          }
+        }
+      },
+      "encaminhamento": {
+        "lista_a_apurar": {
+          "ativo": false,
+          "objetos": [
+            "cessao"
+          ],
+          "fases": [
+            "efetiva"
+          ],
+          "atualidade_dias": 30,
+          "atualidade_dias_entre_grandes": 730,
+          "exige_um_de": [
+            "mineral_estrategico",
+            "empresa_relevante"
+          ],
+          "texto": "A apurar: transferência de direitos aprovada pela ANM, de mineral estratégico ou empresa grande. Falta conferir a data, quem é o novo titular e se há comunidade, água ou área protegida por perto."
+        }
+      }
+    }
+  }
+}

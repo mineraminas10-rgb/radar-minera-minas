@@ -169,6 +169,11 @@ def upsert_evento(sb: Client, id_evento: str, campos: dict, execucao_id: str,
     return existente["id"], False
 
 
+def gravar_motivo_descarte(sb: Client, event_id: str, motivo: str) -> None:
+    """Só para evento criado nesta rodada: é o primeiro valor do campo, não uma correção a auditar."""
+    sb.table("events").update({"status_enriquecimento": motivo}).eq("id", event_id).execute()
+
+
 def gravar_score(sb: Client, event_id: str, score_bruto: float, prioridade: str,
                   componentes: dict, versao_score: str = VERSAO_SCORE,
                   empresa_id: Optional[str] = None, score_normalizado: Optional[float] = None,

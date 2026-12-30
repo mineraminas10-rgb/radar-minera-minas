@@ -39,6 +39,8 @@ from dataclasses import dataclass, field
 from datetime import date, datetime
 from typing import Dict, Iterable, List, Optional, Sequence
 
+import empresas
+
 VERSAO_REGRA = "CRIT-V1.4"
 # Réguas guardadas em arquivo. A partir da V2.0 a régua mora na regra da carteira (regua.py) e não aparece aqui.
 # Versão em que o acervo foi pontuado. Evento que já existia continua nela; a vigente vale só para evento novo.
@@ -380,7 +382,7 @@ def _classificar_m9a(entrada: dict, par: dict, referencia: date) -> ResultadoCri
     n_mun = int(entrada.get("n_municipios") or 0)
 
     empresas_grandes = par.get("empresas_grande_porte", par9["empresas_relevantes"])
-    emp = _contem(titular, empresas_grandes)
+    emp = _contem(titular, empresas.lista_para(entrada.get("titular"), empresas_grandes, par.get("identidade_empresas")))
     est = _contem(subst, par9["minerais_estrategicos"])
     area_ok = area >= par9["area_min_ha"]
     area_grande = area >= par9["area_grande_ha"]
@@ -566,7 +568,7 @@ def _classificar_m8(entrada: dict, par: dict, referencia: date) -> ResultadoCrit
     score_incidente = round(min(80.0, max(0.0, grav / 11.0 * 80.0)), 2)
     empresa_txt = normalizar(entrada.get("empresa")).split()
     empresas_grandes = par.get("empresas_grande_porte", [])
-    empresa_grande = _contem(empresa_txt, empresas_grandes)
+    empresa_grande = _contem(empresa_txt, empresas.lista_para(entrada.get("empresa"), empresas_grandes, par.get("identidade_empresas")))
 
     if entrada.get("status_processamento") == "falha_extracao" or not entrada.get("tem_evidencia", True):
         # NÃO é ROTINA: o texto oficial não foi lido, então não há julgamento editorial possível.

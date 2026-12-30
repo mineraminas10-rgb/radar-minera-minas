@@ -28,8 +28,11 @@ DIR_PADRAO = os.path.join(RAIZ, "cartas", "base")
 SCHEMA = "radar-carta/1"
 VAR_ORIGEM = "RADAR_CARTAS_ORIGEM"
 VAR_DIR = "RADAR_CARTAS_DIR"
+DIR_AJUSTES = os.path.join(RAIZ, "cartas", "ajustes")
+VAR_AJUSTES = "RADAR_CARTAS_AJUSTES_DIR"
 
 _cache: Dict[str, dict] = {}
+_cache_ajustes: Dict[str, dict] = {}
 
 
 class ErroCarta(RuntimeError):
@@ -49,6 +52,7 @@ def diretorio() -> str:
 
 def limpar_cache() -> None:
     _cache.clear()
+    _cache_ajustes.clear()
 
 
 def carregar(tema: str) -> dict:
@@ -116,12 +120,35 @@ def opcional(tema: str, caminho: str) -> Any:
     """Bloco que só algumas regras de carteira trazem. Ausente (ou com RADAR_CARTAS_ORIGEM=codigo): None, e nada muda."""
     if origem() == "codigo":
         return None
-    v: Any = carregar(tema)
+    achado = _achar(carregar(tema), caminho)
+    return achado if achado is not None else _achar(_ajuste(tema), caminho)
+
+
+def _achar(v: Any, caminho: str) -> Any:
     for chave in caminho.split("."):
         if not isinstance(v, dict) or chave not in v:
             return None
         v = v[chave]
     return v
+
+
+def _ajuste(tema: str) -> dict:
+    """cartas/ajustes/<tema>.json: blocos opcionais da rodada diária pela carta-base, que continua igual ao código.
+    A coleta por regra de carteira (RADAR_CARTAS_DIR) não passa por aqui: a regra traz tudo o que vale para ela."""
+    pasta = os.environ.get(VAR_AJUSTES) or (DIR_AJUSTES if diretorio() == DIR_PADRAO else None)
+    caminho = pasta and os.path.join(pasta, f"{tema}.json")
+    if not caminho or not os.path.exists(caminho):
+        return {}
+    if caminho not in _cache_ajustes:
+        try:
+            with open(caminho, encoding="utf-8") as f:
+                a = json.load(f)
+        except json.JSONDecodeError as e:
+            raise ErroCarta(f"Ajuste da carta {tema!r} com JSON inválido: {e}") from None
+        if not isinstance(a, dict) or a.get("schema") != SCHEMA or a.get("tema") != tema:
+            raise ErroCarta(f"Ajuste da carta {tema!r} sem schema {SCHEMA} ou de outro tema")
+        _cache_ajustes[caminho] = a
+    return _cache_ajustes[caminho]
 
 
 def usadas() -> Dict[str, dict]:

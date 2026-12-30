@@ -11,6 +11,7 @@ from typing import List
 import cartas_config
 import contexto
 import criticidade
+import empresas
 import regra_execucao
 import relevancia
 
@@ -47,6 +48,12 @@ def erros(par) -> List[str]:
 
 
 def carregar(tema: str, modulo: str) -> dict:
+    par = _carregar(tema, modulo)
+    identidade = empresas.do_modulo(tema, modulo)
+    return {**par, "identidade_empresas": identidade} if identidade else par
+
+
+def _carregar(tema: str, modulo: str) -> dict:
     if not regra_execucao.regra_atual():
         return criticidade.carregar_parametros()
     par = cartas_config.carregar(tema)["modulos"][modulo]["criticidade"].get("parametros")

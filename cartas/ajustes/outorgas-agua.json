@@ -1,0 +1,15 @@
+{
+  "schema": "radar-carta/1",
+  "tipo": "ajuste-da-carta",
+  "tema": "outorgas-agua",
+  "empresa": "minera-minas",
+  "status": "desligado",
+  "nota": "Ajustes pedidos pela Raphaela em 30/12/2026. Cada um só vale quando ela aprovar e o valor passar a ligado (ativo=true).",
+  "modulos": {
+    "M6": {
+      "encaminhamento": {
+        "grava_motivo_descarte": false
+      }
+    }
+  }
+}

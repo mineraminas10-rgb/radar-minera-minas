@@ -167,6 +167,9 @@ def processar_ato(sb, execucao_id: str, ato: AtoParaProcessar, empresa_id: Optio
     if status_vinculo == signals.VINCULO_NAO_MINERAL_CONFIRMADO:
         respostas = checklist_editorial.derivar_checklist_m6(fora_de_escopo=True, tipo_evento_normalizado=tipo_evento)
         db_writer.gravar_checklist_editorial(sb, event_id, respostas, empresa_id=empresa_id)
+        if criado and signals.GRAVA_MOTIVO_DESCARTE:   # só em registro novo: o acervo não é reescrito
+            termo = signals.termo_nao_mineral(sinais_vinculo)
+            db_writer.gravar_motivo_descarte(sb, event_id, f"Descartado: o documento indica uso que não é mineração (“{termo}”).")
         # Nenhum score é calculado nem gravado para um ato confirmado como
         # não-mineral — é eliminado ANTES da chamada cara de IA (M6 A08),
         # não "zerado depois". Nada é inserido em event_scores aqui.

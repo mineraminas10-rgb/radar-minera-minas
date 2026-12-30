@@ -225,6 +225,8 @@ def processar_caso(sb, execucao_id: str, atos: list, empresa_id=None, fonte_id=N
     else:
         motivo_fila = "prioridade_A_B_pelas_bandas_da_carteira"
     prioridade_final = prioridade_carteira
+    # o motivo da nota não muda: continua "sem impacto público explícito". Só o destino muda, de arquivo para apuração.
+    vai_apurar = ato_titularidade_sem_impacto and criterio_ok and signals.a_apurar(crit, atos)
 
     chave_caso = consolidacao.chave_caso_editorial(primeiro)
     id_evento = gerar_id_evento(chave_caso)
@@ -318,7 +320,8 @@ def processar_caso(sb, execucao_id: str, atos: list, empresa_id=None, fonte_id=N
                      "modelo_score_carteira": "SCORE-M9A-V0.3 nativo; relevância da empresa é fator secundário",
                      "faixa": faixa, "justificativa": justificativa,
                      "processos": processos_envolvidos,
-                     "elegibilidade_fila_editorial": {"selecionavel": elegivel_fila, "motivo": motivo_fila}},
+                     "elegibilidade_fila_editorial": {"selecionavel": elegivel_fila, "motivo": motivo_fila},
+                     **({"a_apurar": True} if vai_apurar else {})},
         empresa_id=empresa_id,
         score_normalizado=(score_carteira if not pesos_nao_aplicados else None),
         regra_evento_id=regra["id"] if regra else None,
@@ -335,7 +338,10 @@ def processar_caso(sb, execucao_id: str, atos: list, empresa_id=None, fonte_id=N
         crit_gravacao = criticidade_db.gravar_criticidade(sb, event_id, crit, empresa_id=empresa_id)
     # Registros novos C/D continuam com score, prioridade e evidências no histórico,
     # mas não ocupam a fila ativa. Em atualizações, preserva o status decidido pelo editor.
-    if criado and not elegivel_fila:
+    if criado and vai_apurar:
+        db_writer.upsert_caso_editorial(sb, id_evento, {"status_enriquecimento": signals.LISTA_A_APURAR["texto"]},
+                                        execucao_id, empresa_id=empresa_id, recem_criado=True)
+    elif criado and not elegivel_fila:
         db_writer.upsert_caso_editorial(sb, id_evento, {
             "status_editorial": "arquivado",
             "status_enriquecimento": f"Fora da fila ativa: {motivo_fila}. Score bruto M9A={score}/10; faixa M9A={faixa}; prioridade da carteira={prioridade_final or 'PENDENTE'}.",
@@ -386,7 +392,7 @@ def processar_caso(sb, execucao_id: str, atos: list, empresa_id=None, fonte_id=N
 
     return {"id_evento": id_evento, "processos": processos_envolvidos, "score": score,
             "faixa": faixa, "criado": criado, "grau_completude": grau,
-            "prioridade": prioridade_final, "selecionavel_fila": elegivel_fila, "motivo_fila": motivo_fila,
+            "prioridade": prioridade_final, "selecionavel_fila": elegivel_fila, "a_apurar": vai_apurar, "motivo_fila": motivo_fila,
             "criticidade": crit.nivel if crit is not None else None, "criticidade_gravacao": crit_gravacao, "nota_gravacao": nota_gravacao,
             "checklist_respostas_finais": respostas_finais}
 

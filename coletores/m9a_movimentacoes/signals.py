@@ -32,6 +32,7 @@ Duas interpretações minhas que valem confirmar com a Rapha:
    provavelmente precisa de uma lista melhor (ex.: maiores produtoras por
    CFEM) que a Rapha já deve ter ou saber onde buscar.
 """
+import re
 from typing import Optional
 from scoring import SignaisM9A
 import classificacao_scm as clsf
@@ -43,6 +44,7 @@ _COMUM_CARTAS = _os_cartas.path.join(_os_cartas.path.dirname(_os_cartas.path.abs
 if _COMUM_CARTAS not in _sys_cartas.path:
     _sys_cartas.path.insert(0, _COMUM_CARTAS)
 import cartas_config  # noqa: E402
+import empresas  # noqa: E402
 
 
 EMPRESAS_RELEVANTES = {
@@ -50,6 +52,7 @@ EMPRESAS_RELEVANTES = {
     "anglo american", "usiminas", "samarco", "nexa", "itaminas",
 }
 EMPRESAS_RELEVANTES = cartas_config.valor("direitos-minerarios", "modulos.M9A.watchlist.empresas_relevantes", EMPRESAS_RELEVANTES)
+IDENTIDADE_EMPRESAS = empresas.do_modulo("direitos-minerarios", "M9A")   # None enquanto a carta não ligar
 
 MINERAIS_ESTRATEGICOS = {
     "ferro", "ouro", "litio", "lítio", "manganes", "manganês", "niobio",
@@ -107,6 +110,34 @@ TERMOS_IMPACTO_PUBLICO = [
 TERMOS_IMPACTO_PUBLICO = cartas_config.valor("direitos-minerarios", "modulos.M9A.encaminhamento.termos_impacto_publico", TERMOS_IMPACTO_PUBLICO)
 
 
+LISTA_A_APURAR = cartas_config.opcional("direitos-minerarios", "modulos.M9A.encaminhamento.lista_a_apurar")
+
+
+_PARTES_DA_CESSAO = re.compile(r"\d{3}\.\d{3}/\d{4}\s*-\s*(.+?)\s*-\s*cession[aá]rio:\s*(.+?)\s*-\s*cpf", re.IGNORECASE)
+
+
+def _empresa_grande(nome: str) -> bool:
+    return any(re.search(rf"\b{re.escape(e)}\b", nome.lower()) for e in empresas.lista_para(nome, EMPRESAS_RELEVANTES, IDENTIDADE_EMPRESAS))
+
+
+def entre_empresas_grandes(atos: list) -> bool:
+    """O próprio texto do ato diz quem cedeu e quem recebeu, e os dois são empresas da lista (ex.: Vale para Anglo American)."""
+    partes = (_PARTES_DA_CESSAO.search(str(a.texto_narrativo or "")) for a in atos)
+    return any(p and _empresa_grande(p.group(1)) and _empresa_grande(p.group(2)) for p in partes)
+
+
+def a_apurar(crit, atos: list = (), cfg: Optional[dict] = None) -> bool:
+    """Transferência já aprovada, de mineral estratégico ou de empresa grande: vai para apuração em vez do arquivo.
+    Precisa ser recente; entre duas empresas grandes a carteira pode dar um prazo maior. É prioridade de apuração, não
+    relevância comprovada: não soma ponto nem muda nota. Desligada sem ativo=true."""
+    cfg = LISTA_A_APURAR if cfg is None else cfg
+    if not cfg or cfg.get("ativo") is not True or crit is None or crit.idade_dias is None:
+        return False
+    prazo = cfg["atualidade_dias_entre_grandes"] if entre_empresas_grandes(atos) else cfg["atualidade_dias"]
+    return (crit.objeto in cfg["objetos"] and crit.fase in cfg["fases"] and 0 <= crit.idade_dias <= prazo
+            and any(r in crit.reforcos for r in cfg["exige_um_de"]))
+
+
 def titularidade_sem_impacto_publico(atos: list) -> bool:
     """True se algum ato do caso é de titularidade e nenhum traz termo de impacto público explícito."""
     textos = [(str(a.descricao or "") + " " + str(a.texto_narrativo or "")).lower() for a in atos]
@@ -150,7 +181,7 @@ def extrair_signais_m9a(linha: dict, contagem_municipios_processo: int = 1) -> S
         avanco_pesquisa=tipo.contem(*EVENTOS_AVANCO_PESQUISA_APROVADO) and tipo.situacao == "concluido",
         alvara_comum_pesquisa=tipo.contem(*EVENTOS_ALVARA_COMUM),
         dimensao_objetiva=bool(area_ha) and str(area_ha).strip().replace(",", ".") not in ("", "0", "0.0"),
-        empresa_relevante=any(e in titular for e in EMPRESAS_RELEVANTES),
+        empresa_relevante=any(e in titular for e in empresas.lista_para(titular, EMPRESAS_RELEVANTES, IDENTIDADE_EMPRESAS)),
         mineral_estrategico=any(m in substancia for m in MINERAIS_ESTRATEGICOS),
         reserva_ou_substancia=tipo.contem(*EVENTOS_RESERVA_SUBSTANCIA),
         varios_municipios=contagem_municipios_processo >= MIN_MUNICIPIOS,
