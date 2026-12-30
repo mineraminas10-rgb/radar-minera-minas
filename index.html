@@ -1438,6 +1438,7 @@ function motivoSaidaDaFila(e){
   if(st !== 'arquivado' && st !== 'descartado') return null;
   const rotulo = st === 'arquivado' ? 'Por que foi arquivado' : 'Por que foi descartado';
   if(decisao) return { rotulo, texto: decisao };
+  if(bruto.startsWith('[falha de extração]')) return { rotulo, texto: 'o documento não pôde ser lido quando o fato entrou, e o motivo do descarte não foi gravado. Vale conferir.' };
   const codigo = (bruto.match(/^Fora da fila ativa: ([a-z_A-Z]+)/) || [])[1];
   const COMUM = {
     ato_de_titularidade_sem_impacto_publico_explicito:'é um ato sobre quem tem o direito de minerar, e o texto da ANM não cita impacto público. Isso não prova que não haja impacto.',
