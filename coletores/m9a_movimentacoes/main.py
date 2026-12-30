@@ -106,6 +106,12 @@ def _preclassificar_carteira(atos: list, config: dict, crit=None) -> dict:
     if por_contexto:    # indício a apurar tem nota zero, mas precisa entrar no lote para alguém conferir
         score = scoring.calcular_score_normalizado(por_contexto[0])
         prioridade = min(scoring.PRIORIDADES_FILA) if crit.contexto["entra_na_fila"] else "D"
+    elif signals.titularidade_sem_impacto_publico(atos):
+        # A carteira já excluiu o ato: não disputar o lote pela nota legada.
+        score, prioridade = 0, "D"
+    if criterio_ok and signals.titularidade_sem_impacto_publico(atos) and signals.a_apurar(crit, atos):
+        # Transferência da lista a apurar segue com nota zero, mas tem vaga no lote: alguém precisa conferir.
+        prioridade = min(scoring.PRIORIDADES_FILA)
     return {"score": score, "prioridade": prioridade, "criterio_ok": criterio_ok,
             "componentes_disponiveis": not pesos_nao_aplicados,
             "pesos_nao_aplicados": pesos_externos_nao_aplicados}
@@ -208,7 +214,9 @@ def processar_caso(sb, execucao_id: str, atos: list, empresa_id=None, fonte_id=N
         "tipo_evento": "movimentacao_scm_anm",
     }
     criterio_ok, criterios_pendentes = carteira_config.criterios_atendidos(contexto_carteira, config_carteira)
-    ato_titularidade_sem_impacto = signals.titularidade_sem_impacto_publico(atos)
+    titularidade = signals.titularidade_sem_impacto_publico(atos)
+    # Se a carteira avaliou causa e consequência, sua decisão prevalece sobre a busca textual legada.
+    ato_titularidade_sem_impacto = titularidade and not por_contexto
     na_banda = prioridade_carteira in scoring.PRIORIDADES_FILA
     entra = crit.contexto["entra_na_fila"] if por_contexto else (na_banda or _entra_por_porte(crit))
     elegivel_fila = entra and criterio_ok and not pesos_nao_aplicados and not ato_titularidade_sem_impacto
@@ -226,7 +234,8 @@ def processar_caso(sb, execucao_id: str, atos: list, empresa_id=None, fonte_id=N
         motivo_fila = "prioridade_A_B_pelas_bandas_da_carteira"
     prioridade_final = prioridade_carteira
     # o motivo da nota não muda: continua "sem impacto público explícito". Só o destino muda, de arquivo para apuração.
-    vai_apurar = ato_titularidade_sem_impacto and criterio_ok and signals.a_apurar(crit, atos)
+    # Vale também na régua por contexto: sem prova o ato continua com zero, e a lista só evita o arquivo.
+    vai_apurar = titularidade and not elegivel_fila and criterio_ok and signals.a_apurar(crit, atos)
 
     chave_caso = consolidacao.chave_caso_editorial(primeiro)
     id_evento = gerar_id_evento(chave_caso)
@@ -331,6 +340,9 @@ def processar_caso(sb, execucao_id: str, atos: list, empresa_id=None, fonte_id=N
         piso_aplicado=memoria["piso_aplicado"],
         teto_aplicado=memoria["teto_aplicado"],
     )
+    if ato_titularidade_sem_impacto:
+        # A escrita já normalizou a nota; os retornos e a fila devem mostrar o mesmo valor.
+        score, faixa, prioridade_final = 0, "D", "D"
     # Régua de criticidade CRIT: NOVA versão de score (a linha legada acima NÃO é apagada; só deixa de
     # ser a vigente). A prioridade A-D passa a ser derivada da criticidade.
     crit_gravacao = None
@@ -804,4 +816,3 @@ if __name__ == "__main__":
         print(" -", r)
     if resultado["resumo"]["erros"] > 0:
         sys.exit(1)
-

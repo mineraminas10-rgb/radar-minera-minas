@@ -9,6 +9,8 @@ import sys
 import tempfile
 import unittest
 from datetime import date
+from types import SimpleNamespace
+from unittest import mock
 
 AQUI = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, AQUI)
@@ -156,6 +158,33 @@ class TestRodar(Base):
     def test_falha_do_modulo_volta_como_falha(self):
         os.environ["SAIDA_FALSA"] = "3"
         self.assertEqual(coletor.rodar("outorgas-agua", "MINERAMINAS", "piloto", None, False), 3)
+
+    def _pela_regra(self, regras, origem="supabase", ajustes=None, resultados=(), invalidas=()):
+        """Roda a carta do M6 com `regras` como as habilitadas no banco. Devolve (código, chamadas ao orquestrador)."""
+        import orquestrador
+        import regras_config
+        chamadas = []
+        conjunto = regras_config.Conjunto(regras=[SimpleNamespace(adaptador=a, rotulo=a) for a in regras], invalidas=list(invalidas))
+        with mock.patch.dict(os.environ, {"RADAR_EMPRESA_ID": "emp", "RADAR_REGRAS_ORIGEM": origem}), \
+                mock.patch.object(regras_config, "carregar", lambda sb, empresas: conjunto), \
+                mock.patch.object(orquestrador, "rodar", lambda *a, **k: chamadas.append((a[4:], k["adaptador"])) or {"manifesto": "m", "resultados": list(resultados)}):
+            return coletor.rodar("outorgas-agua", "MINERAMINAS", "piloto", ajustes, False, sb=object()), chamadas
+
+    def test_regra_ligada_coleta_no_lugar_da_carta(self):
+        codigo, chamadas = self._pela_regra(["M6"], resultados=[{"status": "concluída"}])
+        self.assertEqual((codigo, chamadas), (0, [((["emp"],), "M6")]))
+        self.assertFalse(os.path.exists(self.saida))        # a carta não roda junto: o caso nasceria sem vínculo
+
+    def test_falha_da_regra_aparece_e_nao_cai_na_carta(self):
+        self.assertEqual(self._pela_regra(["M6"], resultados=[{"status": "falha"}])[0], 1)
+        self.assertFalse(os.path.exists(self.saida))
+
+    def test_sem_regra_do_modulo_vale_a_carta(self):
+        for caso in ({"regras": ["M9A"]}, {"regras": [], "invalidas": [{"rotulo": "x", "erros": ["y"]}]}, {"regras": ["M6"], "origem": "carta"},
+                     {"regras": ["M6"], "ajustes": {"limite": 3}}):
+            self.assertEqual(self._pela_regra(**caso), (0, []), caso)
+            self.assertTrue(os.path.exists(self.saida), caso)
+            os.remove(self.saida)
 
     def test_simular_nao_chama_nada(self):
         self.assertEqual(coletor.rodar("outorgas-agua", "MINERAMINAS", "piloto", None, True), 0)

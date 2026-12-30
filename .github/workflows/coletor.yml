@@ -158,5 +158,7 @@ jobs:
           RADAR_EMPRESA_ID: ${{ env.EMPRESA_ID }}
           RADAR_CARTEIRA_ID: ${{ env.CARTEIRA_ID }}
           AJUSTES: ${{ inputs.ajustes }}
+          # supabase = módulo com regra de carteira homologada e ligada coleta por ela, no lugar da carta (coletor.py)
+          RADAR_REGRAS_ORIGEM: ${{ vars.RADAR_REGRAS_ORIGEM || 'carta' }}
         run: |
           python coletores/coletor.py rodar --carta "$CARTA" --empresa "$EMPRESA" --ambiente "$AMBIENTE" --ajustes "$AJUSTES"

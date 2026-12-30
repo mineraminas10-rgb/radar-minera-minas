@@ -63,26 +63,10 @@ def buscar_fonte_id(sb: Client) -> str:
     return buscar_fonte(sb)["id"]
 
 
-def buscar_regra_evento(sb: Client, fonte_id: str, tipo_evento: str,
-                         subtipo_evento: Optional[str] = None) -> Optional[dict]:
-    """Mesma função do M8 (ver docstring lá) — só leitura, não decide
-    score. Retorna None quando não existe regra cadastrada ainda (não é
-    bloqueante).
-
-    `tipo_evento` aqui não tem um valor único natural como no M8 (um caso
-    M9A pode agrupar atos de tipos diferentes — ver consolidacao.py regra
-    4). Uso "movimentacao_scm_anm" como tipo_evento genérico do módulo até
-    existir uma regras_evento real cadastrada que exija granularidade por
-    tipo de ato — interpretação minha, a confirmar com a Rapha."""
-    atual = regra_execucao.regra_atual()
-    if atual:  # rodada do orquestrador: vale a regra que ele escolheu e validou
-        return atual
-    q = sb.table("regras_evento").select("id, versao").eq("fonte_id", fonte_id).eq(
-        "tipo_evento", tipo_evento
-    ).eq("ativo", True)
-    q = q.is_("subtipo_evento", "null") if subtipo_evento is None else q.eq("subtipo_evento", subtipo_evento)
-    r = q.order("versao", desc=True).limit(1).execute()
-    return r.data[0] if r.data else None
+def buscar_regra_evento(sb: Client, fonte_id: str, tipo_evento: str, subtipo_evento: Optional[str] = None) -> Optional[dict]:
+    """Regra que governa esta coleta, ou None na coleta pela carta. Não procura mais no banco a regra ligada da mesma fonte:
+    a coleta pela carta usa a régua da carta, e carimbar a nota com uma regra que não a calculou seria vínculo falso."""
+    return regra_execucao.regra_atual()
 
 
 def criar_execucao(sb: Client, id_execucao: str, ambiente: str = "piloto",
@@ -373,6 +357,37 @@ def gravar_ato_na_timeline(sb: Client, event_id: str, tipo_marco: str, data_marc
     }).execute()
 
 
+def _coerencia_score_preliminar(linha: dict) -> dict:
+    """Espelha a trava do banco antes de comparar nota estável.
+    Usa a decisão já registrada pela carteira, sem criar novos critérios.
+    """
+    comp = linha.get("componentes") or {}
+    eleg = comp.get("elegibilidade_fila_editorial") or {}
+    if (linha.get("estagio") != "preliminar"
+            or not linha.get("versao_score", "").startswith("SCORE-M9A-")
+            or linha.get("score_relevancia") is not None
+            or eleg.get("selecionavel") is not False
+            or eleg.get("motivo") != "ato_de_titularidade_sem_impacto_publico_explicito"):
+        return linha
+    if not ((linha.get("score_normalizado") or 0) > 0
+            or (linha.get("score_bruto") or 0) > 0
+            or linha.get("prioridade") in ("A", "B", "C")):
+        return linha
+    original = {k: linha.get(k) for k in (
+        "score_bruto", "score_normalizado", "prioridade", "componentes",
+        "gatilhos_aplicados", "redutores_aplicados", "piso_aplicado",
+        "teto_aplicado", "justificativa_score")}
+    return {**linha, "score_bruto": 0, "score_normalizado": 0, "prioridade": "D",
+            "versao_score": ("SCORE-M9A-V0.2.1" if linha["versao_score"] == "SCORE-M9A-V0.2" else linha["versao_score"]),
+            "gatilhos_aplicados": None, "redutores_aplicados": None, "piso_aplicado": None, "teto_aplicado": 0,
+            "justificativa_score": "Coerencia M9A: nota preliminar zero pela inelegibilidade registrada; apuracao permanece possivel.",
+            "componentes": {**comp, "nota_preliminar_original": original,
+                            "score_m9a": 0, "score_normalizado_carteira": 0,
+                            "prioridade_m9a": "D", "prioridade_carteira": "D", "faixa": "D",
+                            "justificativa": ["Ato de titularidade sem impacto publico explicito; nota preliminar zerada, sem concluir ausencia de impacto."],
+                            "correcao_coerencia": "M9A-COERENCIA-V1"}}
+
+
 def gravar_score(sb: Client, event_id: str, score_bruto: float, prioridade: str, componentes: dict,
                   versao_score: str = "SCORE-M9A-V0.2", empresa_id: Optional[str] = None,
                   score_normalizado: Optional[float] = None,
@@ -408,6 +423,7 @@ def gravar_score(sb: Client, event_id: str, score_bruto: float, prioridade: str,
         "confianca_evidencial": confianca_evidencial,
         "estagio": estagio,
     }
+    linha = _coerencia_score_preliminar(linha)
     if nota_estavel.ja_vigente(sb, event_id, "SCORE-M9A-%", linha):
         return "inalterado"
     # Desliga só o score desta família (SCORE-M9A-%): a criticidade (CRIT-*) e os scores editoriais/manuais do mesmo

@@ -124,7 +124,7 @@ def nome_base(dados: dict) -> str:
 def sql(dados: dict, arquivo: str) -> str:
     emp = dados["empresa"]
     fontes, regras = linhas(dados)
-    lote = dados.get("lote", LOTE_PADRAO)
+    lote = dados.get("cadastro") or dados.get("lote", LOTE_PADRAO)     # `cadastro`: data real, quando o número do arquivo é outro
     s = [f"-- Gerado por coletores/comum/gerar_sementes_regras.py a partir de cartas/regras/{arquivo}. Não editar à mão.",
          f"-- Cadastra {len(regras)} regra(s) de {emp}, todas desabilitadas (rascunho). Exige 20261226_regras_por_carteira.sql.",
          "begin;", "do $semente$", "declare v_emp uuid; v_cart uuid; v_fonte uuid;", "begin",

@@ -14,6 +14,8 @@ Comandos (a partir da raiz do repositório):
                                       [--ajustes '{"limite": 3}'] [--simular]
         Valida as cartas, monta a linha de comando a partir da carta e roda o módulo.
         --simular só mostra o que rodaria, sem chamar nada.
+        Com RADAR_REGRAS_ORIGEM=supabase, se a empresa tem regra homologada e ligada para o módulo, coleta por ela no
+        lugar da carta (o caso novo nasce vinculado à regra). Sem regra, ou com a variável em `carta`, nada muda.
 
     python coletores/coletor.py planejar-regras [--empresas minera-minas] [--data AAAA-MM-DD]
     python coletores/coletor.py rodar-regras [--empresas ...] [--regra CHAVE] [--captura ID] [--simular]
@@ -28,7 +30,7 @@ Comandos (a partir da raiz do repositório):
 
 Cartas da empresa: cartas/<empresa em minúsculas>/ se ela tiver cartas de coleta (schema radar-carta/1 com
 seção execucao); senão a carta-base (cartas/base). As cartas editoriais (cartas/mineraminas/) não contam.
-`planejar` e `rodar` não acessam rede nem banco (quem acessa é o módulo chamado); os comandos de regras leem o banco.
+`planejar` não acessa rede nem banco. `rodar` só lê o banco com RADAR_REGRAS_ORIGEM=supabase; os comandos de regras sempre leem.
 """
 from __future__ import annotations
 
@@ -165,7 +167,35 @@ def _validar_cartas(diretorio: str) -> None:
         raise ErroColetor("cartas bloqueadas: " + "; ".join(erros))
 
 
-def rodar(tema: str, empresa: Optional[str], ambiente: str, ajustes: Optional[dict], simular: bool) -> int:
+def _banco():
+    from supabase import create_client
+    return create_client(os.environ["SUPABASE_URL"], os.environ["SUPABASE_SERVICE_ROLE_KEY"])
+
+
+def pela_regra_da_carteira(modulo: str, ambiente: str, dia: date, sb=None) -> Optional[int]:
+    """Com RADAR_REGRAS_ORIGEM=supabase e regra homologada e ligada para o módulo nesta empresa, a rodada diária coleta por
+    ela, no lugar da carta: o caso novo nasce com carteira, regra e versão. As duas coletas nunca rodam juntas, porque a
+    carta criaria o caso sem vínculo e a regra, que preserva o que já existe, não o completaria depois.
+    None = não há regra: vale a carta. Regra ligada com defeito avisa e também deixa a carta coletar, para não perder fato."""
+    empresa_id = os.environ.get("RADAR_EMPRESA_ID")
+    if origem_das_regras() != "supabase" or not empresa_id:
+        return None
+    import orquestrador
+    import regras_config
+    sb = sb or _banco()
+    c = regras_config.carregar(sb, [empresa_id])
+    regras = [r for r in c.regras if r.adaptador == modulo]
+    if not regras:
+        for i in c.invalidas:
+            print(f"::warning::[coletor] {modulo} segue pela carta; regra com defeito: {i.get('rotulo') or i.get('empresa')}: {'; '.join(i['erros'])}")
+        return None
+    print(f"[coletor] {modulo}: coleta pela regra da carteira, no lugar da carta: " + ", ".join(r.rotulo for r in regras))
+    saida = orquestrador.rodar(sb, dia, ambiente, linha_de_comando, [empresa_id], chamar=subprocess.run, adaptador=modulo)
+    print(json.dumps({k: saida[k] for k in ("manifesto", "resultados")}, ensure_ascii=False, indent=2, default=str))
+    return 1 if any(r["status"] == "falha" for r in saida["resultados"]) else 0
+
+
+def rodar(tema: str, empresa: Optional[str], ambiente: str, ajustes: Optional[dict], simular: bool, sb=None) -> int:
     diretorio = pasta_cartas(empresa)
     _validar_cartas(diretorio)
     carta = ler_carta(diretorio, tema)
@@ -176,6 +206,10 @@ def rodar(tema: str, empresa: Optional[str], ambiente: str, ajustes: Optional[di
     if not ex["ativa"]:
         print(f"[coletor] carta {tema} está inativa: nada a coletar.")
         return 0
+    if not simular and not ajustes:     # rodada com ajustes é pedido pontual de uma pessoa sobre a carta
+        codigo = pela_regra_da_carteira(ex["modulo"], ambiente, hoje_brasilia(), sb)
+        if codigo is not None:
+            return codigo
     mod = MODULOS[ex["modulo"]]
     pasta = os.path.join(AQUI, mod["pasta"])
     args = linha_de_comando(carta, ambiente, ajustes)
@@ -212,8 +246,7 @@ def comando_regras(a, sb=None) -> int:
         raise ErroColetor("a coleta pelas regras das carteiras está desligada (RADAR_REGRAS_ORIGEM=carta); "
                           "use --simular ou ligue a origem supabase depois da homologação")
     if sb is None:
-        from supabase import create_client
-        sb = create_client(os.environ["SUPABASE_URL"], os.environ["SUPABASE_SERVICE_ROLE_KEY"])
+        sb = _banco()
     dia = date.fromisoformat(a.data) if a.data else hoje_brasilia()
     empresas = [e for e in a.empresas.replace(",", " ").split() if e] or None
     status = ("em_homologacao", "rascunho") if a.incluir_em_homologacao else ()
@@ -242,8 +275,7 @@ def comando_enriquecer(a, sb=None) -> int:
     if a.gravar and origem_das_regras() != "supabase":
         raise ErroColetor("gravar dossiês exige RADAR_REGRAS_ORIGEM=supabase")
     if sb is None:
-        from supabase import create_client
-        sb = create_client(os.environ["SUPABASE_URL"], os.environ["SUPABASE_SERVICE_ROLE_KEY"])
+        sb = _banco()
     desde = date.fromisoformat(a.desde) if a.desde else hoje_brasilia() - timedelta(days=1)
     pedidas = {e.lower() for e in a.empresas.replace(",", " ").split()}
     empresas = [e for e in sb.table("empresas").select("*").eq("ativa", True).execute().data if {str(e["id"]), e["slug"]} & pedidas]
