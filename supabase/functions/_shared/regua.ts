@@ -30,8 +30,13 @@ const BUROCRATICA = /^(o |a )?(edital|processo|pedido|decis[aã]o|[oó]rg[aã]o|
 const JARGAO: Array<[string, RegExp]> = [
   ['dossiê', /dossi[eê]/i], ['"o órgão" sem nome', /\b[oao]+ [oó]rg[aã]o\b(?! (ambiental )?(estadual|federal|municipal))/i], ['áreas antropizadas', /antropizad/i], ['feições espeleológicas', /espeleol/i],
   // sigla com o nome por extenso logo antes, entre parênteses, não é problema
-  ...['ADA', 'AID', 'APP', 'PDER', 'LAS', 'LAC\\d?', 'RAS', 'LOC'].map((s): [string, RegExp] => [s.replace('\\d?', ''), new RegExp(`(?<!\\()\\b${s}\\b`)]),
+  ...['ADA', 'AID', 'APP', 'PDER', 'LAS', 'LAC\\d?', 'RAS', 'LOC', 'PTS', 'ROM', 'RADA'].map((s): [string, RegExp] => [s.replace('\\d?', ''), new RegExp(`(?<!\\()\\b${s}\\b`)]),
+  ['MP₁₀', /(?<!\()\bMP ?(₁₀|₂[,.]₅|10\b|2[,.]5\b)/],
 ];
+const SEM_URGENCIA = /urg[eê]ncia (ainda )?n[aã]o (est[aá]|foi|ficou|[eé]) |n[aã]o h[aá] urg[eê]ncia|sem urg[eê]ncia/i;
+const NEGA_SOCIAL = /(n[aã]o (comprova|demonstra|registra|h[aá])|sem)\b[^.;]{0,60}impactos? socia/i;
+// quem abre prazo ou consulta é o órgão ambiental, não a empresa
+const ATO_DA_EMPRESA = /^t[ií]tulo:(?!\s*(o |a )?(semad|copam|feam|estado|governo|edital|[oó]rg[aã]o)\b)[^\n]*\babre\s+(uma? |o |a )?(consulta|prazo|audi[eê]ncia)/im;
 
 const tipos = (t: string) => MATERIAIS.filter(([, re]) => re.test(t)).map(([n]) => n);
 const quantidades = (t: string) => [...t.matchAll(QUANTIDADE)].map((m) => m[2] ?? m[3]);
@@ -76,6 +81,11 @@ export function conferirRegua(a: Analise, d: Dossie): Achado[] {
   if (!prioridadeDeApuracao(a.avaliacao_editorial.texto)) falha('prioridade_de_apuracao', 'a avaliação editorial não diz se a prioridade de apuração é alta, média ou baixa');
   else if (a.avaliacao_editorial.texto.replace(/^[^.]*\./, '').trim().length < 40) falha('prioridade_de_apuracao', 'falta o motivo: magnitude do risco, alcance, urgência ou oportunidade');
 
+  if (prioridadeDeApuracao(a.avaliacao_editorial.texto) === 'alta' && SEM_URGENCIA.test(a.avaliacao_editorial.texto)) falha('prioridade_alta_sem_urgencia', 'a prioridade é alta, mas o próprio texto diz que não há urgência');
+  if (g?.categorias.includes('impacto_social') && NEGA_SOCIAL.test(g.justificativa)) falha('categoria_contradiz_motivo', 'a categoria é impacto social, mas a justificativa diz que ele não está provado');
+  if (ATO_DA_EMPRESA.test(a.proposta_abordagem.texto)) falha('ato_atribuido_a_empresa', 'o título diz que a empresa abriu a consulta ou o prazo; quem abre é o órgão ambiental');
+  const interno = [g?.justificativa ?? '', a.avaliacao_editorial.texto].some((t) => /dossi[eê]/i.test(t));
+
   for (const e of materiais) {
     // só informa: nem todo número cabe no texto, mas o editor precisa saber qual ficou de fora
     const fora = quantidades(e.trecho).filter((n) => !temNumero(fatos, n));
@@ -91,6 +101,7 @@ export function conferirRegua(a: Analise, d: Dossie): Achado[] {
     const j = JARGAO.filter(([, re]) => re.test(rascunho)).map(([n]) => n);
     if (j.length) falha('linguagem_interna', j.join(', '));
   } else if (materiais.length) falha('sem_rascunho', 'há fato material e nenhum rascunho');
+  if (interno) falha('linguagem_interna', '"dossiê" na avaliação ou na justificativa');
   const soltas = a.lacunas.filter((l) => !/^apurar (com|em|no|na|nos|nas|junto)\b.*:/i.test(l)).length;
   if (soltas) falha('lacuna_sem_destino', `${soltas} de ${a.lacunas.length} não dizem com quem apurar`);
   return out;

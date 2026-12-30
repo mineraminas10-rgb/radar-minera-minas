@@ -37,6 +37,12 @@ diff "$TMP/antes.sql" "$TMP/volta.sql" && echo "OK: depois do rollback o esquema
 [ "$($P -At -c "select count(*) from public.carteira_ia where vigente and versao = 1 and modulo in ('m1','m5','m6','m7')")" = 4 ] && echo "OK: rollback religa a versão 1"
 $P -f "$NOVA.sql"
 $P -o /dev/null -v ON_ERROR_STOP=0 -f "$HERE/60_regua_testes.sql" 2> "$TMP/erros.txt" || true
+AJ="$MIG/20270118_regua_licenciamento_v2_1"
+$P -c "create table t.v2 as select * from public.carteira_ia;"
+$P -f "$AJ.sql"; $P -f "$AJ.sql"; $P -f "${AJ}_rollback.sql"
+[ "$($P -At -c "select count(*) from public.carteira_ia c join t.v2 v using (id) where c.vigente = v.vigente and c.prompt = v.prompt")" = "$($P -At -c "select count(*) from t.v2")" ] && echo "OK: o retorno do ajuste religa a V2 sem mudar texto" || { echo "FALHA: retorno do ajuste"; exit 1; }
+$P -f "$AJ.sql"
+$P -o /dev/null -v ON_ERROR_STOP=0 -f "$HERE/70_regua_ajuste_testes.sql" 2>> "$TMP/erros.txt" || true
 $P -At -F ' | ' -c "select case when ok then 'ok   ' else 'FALHA' end, nome, case when ok then '' else left(coalesce(detalhe,''), 500) end from t.res order by n"
 grep "ERROR" "$TMP/erros.txt" && { echo "HÁ ERRO DE SQL"; exit 1; } || true
 echo "== $($P -At -c "select count(*) from t.res") testes, $($P -At -c "select count(*) from t.res where not ok") falhas"
