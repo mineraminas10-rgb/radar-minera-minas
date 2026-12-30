@@ -88,6 +88,15 @@ class TestJson(unittest.TestCase):
             ler("json-listagem", {"lista": "dados", "campos": {"id": "id"}, "expandir": self.EXPANDIR},
                 lambda p: (403, b"") if "pauta" in p["url"] else {"dados": [{"id": 1}]})
 
+    def test_recorte_tira_parte_do_campo_e_nao_inventa_o_que_falta(self):
+        campos = {"data": "d", "dia": "d", "mes": "d", "seq": "n"}
+        rec = {"dia": r"^\d{4}-\d{2}-(\d{2})", "mes": r"^\d{4}-(\d{2})", "seq": r"-0*(\d+)/"}
+        c, _ = ler("json-listagem", {"lista": ".", "campos": campos, "recortes": rec},
+                   lambda p: [{"d": "2026-12-14", "n": "175-1-000090/2026"}, {"d": None, "n": 7}])
+        self.assertEqual([x.campos for x in c.registros], [{"data": "2026-12-14", "dia": "14", "mes": "12", "seq": "90"},
+                                                           {"data": None, "dia": None, "mes": None, "seq": None}])
+        self.assertIn("não é um campo lido", " ".join(ad.erros_captura("json-listagem", {"lista": ".", "campos": {"a": "a"}, "recortes": {"b": "(x)"}})))
+
     def test_datas_relativas(self):
         _, s = ler("json-listagem", {"lista": ".", "campos": self.CAMPOS, "parametros": {"ini": "{hoje-30}", "fim": "{hoje:%Y-%m-%d}"}},
                    lambda p: [])

@@ -1,0 +1,8124 @@
+{
+ "schema": "radar-sementes-regras/1",
+ "empresa": "minera-minas",
+ "lote": "20270110",
+ "sufixo": "nota_pelo_impacto",
+ "nota": "RAD-009 e RAD-077 a RAD-086: 18 regras genéricas em que só o impacto que o texto da fonte comprova pontua; classe, valor, tipo de ato e porte só ajustam. Termos e pontos da régua CRIT-V3.1. Rascunho: cadastrar e ativar dependem de autorização.",
+ "regras": [
+  {
+   "carteira": "4 · Licenciamento e água",
+   "fonte": "8dff03e7-cd63-4bb5-aea8-1e8b2b151c8e",
+   "nome": "Decisões de licença ambiental da mineração",
+   "tipo_evento": "licenca_ambiental_mineracao",
+   "versao": 2,
+   "config": {
+    "schema": "radar-regra/1",
+    "chave": "licencas-mineracao-semad",
+    "adaptador": "html-lista",
+    "descricao": "Decisão publicada pela Semad sobre atividade minerária (código A). Cadastro simplificado e pilhas ficam fora.",
+    "temas": [
+     "licencas-ambientais"
+    ],
+    "execucao": {
+     "dias_semana": [
+      "seg",
+      "ter",
+      "qua",
+      "qui",
+      "sex"
+     ],
+     "timeout_minutos": 15,
+     "ordem": 30,
+     "intervalo_maximo_horas": 96
+    },
+    "captura": {
+     "parametros": {
+      "LicencaSearch[atividade_id]": "A-",
+      "LicencaSearch[ano]": "{hoje:%Y}"
+     },
+     "item": "table tbody tr[data-key]",
+     "sem_resultado": "Não foram encontrados resultados",
+     "pagina": {
+      "campo": "page",
+      "inicio": 1,
+      "passo": 1,
+      "max_paginas": 40
+     },
+     "campos": {
+      "id": "a[href*=view-externo]@href",
+      "regional": "td:nth-of-type(1)",
+      "municipio": "td:nth-of-type(2)",
+      "empreendimento": "td:nth-of-type(3)",
+      "processo": "td:nth-of-type(5)",
+      "modalidade": "td:nth-of-type(7)",
+      "classe": "td:nth-of-type(8)",
+      "atividade": "td:nth-of-type(9)",
+      "publicacao": "td:nth-of-type(12)",
+      "decisao": "td:nth-of-type(13)"
+     },
+     "recortes": {
+      "id": "id=(\\d+)"
+     }
+    },
+    "identidade": {
+     "prefixo": "semad-licenca-",
+     "campos": [
+      "id"
+     ]
+    },
+    "filtros": {
+     "incluir": [],
+     "excluir": [
+      {
+       "nome": "cadastro_simplificado",
+       "campo": "modalidade",
+       "igual": [
+        "LAS Cadastro"
+       ]
+      },
+      {
+       "nome": "pilha_tem_regra_propria",
+       "campos": [
+        "atividade"
+       ],
+       "termos": [
+        "A-05-0"
+       ]
+      }
+     ],
+     "janela": {
+      "campo": "publicacao",
+      "dias_atras": 30,
+      "incluir_futuro": true,
+      "sem_data": "pendencia"
+     }
+    },
+    "novidade": {
+     "vigiar": [
+      "decisao"
+     ]
+    },
+    "evento": {
+     "tipo_evento": "licenca_ambiental_mineracao",
+     "titulo": "Licença {decisao}: {atividade}, em {municipio} ({modalidade}, {classe})",
+     "mapa": {
+      "empreendimento": "empreendimento",
+      "municipio": "municipio",
+      "processo": "processo",
+      "modalidade": "modalidade",
+      "classe": "classe",
+      "atividade": "atividade",
+      "decisao": "decisao",
+      "data_publicacao": "publicacao",
+      "resumo_factual": "atividade"
+     },
+     "fixos": {},
+     "url": "https://sistemas.meioambiente.mg.gov.br/licenciamento/site/view-externo?id={id}"
+    },
+    "pontuacao": {
+     "base": 0,
+     "gatilhos": [
+      {
+       "nome": "classe_5_ou_6",
+       "quando": {
+        "campo": "classe",
+        "igual": [
+         "classe 5",
+         "classe 6"
+        ]
+       },
+       "pontos": 10
+      },
+      {
+       "nome": "classe_4",
+       "quando": {
+        "campo": "classe",
+        "igual": [
+         "classe 4"
+        ]
+       },
+       "pontos": 5
+      },
+      {
+       "nome": "ferro_ouro_ou_mineral_critico",
+       "quando": {
+        "campos": [
+         "atividade"
+        ],
+        "termos": [
+         "minério de ferro",
+         "ouro",
+         "lítio",
+         "nióbio",
+         "terras raras",
+         "minerais metálicos"
+        ]
+       },
+       "pontos": 5
+      }
+     ],
+     "redutores": [
+      {
+       "nome": "areia_cascalho_ou_argila",
+       "quando": {
+        "campos": [
+         "atividade"
+        ],
+        "termos": [
+         "A-03-0"
+        ]
+       },
+       "pontos": -10
+      }
+     ],
+     "tetos": [],
+     "pisos": [],
+     "impacto": {
+      "campos": [
+       "decisao",
+       "atividade"
+      ],
+      "graus": {
+       "grave": 80,
+       "relevante": 65,
+       "moderado": 50
+      },
+      "impactos": {
+       "ambiental": [
+        {
+         "grau": "grave",
+         "termos": [
+          "rompimento* barrage*",
+          "mortandade",
+          "contaminacao rio*",
+          "contaminacao agua*",
+          "contaminacao lencol",
+          "vazamento* rejeito*",
+          "dano* ambienta* grave*",
+          "dano* ambienta* irreversive*"
+         ]
+        },
+        {
+         "grau": "relevante",
+         "termos": [
+          "contamina*",
+          "polui*",
+          "vazamento*",
+          "extravasamento*",
+          "dano* ambienta*",
+          "dano* ao meio ambiente",
+          "degradacao ambiental",
+          "desmat*",
+          "supressao vegetacao",
+          "rebaixamento lencol",
+          "intervencao area preservacao",
+          "soterramento nascente*"
+         ]
+        },
+        {
+         "grau": "moderado",
+         "termos": [
+          "assoreamento*",
+          "carreamento sedimento*"
+         ]
+        },
+        {
+         "grau": "relevante",
+         "termos": [
+          "contaminou",
+          "contaminaram",
+          "vazou",
+          "vazaram",
+          "rompeu",
+          "romperam",
+          "soterrou",
+          "soterraram"
+         ]
+        }
+       ],
+       "social": [
+        {
+         "grau": "grave",
+         "termos": [
+          "morte*",
+          "obito*",
+          "vitima* fata*",
+          "remocao comunidade*",
+          "desabriga*"
+         ]
+        },
+        {
+         "grau": "relevante",
+         "termos": [
+          "evacua*",
+          "desaloja*",
+          "reassentamento*",
+          "remocao familias",
+          "desapropria*",
+          "ferido*",
+          "interrupcao abastecimento agua",
+          "dano* patrimonio cultural",
+          "dano* sitio* arqueologico*"
+         ]
+        },
+        {
+         "grau": "moderado",
+         "termos": [
+          "rachadura*",
+          "trinca* casa*",
+          "interdicao estrada*"
+         ]
+        }
+       ],
+       "economico": [
+        {
+         "grau": "grave",
+         "termos": [
+          "fechamento definitivo mina",
+          "encerramento definitivo mina"
+         ]
+        },
+        {
+         "grau": "relevante",
+         "termos": [
+          "fechamento mina",
+          "interrupcao producao",
+          "perda arrecadacao",
+          "cancelamento investimento*",
+          "desabastecimento",
+          "demissao massa"
+         ]
+        },
+        {
+         "grau": "moderado",
+         "termos": [
+          "demissao*",
+          "demitid*",
+          "demitiu",
+          "dispensa coletiva",
+          "ferias coletivas",
+          "reducao producao",
+          "queda arrecadacao",
+          "perda receita",
+          "prejuizo*"
+         ]
+        }
+       ]
+      },
+      "causas": {
+       "ambiental": [
+        "unidade* conservacao",
+        "snuc",
+        "area* preservacao",
+        "area* protegida*",
+        "mata atlantica",
+        "dano* ambienta*",
+        "licenca* ambienta*",
+        "licenciamento ambiental",
+        "supressao vegetacao",
+        "recurso* hidrico*",
+        "nascente*",
+        "cavidade*",
+        "contamina*",
+        "polui*"
+       ],
+       "seguranca_operacional": [
+        "barrage*",
+        "rompimento*",
+        "instabilidade*",
+        "risco iminente",
+        "risco geotecnico",
+        "talude*",
+        "seguranca operacional",
+        "acidente*"
+       ],
+       "conflito_territorial": [
+        "terra* indigena*",
+        "quilombol*",
+        "povo* tradiciona*",
+        "comunidade* tradiciona*",
+        "consulta previa",
+        "conflito fundiario",
+        "conflito territorial",
+        "superficiario*",
+        "desapropria*"
+       ],
+       "decisao_sem_motivo": [
+        "indeferid*",
+        "arquivad*",
+        "cancelad*",
+        "suspens*"
+       ]
+      },
+      "negacoes": [
+       "sem",
+       "nao",
+       "nem",
+       "inexist*",
+       "ausencia",
+       "nenhum*"
+      ],
+      "ressalvas": [
+       "risco*",
+       "possivel",
+       "possiveis",
+       "possibilidade",
+       "potencial*",
+       "pode",
+       "podem",
+       "podera*",
+       "poderia*",
+       "eventual*",
+       "hipotese",
+       "caso",
+       "prevencao",
+       "prevenir",
+       "evitar",
+       "mitigar",
+       "previst*",
+       "previsao",
+       "estimad*",
+       "plano",
+       "condicionante*",
+       "suspeita",
+       "supost*",
+       "alega*",
+       "denuncia*",
+       "autoriza*",
+       "licenca",
+       "requer*",
+       "solicita*",
+       "pedido"
+      ],
+      "janela_negacao": 4,
+      "ajuste_maximo": 20
+     }
+    },
+    "encaminhamento": {
+     "status_inicial": "em_apuracao",
+     "revisao_inicial": "Pendente",
+     "prioridades_fila": [
+      "A",
+      "B"
+     ],
+     "ia": "clique_humano"
+    },
+    "enriquecimento": {
+     "trilhas": [
+      {
+       "chave": "cronologia",
+       "pergunta": "Quanto tempo separa os atos registrados?",
+       "etapa": "reanalise",
+       "operacao": "cronologia"
+      },
+      {
+       "chave": "mudancas",
+       "pergunta": "O que mudou entre as leituras da fonte?",
+       "etapa": "reanalise",
+       "operacao": "mudancas"
+      },
+      {
+       "chave": "recorrencia",
+       "pergunta": "Quem aparece aqui já apareceu em outros eventos do Radar?",
+       "etapa": "reanalise",
+       "operacao": "recorrencia"
+      },
+      {
+       "chave": "quem-e",
+       "pergunta": "Quem é o empreendedor? A consulta mascara o nome",
+       "etapa": "fontes_complementares",
+       "fonte": "Processo no Ecosistemas ou camada de licenças da IDE-Sisema"
+      },
+      {
+       "chave": "condicionantes",
+       "pergunta": "Quais condicionantes foram impostas?",
+       "etapa": "fontes_complementares",
+       "fonte": "Certificado da licença e parecer único"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "carteira": "2 · Emergências e geotecnia",
+   "fonte": "534977f0-661b-5085-ad13-4cf32255caae",
+   "nome": "Licenças de pilhas de rejeito e estéril",
+   "tipo_evento": "licenca_pilha",
+   "versao": 3,
+   "config": {
+    "schema": "radar-regra/1",
+    "chave": "licencas-pilhas-semad",
+    "adaptador": "html-lista",
+    "descricao": "Decisão sobre pilha de rejeito ou estéril e outras estruturas de código A-05 no ano corrente.",
+    "temas": [
+     "pilhas-e-cavas"
+    ],
+    "execucao": {
+     "dias_semana": [
+      "seg",
+      "ter",
+      "qua",
+      "qui",
+      "sex"
+     ],
+     "timeout_minutos": 15,
+     "ordem": 31,
+     "intervalo_maximo_horas": 96
+    },
+    "captura": {
+     "parametros": {
+      "LicencaSearch[atividade_id]": "A-05-0",
+      "LicencaSearch[ano]": "{hoje:%Y}"
+     },
+     "item": "table tbody tr[data-key]",
+     "sem_resultado": "Não foram encontrados resultados",
+     "pagina": {
+      "campo": "page",
+      "inicio": 1,
+      "passo": 1,
+      "max_paginas": 40
+     },
+     "campos": {
+      "id": "a[href*=view-externo]@href",
+      "regional": "td:nth-of-type(1)",
+      "municipio": "td:nth-of-type(2)",
+      "empreendimento": "td:nth-of-type(3)",
+      "processo": "td:nth-of-type(5)",
+      "modalidade": "td:nth-of-type(7)",
+      "classe": "td:nth-of-type(8)",
+      "atividade": "td:nth-of-type(9)",
+      "publicacao": "td:nth-of-type(12)",
+      "decisao": "td:nth-of-type(13)"
+     },
+     "recortes": {
+      "id": "id=(\\d+)"
+     }
+    },
+    "identidade": {
+     "prefixo": "semad-pilha-",
+     "campos": [
+      "id"
+     ]
+    },
+    "filtros": {
+     "incluir": [],
+     "excluir": [
+      {
+       "nome": "cadastro_simplificado",
+       "campo": "modalidade",
+       "igual": [
+        "LAS Cadastro"
+       ]
+      },
+      {
+       "nome": "tratamento_de_minerio",
+       "campos": [
+        "atividade"
+       ],
+       "termos": [
+        "A-05-01"
+       ]
+      }
+     ],
+     "janela": {
+      "campo": "publicacao",
+      "dias_atras": 45,
+      "incluir_futuro": true,
+      "sem_data": "pendencia"
+     }
+    },
+    "novidade": {
+     "vigiar": [
+      "decisao"
+     ]
+    },
+    "evento": {
+     "tipo_evento": "licenca_pilha",
+     "titulo": "Licença {decisao} para {atividade}, em {municipio} ({classe})",
+     "mapa": {
+      "empreendimento": "empreendimento",
+      "municipio": "municipio",
+      "processo": "processo",
+      "modalidade": "modalidade",
+      "classe": "classe",
+      "atividade": "atividade",
+      "decisao": "decisao",
+      "data_publicacao": "publicacao",
+      "resumo_factual": "atividade"
+     },
+     "fixos": {},
+     "url": "https://sistemas.meioambiente.mg.gov.br/licenciamento/site/view-externo?id={id}"
+    },
+    "pontuacao": {
+     "base": 0,
+     "gatilhos": [
+      {
+       "nome": "classe_5_ou_6",
+       "quando": {
+        "campo": "classe",
+        "igual": [
+         "classe 5",
+         "classe 6"
+        ]
+       },
+       "pontos": 10
+      },
+      {
+       "nome": "classe_4",
+       "quando": {
+        "campo": "classe",
+        "igual": [
+         "classe 4"
+        ]
+       },
+       "pontos": 5
+      },
+      {
+       "nome": "pilha",
+       "quando": {
+        "campos": [
+         "atividade"
+        ],
+        "termos": [
+         "pilha"
+        ]
+       },
+       "pontos": 5
+      }
+     ],
+     "redutores": [],
+     "tetos": [],
+     "pisos": [],
+     "impacto": {
+      "campos": [
+       "decisao",
+       "atividade"
+      ],
+      "graus": {
+       "grave": 80,
+       "relevante": 65,
+       "moderado": 50
+      },
+      "impactos": {
+       "ambiental": [
+        {
+         "grau": "grave",
+         "termos": [
+          "rompimento* barrage*",
+          "mortandade",
+          "contaminacao rio*",
+          "contaminacao agua*",
+          "contaminacao lencol",
+          "vazamento* rejeito*",
+          "dano* ambienta* grave*",
+          "dano* ambienta* irreversive*"
+         ]
+        },
+        {
+         "grau": "relevante",
+         "termos": [
+          "contamina*",
+          "polui*",
+          "vazamento*",
+          "extravasamento*",
+          "dano* ambienta*",
+          "dano* ao meio ambiente",
+          "degradacao ambiental",
+          "desmat*",
+          "supressao vegetacao",
+          "rebaixamento lencol",
+          "intervencao area preservacao",
+          "soterramento nascente*"
+         ]
+        },
+        {
+         "grau": "moderado",
+         "termos": [
+          "assoreamento*",
+          "carreamento sedimento*"
+         ]
+        },
+        {
+         "grau": "relevante",
+         "termos": [
+          "contaminou",
+          "contaminaram",
+          "vazou",
+          "vazaram",
+          "rompeu",
+          "romperam",
+          "soterrou",
+          "soterraram"
+         ]
+        },
+        {
+         "grau": "relevante",
+         "termos": [
+          "instabilidade comprovada",
+          "ruptura pilha",
+          "deslizamento*"
+         ]
+        }
+       ],
+       "social": [
+        {
+         "grau": "grave",
+         "termos": [
+          "morte*",
+          "obito*",
+          "vitima* fata*",
+          "remocao comunidade*",
+          "desabriga*"
+         ]
+        },
+        {
+         "grau": "relevante",
+         "termos": [
+          "evacua*",
+          "desaloja*",
+          "reassentamento*",
+          "remocao familias",
+          "desapropria*",
+          "ferido*",
+          "interrupcao abastecimento agua",
+          "dano* patrimonio cultural",
+          "dano* sitio* arqueologico*"
+         ]
+        },
+        {
+         "grau": "moderado",
+         "termos": [
+          "rachadura*",
+          "trinca* casa*",
+          "interdicao estrada*"
+         ]
+        }
+       ],
+       "economico": [
+        {
+         "grau": "grave",
+         "termos": [
+          "fechamento definitivo mina",
+          "encerramento definitivo mina"
+         ]
+        },
+        {
+         "grau": "relevante",
+         "termos": [
+          "fechamento mina",
+          "interrupcao producao",
+          "perda arrecadacao",
+          "cancelamento investimento*",
+          "desabastecimento",
+          "demissao massa"
+         ]
+        },
+        {
+         "grau": "moderado",
+         "termos": [
+          "demissao*",
+          "demitid*",
+          "demitiu",
+          "dispensa coletiva",
+          "ferias coletivas",
+          "reducao producao",
+          "queda arrecadacao",
+          "perda receita",
+          "prejuizo*"
+         ]
+        }
+       ]
+      },
+      "causas": {
+       "ambiental": [
+        "unidade* conservacao",
+        "snuc",
+        "area* preservacao",
+        "area* protegida*",
+        "mata atlantica",
+        "dano* ambienta*",
+        "licenca* ambienta*",
+        "licenciamento ambiental",
+        "supressao vegetacao",
+        "recurso* hidrico*",
+        "nascente*",
+        "cavidade*",
+        "contamina*",
+        "polui*"
+       ],
+       "seguranca_operacional": [
+        "barrage*",
+        "rompimento*",
+        "instabilidade*",
+        "risco iminente",
+        "risco geotecnico",
+        "talude*",
+        "seguranca operacional",
+        "acidente*"
+       ],
+       "conflito_territorial": [
+        "terra* indigena*",
+        "quilombol*",
+        "povo* tradiciona*",
+        "comunidade* tradiciona*",
+        "consulta previa",
+        "conflito fundiario",
+        "conflito territorial",
+        "superficiario*",
+        "desapropria*"
+       ],
+       "decisao_sem_motivo": [
+        "indeferid*",
+        "arquivad*",
+        "cancelad*",
+        "suspens*"
+       ]
+      },
+      "negacoes": [
+       "sem",
+       "nao",
+       "nem",
+       "inexist*",
+       "ausencia",
+       "nenhum*"
+      ],
+      "ressalvas": [
+       "risco*",
+       "possivel",
+       "possiveis",
+       "possibilidade",
+       "potencial*",
+       "pode",
+       "podem",
+       "podera*",
+       "poderia*",
+       "eventual*",
+       "hipotese",
+       "caso",
+       "prevencao",
+       "prevenir",
+       "evitar",
+       "mitigar",
+       "previst*",
+       "previsao",
+       "estimad*",
+       "plano",
+       "condicionante*",
+       "suspeita",
+       "supost*",
+       "alega*",
+       "denuncia*",
+       "autoriza*",
+       "licenca",
+       "requer*",
+       "solicita*",
+       "pedido"
+      ],
+      "janela_negacao": 4,
+      "ajuste_maximo": 20
+     }
+    },
+    "encaminhamento": {
+     "status_inicial": "em_apuracao",
+     "revisao_inicial": "Pendente",
+     "prioridades_fila": [
+      "A",
+      "B"
+     ],
+     "ia": "clique_humano"
+    },
+    "enriquecimento": {
+     "trilhas": [
+      {
+       "chave": "cronologia",
+       "pergunta": "Quanto tempo separa os atos registrados?",
+       "etapa": "reanalise",
+       "operacao": "cronologia"
+      },
+      {
+       "chave": "mudancas",
+       "pergunta": "O que mudou entre as leituras da fonte?",
+       "etapa": "reanalise",
+       "operacao": "mudancas"
+      },
+      {
+       "chave": "recorrencia",
+       "pergunta": "Quem aparece aqui já apareceu em outros eventos do Radar?",
+       "etapa": "reanalise",
+       "operacao": "recorrencia"
+      },
+      {
+       "chave": "tamanho",
+       "pergunta": "Qual a altura, o volume e a distância de casas e cursos d'água?",
+       "etapa": "fontes_complementares",
+       "fonte": "Parecer único e estudo ambiental"
+      },
+      {
+       "chave": "quem-e",
+       "pergunta": "Quem é o empreendedor? A consulta mascara o nome",
+       "etapa": "fontes_complementares",
+       "fonte": "Camada de licenças da IDE-Sisema"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "carteira": "4 · Licenciamento e água",
+   "fonte": "b88d179b-62c3-4d39-b469-d6f2e984ca07",
+   "nome": "Audiências públicas de licenciamento da mineração",
+   "tipo_evento": "audiencia_publica_licenciamento",
+   "versao": 2,
+   "config": {
+    "schema": "radar-regra/1",
+    "chave": "audiencias-mineracao-semad",
+    "adaptador": "html-lista",
+    "descricao": "Edital que abre prazo para pedir audiência pública sobre empreendimento minerário, e a mudança de situação dele.",
+    "temas": [
+     "audiencias-publicas"
+    ],
+    "execucao": {
+     "dias_semana": [
+      "seg",
+      "ter",
+      "qua",
+      "qui",
+      "sex"
+     ],
+     "timeout_minutos": 15,
+     "ordem": 25,
+     "intervalo_maximo_horas": 72
+    },
+    "captura": {
+     "item": "table tbody tr[data-key]",
+     "sem_resultado": "Não foram encontrados resultados",
+     "pagina": {
+      "campo": "page",
+      "inicio": 1,
+      "passo": 1,
+      "max_paginas": 40,
+      "parar_antes_de": {
+       "campo": "publicacao",
+       "dias": 60
+      }
+     },
+     "campos": {
+      "id": ".@data-key",
+      "unidade": "td:nth-of-type(1)",
+      "empreendimento": "td:nth-of-type(2)",
+      "documento": "td:nth-of-type(3)",
+      "processo": "td:nth-of-type(4)",
+      "atividade": "td:nth-of-type(5)",
+      "publicacao": "td:nth-of-type(6)",
+      "classe": "td:nth-of-type(7)",
+      "situacao": "td:nth-of-type(8)",
+      "limite": "td:nth-of-type(9)"
+     }
+    },
+    "identidade": {
+     "prefixo": "semad-audiencia-",
+     "campos": [
+      "id"
+     ]
+    },
+    "filtros": {
+     "incluir": [
+      {
+       "nome": "atividade_mineraria",
+       "campos": [
+        "atividade"
+       ],
+       "termos": [
+        "A-0"
+       ]
+      },
+      {
+       "nome": "pessoa_juridica",
+       "campos": [
+        "documento"
+       ],
+       "termos": [
+        "/"
+       ]
+      }
+     ],
+     "excluir": [],
+     "janela": {
+      "campo": "publicacao",
+      "dias_atras": 60,
+      "incluir_futuro": true,
+      "sem_data": "pendencia"
+     }
+    },
+    "novidade": {
+     "vigiar": [
+      "situacao",
+      "limite"
+     ]
+    },
+    "evento": {
+     "tipo_evento": "audiencia_publica_licenciamento",
+     "titulo": "{empreendimento}: prazo para pedir audiência pública vai até {limite} ({classe})",
+     "mapa": {
+      "empresa": "empreendimento",
+      "empreendimento": "empreendimento",
+      "cnpj": "documento",
+      "processo": "processo",
+      "classe": "classe",
+      "atividade": "atividade",
+      "data_publicacao": "publicacao",
+      "data_evento": "limite",
+      "situacao_processual": "situacao"
+     },
+     "fixos": {},
+     "url": "https://sistemas.meioambiente.mg.gov.br/licenciamento/site/consulta-audiencia"
+    },
+    "pontuacao": {
+     "base": 0,
+     "gatilhos": [
+      {
+       "nome": "classe_5_ou_6",
+       "quando": {
+        "campo": "classe",
+        "igual": [
+         "classe 5",
+         "classe 6"
+        ]
+       },
+       "pontos": 10
+      },
+      {
+       "nome": "pilha_ou_barragem",
+       "quando": {
+        "campos": [
+         "atividade"
+        ],
+        "termos": [
+         "A-05-0"
+        ]
+       },
+       "pontos": 5
+      }
+     ],
+     "redutores": [],
+     "tetos": [],
+     "pisos": [],
+     "impacto": {
+      "campos": [
+       "atividade",
+       "situacao"
+      ],
+      "graus": {
+       "grave": 80,
+       "relevante": 65,
+       "moderado": 50
+      },
+      "impactos": {
+       "ambiental": [
+        {
+         "grau": "grave",
+         "termos": [
+          "rompimento* barrage*",
+          "mortandade",
+          "contaminacao rio*",
+          "contaminacao agua*",
+          "contaminacao lencol",
+          "vazamento* rejeito*",
+          "dano* ambienta* grave*",
+          "dano* ambienta* irreversive*"
+         ]
+        },
+        {
+         "grau": "relevante",
+         "termos": [
+          "contamina*",
+          "polui*",
+          "vazamento*",
+          "extravasamento*",
+          "dano* ambienta*",
+          "dano* ao meio ambiente",
+          "degradacao ambiental",
+          "desmat*",
+          "supressao vegetacao",
+          "rebaixamento lencol",
+          "intervencao area preservacao",
+          "soterramento nascente*"
+         ]
+        },
+        {
+         "grau": "moderado",
+         "termos": [
+          "assoreamento*",
+          "carreamento sedimento*"
+         ]
+        },
+        {
+         "grau": "relevante",
+         "termos": [
+          "contaminou",
+          "contaminaram",
+          "vazou",
+          "vazaram",
+          "rompeu",
+          "romperam",
+          "soterrou",
+          "soterraram"
+         ]
+        }
+       ],
+       "social": [
+        {
+         "grau": "grave",
+         "termos": [
+          "morte*",
+          "obito*",
+          "vitima* fata*",
+          "remocao comunidade*",
+          "desabriga*"
+         ]
+        },
+        {
+         "grau": "relevante",
+         "termos": [
+          "evacua*",
+          "desaloja*",
+          "reassentamento*",
+          "remocao familias",
+          "desapropria*",
+          "ferido*",
+          "interrupcao abastecimento agua",
+          "dano* patrimonio cultural",
+          "dano* sitio* arqueologico*"
+         ]
+        },
+        {
+         "grau": "moderado",
+         "termos": [
+          "rachadura*",
+          "trinca* casa*",
+          "interdicao estrada*"
+         ]
+        }
+       ],
+       "economico": [
+        {
+         "grau": "grave",
+         "termos": [
+          "fechamento definitivo mina",
+          "encerramento definitivo mina"
+         ]
+        },
+        {
+         "grau": "relevante",
+         "termos": [
+          "fechamento mina",
+          "interrupcao producao",
+          "perda arrecadacao",
+          "cancelamento investimento*",
+          "desabastecimento",
+          "demissao massa"
+         ]
+        },
+        {
+         "grau": "moderado",
+         "termos": [
+          "demissao*",
+          "demitid*",
+          "demitiu",
+          "dispensa coletiva",
+          "ferias coletivas",
+          "reducao producao",
+          "queda arrecadacao",
+          "perda receita",
+          "prejuizo*"
+         ]
+        }
+       ]
+      },
+      "causas": {
+       "ambiental": [
+        "unidade* conservacao",
+        "snuc",
+        "area* preservacao",
+        "area* protegida*",
+        "mata atlantica",
+        "dano* ambienta*",
+        "licenca* ambienta*",
+        "licenciamento ambiental",
+        "supressao vegetacao",
+        "recurso* hidrico*",
+        "nascente*",
+        "cavidade*",
+        "contamina*",
+        "polui*"
+       ],
+       "seguranca_operacional": [
+        "barrage*",
+        "rompimento*",
+        "instabilidade*",
+        "risco iminente",
+        "risco geotecnico",
+        "talude*",
+        "seguranca operacional",
+        "acidente*"
+       ],
+       "conflito_territorial": [
+        "terra* indigena*",
+        "quilombol*",
+        "povo* tradiciona*",
+        "comunidade* tradiciona*",
+        "consulta previa",
+        "conflito fundiario",
+        "conflito territorial",
+        "superficiario*",
+        "desapropria*"
+       ],
+       "prazo_para_a_populacao": [
+        "solicitad*",
+        "agendad*",
+        "marcad*",
+        "abert*"
+       ]
+      },
+      "negacoes": [
+       "sem",
+       "nao",
+       "nem",
+       "inexist*",
+       "ausencia",
+       "nenhum*"
+      ],
+      "ressalvas": [
+       "risco*",
+       "possivel",
+       "possiveis",
+       "possibilidade",
+       "potencial*",
+       "pode",
+       "podem",
+       "podera*",
+       "poderia*",
+       "eventual*",
+       "hipotese",
+       "caso",
+       "prevencao",
+       "prevenir",
+       "evitar",
+       "mitigar",
+       "previst*",
+       "previsao",
+       "estimad*",
+       "plano",
+       "condicionante*",
+       "suspeita",
+       "supost*",
+       "alega*",
+       "denuncia*",
+       "autoriza*",
+       "licenca",
+       "requer*",
+       "solicita*",
+       "pedido"
+      ],
+      "janela_negacao": 4,
+      "ajuste_maximo": 20
+     }
+    },
+    "encaminhamento": {
+     "status_inicial": "em_apuracao",
+     "revisao_inicial": "Pendente",
+     "prioridades_fila": [
+      "A",
+      "B"
+     ],
+     "ia": "clique_humano"
+    },
+    "enriquecimento": {
+     "trilhas": [
+      {
+       "chave": "cronologia",
+       "pergunta": "Quanto tempo separa os atos registrados?",
+       "etapa": "reanalise",
+       "operacao": "cronologia"
+      },
+      {
+       "chave": "mudancas",
+       "pergunta": "O que mudou entre as leituras da fonte?",
+       "etapa": "reanalise",
+       "operacao": "mudancas"
+      },
+      {
+       "chave": "recorrencia",
+       "pergunta": "Quem aparece aqui já apareceu em outros eventos do Radar?",
+       "etapa": "reanalise",
+       "operacao": "recorrencia"
+      },
+      {
+       "chave": "onde",
+       "pergunta": "Em que município fica e quem é afetado?",
+       "etapa": "fontes_complementares",
+       "fonte": "EIA/Rima publicado com o edital"
+      },
+      {
+       "chave": "quem-pediu",
+       "pergunta": "Quem pediu a audiência e com que motivo?",
+       "etapa": "fontes_complementares",
+       "fonte": "Processo da Semad"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "carteira": "1 · Descoberta (a triar)",
+   "fonte": "3ed158f1-7d66-4458-8eb4-9c46b58c30c3",
+   "nome": "Normas federais que tocam a mineração",
+   "tipo_evento": "norma_federal_mineracao",
+   "versao": 2,
+   "config": {
+    "schema": "radar-regra/1",
+    "chave": "dou-normas-mineracao",
+    "adaptador": "json-listagem",
+    "descricao": "Lei, decreto, resolução, portaria ou instrução normativa do dia, na Seção 1, que cita mineração na ementa. Alvará e despacho da ANM ficam fora.",
+    "temas": [
+     "normas-e-atos-de-governo"
+    ],
+    "execucao": {
+     "dias_semana": [
+      "seg",
+      "ter",
+      "qua",
+      "qui",
+      "sex"
+     ],
+     "timeout_minutos": 15,
+     "ordem": 15,
+     "intervalo_maximo_horas": 96
+    },
+    "captura": {
+     "parametros": {
+      "data": "{hoje:%d-%m-%Y}",
+      "secao": "do1"
+     },
+     "elemento": "params",
+     "lista": "jsonArray",
+     "campos": {
+      "id": "urlTitle",
+      "titulo": "title",
+      "texto": "content",
+      "tipo": "artType",
+      "orgao": "hierarchyStr",
+      "data": "pubDate",
+      "secao": "pubName"
+     }
+    },
+    "identidade": {
+     "prefixo": "dou-norma-",
+     "campos": [
+      "id"
+     ]
+    },
+    "filtros": {
+     "incluir": [
+      {
+       "nome": "tipo_normativo",
+       "campo": "tipo",
+       "igual": [
+        "Lei",
+        "Lei Complementar",
+        "Decreto",
+        "Medida Provisória",
+        "Resolução",
+        "Resolução Conjunta",
+        "Portaria",
+        "Portaria Conjunta",
+        "Portaria Interministerial",
+        "Instrução Normativa",
+        "Decreto Legislativo",
+        "Ato Normativo"
+       ]
+      },
+      {
+       "nome": "assunto_mineracao",
+       "campos": [
+        "titulo",
+        "texto"
+       ],
+       "termos": [
+        "minera",
+        "garimp",
+        "cfem",
+        "barragem de rejeito",
+        "barragens de rejeito",
+        "terras raras",
+        "lítio",
+        "nióbio"
+       ]
+      }
+     ],
+     "excluir": [
+      {
+       "nome": "petroleo_e_outros",
+       "campos": [
+        "texto"
+       ],
+       "termos": [
+        "betuminos",
+        "água mineral",
+        "óleo mineral"
+       ]
+      },
+      {
+       "nome": "ato_de_pessoal",
+       "campos": [
+        "titulo",
+        "texto"
+       ],
+       "termos": [
+        "portaria de pessoal",
+        "nomear",
+        "exonerar",
+        "designar",
+        "dispensar o servidor",
+        "dispensar a servidora",
+        "substituto eventual",
+        "aposentadoria"
+       ]
+      },
+      {
+       "nome": "titulo_minerario",
+       "campos": [
+        "texto"
+       ],
+       "termos": [
+        "concessão para lavrar",
+        "concessão de lavra",
+        "autorização de pesquisa"
+       ]
+      }
+     ],
+     "janela": {
+      "campo": "data",
+      "dias_atras": 5,
+      "incluir_futuro": true,
+      "sem_data": "pendencia"
+     }
+    },
+    "novidade": {
+     "vigiar": [
+      "data"
+     ]
+    },
+    "evento": {
+     "tipo_evento": "norma_federal_mineracao",
+     "titulo": "{titulo}",
+     "mapa": {
+      "data_publicacao": "data",
+      "data_evento": "data",
+      "instrumento": "tipo",
+      "resumo_factual": "texto"
+     },
+     "fixos": {},
+     "url": "https://www.in.gov.br/web/dou/-/{id}"
+    },
+    "pontuacao": {
+     "base": 0,
+     "gatilhos": [
+      {
+       "nome": "lei_decreto_ou_mp",
+       "quando": {
+        "campo": "tipo",
+        "igual": [
+         "Lei",
+         "Lei Complementar",
+         "Decreto",
+         "Medida Provisória"
+        ]
+       },
+       "pontos": 10
+      },
+      {
+       "nome": "assunto_forte",
+       "quando": {
+        "campos": [
+         "titulo",
+         "texto"
+        ],
+        "termos": [
+         "barragem",
+         "barragens",
+         "cfem",
+         "terras raras",
+         "lítio",
+         "minerais críticos",
+         "garimp"
+        ]
+       },
+       "pontos": 5
+      }
+     ],
+     "redutores": [],
+     "tetos": [],
+     "pisos": [],
+     "impacto": {
+      "campos": [
+       "titulo",
+       "texto"
+      ],
+      "graus": {
+       "grave": 80,
+       "relevante": 65,
+       "moderado": 50
+      },
+      "impactos": {
+       "ambiental": [
+        {
+         "grau": "grave",
+         "termos": [
+          "rompimento* barrage*",
+          "mortandade",
+          "contaminacao rio*",
+          "contaminacao agua*",
+          "contaminacao lencol",
+          "vazamento* rejeito*",
+          "dano* ambienta* grave*",
+          "dano* ambienta* irreversive*"
+         ]
+        },
+        {
+         "grau": "relevante",
+         "termos": [
+          "contamina*",
+          "polui*",
+          "vazamento*",
+          "extravasamento*",
+          "dano* ambienta*",
+          "dano* ao meio ambiente",
+          "degradacao ambiental",
+          "desmat*",
+          "supressao vegetacao",
+          "rebaixamento lencol",
+          "intervencao area preservacao",
+          "soterramento nascente*"
+         ]
+        },
+        {
+         "grau": "moderado",
+         "termos": [
+          "assoreamento*",
+          "carreamento sedimento*"
+         ]
+        },
+        {
+         "grau": "relevante",
+         "termos": [
+          "contaminou",
+          "contaminaram",
+          "vazou",
+          "vazaram",
+          "rompeu",
+          "romperam",
+          "soterrou",
+          "soterraram"
+         ]
+        }
+       ],
+       "social": [
+        {
+         "grau": "grave",
+         "termos": [
+          "morte*",
+          "obito*",
+          "vitima* fata*",
+          "remocao comunidade*",
+          "desabriga*"
+         ]
+        },
+        {
+         "grau": "relevante",
+         "termos": [
+          "evacua*",
+          "desaloja*",
+          "reassentamento*",
+          "remocao familias",
+          "desapropria*",
+          "ferido*",
+          "interrupcao abastecimento agua",
+          "dano* patrimonio cultural",
+          "dano* sitio* arqueologico*"
+         ]
+        },
+        {
+         "grau": "moderado",
+         "termos": [
+          "rachadura*",
+          "trinca* casa*",
+          "interdicao estrada*"
+         ]
+        },
+        {
+         "grau": "relevante",
+         "termos": [
+          "proibe construcao barrage*",
+          "proibida construcao barrage*",
+          "proibida a construcao barrage*",
+          "proibe a construcao barrage*",
+          "obriga* remocao",
+          "descaracterizacao obrigatoria",
+          "zona* autossalvamento"
+         ]
+        }
+       ],
+       "economico": [
+        {
+         "grau": "grave",
+         "termos": [
+          "fechamento definitivo mina",
+          "encerramento definitivo mina"
+         ]
+        },
+        {
+         "grau": "relevante",
+         "termos": [
+          "fechamento mina",
+          "interrupcao producao",
+          "perda arrecadacao",
+          "cancelamento investimento*",
+          "desabastecimento",
+          "demissao massa"
+         ]
+        },
+        {
+         "grau": "moderado",
+         "termos": [
+          "demissao*",
+          "demitid*",
+          "demitiu",
+          "dispensa coletiva",
+          "ferias coletivas",
+          "reducao producao",
+          "queda arrecadacao",
+          "perda receita",
+          "prejuizo*"
+         ]
+        },
+        {
+         "grau": "relevante",
+         "termos": [
+          "altera aliquota*",
+          "altera a aliquota*",
+          "nova aliquota*",
+          "suspende outorga*",
+          "proibe garimpo"
+         ]
+        }
+       ]
+      },
+      "causas": {
+       "ambiental": [
+        "unidade* conservacao",
+        "snuc",
+        "area* preservacao",
+        "area* protegida*",
+        "mata atlantica",
+        "dano* ambienta*",
+        "licenca* ambienta*",
+        "licenciamento ambiental",
+        "supressao vegetacao",
+        "recurso* hidrico*",
+        "nascente*",
+        "cavidade*",
+        "contamina*",
+        "polui*"
+       ],
+       "seguranca_operacional": [
+        "barrage*",
+        "rompimento*",
+        "instabilidade*",
+        "risco iminente",
+        "risco geotecnico",
+        "talude*",
+        "seguranca operacional",
+        "acidente*"
+       ],
+       "conflito_territorial": [
+        "terra* indigena*",
+        "quilombol*",
+        "povo* tradiciona*",
+        "comunidade* tradiciona*",
+        "consulta previa",
+        "conflito fundiario",
+        "conflito territorial",
+        "superficiario*",
+        "desapropria*"
+       ],
+       "muda_obrigacao": [
+        "fica* obrigad*",
+        "passa* exigir",
+        "novo prazo",
+        "seguranca barrage*",
+        "altera* resolucao"
+       ]
+      },
+      "negacoes": [
+       "sem",
+       "nao",
+       "nem",
+       "inexist*",
+       "ausencia",
+       "nenhum*"
+      ],
+      "ressalvas": [
+       "risco*",
+       "possivel",
+       "possiveis",
+       "possibilidade",
+       "potencial*",
+       "pode",
+       "podem",
+       "podera*",
+       "poderia*",
+       "eventual*",
+       "hipotese",
+       "caso",
+       "prevencao",
+       "prevenir",
+       "evitar",
+       "mitigar",
+       "previst*",
+       "previsao",
+       "estimad*",
+       "plano",
+       "condicionante*",
+       "suspeita",
+       "supost*",
+       "alega*",
+       "denuncia*",
+       "autoriza*",
+       "licenca",
+       "requer*",
+       "solicita*",
+       "pedido"
+      ],
+      "janela_negacao": 4,
+      "ajuste_maximo": 20
+     }
+    },
+    "encaminhamento": {
+     "status_inicial": "em_apuracao",
+     "revisao_inicial": "Pendente",
+     "prioridades_fila": [
+      "A",
+      "B"
+     ],
+     "ia": "clique_humano"
+    },
+    "enriquecimento": {
+     "trilhas": [
+      {
+       "chave": "cronologia",
+       "pergunta": "Quanto tempo separa os atos registrados?",
+       "etapa": "reanalise",
+       "operacao": "cronologia"
+      },
+      {
+       "chave": "mudancas",
+       "pergunta": "O que mudou entre as leituras da fonte?",
+       "etapa": "reanalise",
+       "operacao": "mudancas"
+      },
+      {
+       "chave": "recorrencia",
+       "pergunta": "Quem aparece aqui já apareceu em outros eventos do Radar?",
+       "etapa": "reanalise",
+       "operacao": "recorrencia"
+      },
+      {
+       "chave": "o-que-muda",
+       "pergunta": "O que muda, para quem e quando?",
+       "etapa": "fontes_complementares",
+       "fonte": "Íntegra do ato e norma alterada"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "carteira": "3 · Direitos e regulação",
+   "fonte": "8448096d-4890-527a-a55e-87166e536671",
+   "nome": "Consultas e audiências de normas da ANM",
+   "tipo_evento": "consulta_norma_anm",
+   "versao": 2,
+   "config": {
+    "schema": "radar-regra/1",
+    "chave": "normas-participa-anm",
+    "adaptador": "csv-tabela",
+    "descricao": "Consulta pública, audiência ou tomada de subsídios aberta pela ANM para mudar regra do setor.",
+    "temas": [
+     "normas-minerarias"
+    ],
+    "execucao": {
+     "dias_semana": [
+      "ter",
+      "sex"
+     ],
+     "timeout_minutos": 15,
+     "ordem": 31,
+     "intervalo_maximo_horas": 168
+    },
+    "captura": {
+     "separador": ";",
+     "codificacao": "cp1252",
+     "campos": {
+      "codigo": "CodigoEvento",
+      "numero": "NumeroPublicacao",
+      "inicio": "DataInicioValidade",
+      "fim": "DataFimValidade",
+      "situacao": "Situacao",
+      "tipo": "TipoEvento",
+      "resumo": "ResumoEvento",
+      "area": "AreaInteresse",
+      "processo": "ProcessoSei",
+      "norma": "NormaDefinitiva"
+     }
+    },
+    "identidade": {
+     "prefixo": "participa-anm-",
+     "campos": [
+      "codigo"
+     ]
+    },
+    "filtros": {
+     "incluir": [],
+     "excluir": [],
+     "janela": {
+      "campo": "inicio",
+      "dias_atras": 120,
+      "incluir_futuro": true,
+      "sem_data": "descartar"
+     }
+    },
+    "novidade": {
+     "vigiar": [
+      "situacao",
+      "fim",
+      "norma"
+     ]
+    },
+    "evento": {
+     "tipo_evento": "consulta_norma_anm",
+     "titulo": "ANM abre {tipo} {numero}: {resumo}",
+     "mapa": {
+      "processo": "processo",
+      "modalidade": "tipo",
+      "data_evento": "inicio",
+      "resumo_factual": "resumo",
+      "situacao_processual": "situacao"
+     },
+     "fixos": {},
+     "url": "https://dadosabertos.anm.gov.br/PARTICIPA-ANM/"
+    },
+    "pontuacao": {
+     "base": 0,
+     "gatilhos": [
+      {
+       "nome": "norma_definitiva",
+       "quando": {
+        "campo": "norma",
+        "preenchido": true
+       },
+       "pontos": 5
+      }
+     ],
+     "redutores": [],
+     "tetos": [],
+     "pisos": [],
+     "impacto": {
+      "campos": [
+       "resumo"
+      ],
+      "graus": {
+       "grave": 80,
+       "relevante": 65,
+       "moderado": 50
+      },
+      "impactos": {
+       "ambiental": [
+        {
+         "grau": "grave",
+         "termos": [
+          "rompimento* barrage*",
+          "mortandade",
+          "contaminacao rio*",
+          "contaminacao agua*",
+          "contaminacao lencol",
+          "vazamento* rejeito*",
+          "dano* ambienta* grave*",
+          "dano* ambienta* irreversive*"
+         ]
+        },
+        {
+         "grau": "relevante",
+         "termos": [
+          "contamina*",
+          "polui*",
+          "vazamento*",
+          "extravasamento*",
+          "dano* ambienta*",
+          "dano* ao meio ambiente",
+          "degradacao ambiental",
+          "desmat*",
+          "supressao vegetacao",
+          "rebaixamento lencol",
+          "intervencao area preservacao",
+          "soterramento nascente*"
+         ]
+        },
+        {
+         "grau": "moderado",
+         "termos": [
+          "assoreamento*",
+          "carreamento sedimento*"
+         ]
+        },
+        {
+         "grau": "relevante",
+         "termos": [
+          "contaminou",
+          "contaminaram",
+          "vazou",
+          "vazaram",
+          "rompeu",
+          "romperam",
+          "soterrou",
+          "soterraram"
+         ]
+        }
+       ],
+       "social": [
+        {
+         "grau": "grave",
+         "termos": [
+          "morte*",
+          "obito*",
+          "vitima* fata*",
+          "remocao comunidade*",
+          "desabriga*"
+         ]
+        },
+        {
+         "grau": "relevante",
+         "termos": [
+          "evacua*",
+          "desaloja*",
+          "reassentamento*",
+          "remocao familias",
+          "desapropria*",
+          "ferido*",
+          "interrupcao abastecimento agua",
+          "dano* patrimonio cultural",
+          "dano* sitio* arqueologico*"
+         ]
+        },
+        {
+         "grau": "moderado",
+         "termos": [
+          "rachadura*",
+          "trinca* casa*",
+          "interdicao estrada*"
+         ]
+        },
+        {
+         "grau": "relevante",
+         "termos": [
+          "altera seguranca barrage*",
+          "altera a seguranca barrage*",
+          "altera regra* barrage*",
+          "revisa resolucao barrage*"
+         ]
+        }
+       ],
+       "economico": [
+        {
+         "grau": "grave",
+         "termos": [
+          "fechamento definitivo mina",
+          "encerramento definitivo mina"
+         ]
+        },
+        {
+         "grau": "relevante",
+         "termos": [
+          "fechamento mina",
+          "interrupcao producao",
+          "perda arrecadacao",
+          "cancelamento investimento*",
+          "desabastecimento",
+          "demissao massa"
+         ]
+        },
+        {
+         "grau": "moderado",
+         "termos": [
+          "demissao*",
+          "demitid*",
+          "demitiu",
+          "dispensa coletiva",
+          "ferias coletivas",
+          "reducao producao",
+          "queda arrecadacao",
+          "perda receita",
+          "prejuizo*"
+         ]
+        }
+       ]
+      },
+      "causas": {
+       "ambiental": [
+        "unidade* conservacao",
+        "snuc",
+        "area* preservacao",
+        "area* protegida*",
+        "mata atlantica",
+        "dano* ambienta*",
+        "licenca* ambienta*",
+        "licenciamento ambiental",
+        "supressao vegetacao",
+        "recurso* hidrico*",
+        "nascente*",
+        "cavidade*",
+        "contamina*",
+        "polui*"
+       ],
+       "seguranca_operacional": [
+        "barrage*",
+        "rompimento*",
+        "instabilidade*",
+        "risco iminente",
+        "risco geotecnico",
+        "talude*",
+        "seguranca operacional",
+        "acidente*"
+       ],
+       "conflito_territorial": [
+        "terra* indigena*",
+        "quilombol*",
+        "povo* tradiciona*",
+        "comunidade* tradiciona*",
+        "consulta previa",
+        "conflito fundiario",
+        "conflito territorial",
+        "superficiario*",
+        "desapropria*"
+       ],
+       "assunto_sensivel": [
+        "barrage*",
+        "cfem",
+        "garimp*",
+        "rejeito*",
+        "fechamento mina"
+       ]
+      },
+      "negacoes": [
+       "sem",
+       "nao",
+       "nem",
+       "inexist*",
+       "ausencia",
+       "nenhum*"
+      ],
+      "ressalvas": [
+       "risco*",
+       "possivel",
+       "possiveis",
+       "possibilidade",
+       "potencial*",
+       "pode",
+       "podem",
+       "podera*",
+       "poderia*",
+       "eventual*",
+       "hipotese",
+       "caso",
+       "prevencao",
+       "prevenir",
+       "evitar",
+       "mitigar",
+       "previst*",
+       "previsao",
+       "estimad*",
+       "plano",
+       "condicionante*",
+       "suspeita",
+       "supost*",
+       "alega*",
+       "denuncia*",
+       "autoriza*",
+       "licenca",
+       "requer*",
+       "solicita*",
+       "pedido"
+      ],
+      "janela_negacao": 4,
+      "ajuste_maximo": 20
+     }
+    },
+    "encaminhamento": {
+     "status_inicial": "em_apuracao",
+     "revisao_inicial": "Pendente",
+     "prioridades_fila": [
+      "A",
+      "B"
+     ],
+     "ia": "clique_humano"
+    },
+    "enriquecimento": {
+     "trilhas": [
+      {
+       "chave": "cronologia",
+       "pergunta": "Quanto tempo separa os atos registrados?",
+       "etapa": "reanalise",
+       "operacao": "cronologia"
+      },
+      {
+       "chave": "mudancas",
+       "pergunta": "O que mudou entre as leituras da fonte?",
+       "etapa": "reanalise",
+       "operacao": "mudancas"
+      },
+      {
+       "chave": "recorrencia",
+       "pergunta": "Quem aparece aqui já apareceu em outros eventos do Radar?",
+       "etapa": "reanalise",
+       "operacao": "recorrencia"
+      },
+      {
+       "chave": "efeito-em-minas",
+       "pergunta": "Que mineradoras ou municípios de Minas a mudança atinge?",
+       "etapa": "fontes_complementares",
+       "fonte": "Minuta da norma e nota técnica no SEI da ANM"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "carteira": "1 · Descoberta (a triar)",
+   "fonte": "3ed158f1-7d66-4458-8eb4-9c46b58c30c3",
+   "nome": "Mineração no Diário Oficial fora das outras regras",
+   "tipo_evento": "dou_a_triar",
+   "versao": 2,
+   "config": {
+    "schema": "radar-regra/1",
+    "chave": "dou-mineracao-a-triar",
+    "adaptador": "json-listagem",
+    "descricao": "Ato do dia, na Seção 1, que cita mineração e não é norma nem despacho da ANM: entra para triagem humana.",
+    "temas": [
+     "diario-oficial-sem-tema"
+    ],
+    "execucao": {
+     "dias_semana": [
+      "seg",
+      "ter",
+      "qua",
+      "qui",
+      "sex"
+     ],
+     "timeout_minutos": 15,
+     "ordem": 16,
+     "intervalo_maximo_horas": 96
+    },
+    "captura": {
+     "parametros": {
+      "data": "{hoje:%d-%m-%Y}",
+      "secao": "do1"
+     },
+     "elemento": "params",
+     "lista": "jsonArray",
+     "campos": {
+      "id": "urlTitle",
+      "titulo": "title",
+      "texto": "content",
+      "tipo": "artType",
+      "orgao": "hierarchyStr",
+      "data": "pubDate",
+      "secao": "pubName"
+     }
+    },
+    "identidade": {
+     "prefixo": "dou-triar-",
+     "campos": [
+      "id"
+     ]
+    },
+    "filtros": {
+     "incluir": [
+      {
+       "nome": "assunto_mineracao",
+       "campos": [
+        "titulo",
+        "texto"
+       ],
+       "termos": [
+        "minera",
+        "garimp",
+        "cfem",
+        "barragem de rejeito",
+        "barragens de rejeito",
+        "terras raras",
+        "lítio",
+        "nióbio"
+       ]
+      }
+     ],
+     "excluir": [
+      {
+       "nome": "norma_tem_regra_propria",
+       "campo": "tipo",
+       "igual": [
+        "Lei",
+        "Lei Complementar",
+        "Decreto",
+        "Medida Provisória",
+        "Resolução",
+        "Resolução Conjunta",
+        "Portaria",
+        "Portaria Conjunta",
+        "Portaria Interministerial",
+        "Instrução Normativa",
+        "Decreto Legislativo",
+        "Ato Normativo"
+       ]
+      },
+      {
+       "nome": "ato_rotineiro_da_anm",
+       "campos": [
+        "orgao"
+       ],
+       "termos": [
+        "agência nacional de mineração"
+       ]
+      },
+      {
+       "nome": "petroleo_e_outros",
+       "campos": [
+        "texto"
+       ],
+       "termos": [
+        "betuminos",
+        "água mineral",
+        "óleo mineral"
+       ]
+      },
+      {
+       "nome": "ato_de_pessoal",
+       "campos": [
+        "titulo",
+        "texto"
+       ],
+       "termos": [
+        "portaria de pessoal",
+        "nomear",
+        "exonerar",
+        "designar",
+        "dispensar o servidor",
+        "dispensar a servidora",
+        "substituto eventual",
+        "aposentadoria"
+       ]
+      }
+     ],
+     "janela": {
+      "campo": "data",
+      "dias_atras": 5,
+      "incluir_futuro": true,
+      "sem_data": "pendencia"
+     }
+    },
+    "novidade": {
+     "vigiar": [
+      "data"
+     ]
+    },
+    "evento": {
+     "tipo_evento": "dou_a_triar",
+     "titulo": "{titulo} ({orgao})",
+     "mapa": {
+      "data_publicacao": "data",
+      "data_evento": "data",
+      "instrumento": "tipo",
+      "resumo_factual": "texto"
+     },
+     "fixos": {},
+     "url": "https://www.in.gov.br/web/dou/-/{id}"
+    },
+    "pontuacao": {
+     "base": 0,
+     "gatilhos": [
+      {
+       "nome": "cita_minas",
+       "quando": {
+        "campos": [
+         "texto"
+        ],
+        "termos": [
+         "minas gerais",
+         "/mg"
+        ]
+       },
+       "pontos": 5
+      }
+     ],
+     "redutores": [],
+     "tetos": [],
+     "pisos": [],
+     "impacto": {
+      "campos": [
+       "titulo",
+       "texto"
+      ],
+      "graus": {
+       "grave": 80,
+       "relevante": 65,
+       "moderado": 50
+      },
+      "impactos": {
+       "ambiental": [
+        {
+         "grau": "grave",
+         "termos": [
+          "rompimento* barrage*",
+          "mortandade",
+          "contaminacao rio*",
+          "contaminacao agua*",
+          "contaminacao lencol",
+          "vazamento* rejeito*",
+          "dano* ambienta* grave*",
+          "dano* ambienta* irreversive*"
+         ]
+        },
+        {
+         "grau": "relevante",
+         "termos": [
+          "contamina*",
+          "polui*",
+          "vazamento*",
+          "extravasamento*",
+          "dano* ambienta*",
+          "dano* ao meio ambiente",
+          "degradacao ambiental",
+          "desmat*",
+          "supressao vegetacao",
+          "rebaixamento lencol",
+          "intervencao area preservacao",
+          "soterramento nascente*"
+         ]
+        },
+        {
+         "grau": "moderado",
+         "termos": [
+          "assoreamento*",
+          "carreamento sedimento*"
+         ]
+        },
+        {
+         "grau": "relevante",
+         "termos": [
+          "contaminou",
+          "contaminaram",
+          "vazou",
+          "vazaram",
+          "rompeu",
+          "romperam",
+          "soterrou",
+          "soterraram"
+         ]
+        }
+       ],
+       "social": [
+        {
+         "grau": "grave",
+         "termos": [
+          "morte*",
+          "obito*",
+          "vitima* fata*",
+          "remocao comunidade*",
+          "desabriga*"
+         ]
+        },
+        {
+         "grau": "relevante",
+         "termos": [
+          "evacua*",
+          "desaloja*",
+          "reassentamento*",
+          "remocao familias",
+          "desapropria*",
+          "ferido*",
+          "interrupcao abastecimento agua",
+          "dano* patrimonio cultural",
+          "dano* sitio* arqueologico*"
+         ]
+        },
+        {
+         "grau": "moderado",
+         "termos": [
+          "rachadura*",
+          "trinca* casa*",
+          "interdicao estrada*"
+         ]
+        }
+       ],
+       "economico": [
+        {
+         "grau": "grave",
+         "termos": [
+          "fechamento definitivo mina",
+          "encerramento definitivo mina"
+         ]
+        },
+        {
+         "grau": "relevante",
+         "termos": [
+          "fechamento mina",
+          "interrupcao producao",
+          "perda arrecadacao",
+          "cancelamento investimento*",
+          "desabastecimento",
+          "demissao massa"
+         ]
+        },
+        {
+         "grau": "moderado",
+         "termos": [
+          "demissao*",
+          "demitid*",
+          "demitiu",
+          "dispensa coletiva",
+          "ferias coletivas",
+          "reducao producao",
+          "queda arrecadacao",
+          "perda receita",
+          "prejuizo*"
+         ]
+        }
+       ]
+      },
+      "causas": {
+       "ambiental": [
+        "unidade* conservacao",
+        "snuc",
+        "area* preservacao",
+        "area* protegida*",
+        "mata atlantica",
+        "dano* ambienta*",
+        "licenca* ambienta*",
+        "licenciamento ambiental",
+        "supressao vegetacao",
+        "recurso* hidrico*",
+        "nascente*",
+        "cavidade*",
+        "contamina*",
+        "polui*"
+       ],
+       "seguranca_operacional": [
+        "barrage*",
+        "rompimento*",
+        "instabilidade*",
+        "risco iminente",
+        "risco geotecnico",
+        "talude*",
+        "seguranca operacional",
+        "acidente*"
+       ],
+       "conflito_territorial": [
+        "terra* indigena*",
+        "quilombol*",
+        "povo* tradiciona*",
+        "comunidade* tradiciona*",
+        "consulta previa",
+        "conflito fundiario",
+        "conflito territorial",
+        "superficiario*",
+        "desapropria*"
+       ],
+       "sancao_sem_motivo": [
+        "multa*",
+        "embarg*",
+        "indefer*",
+        "utilidade publica"
+       ]
+      },
+      "negacoes": [
+       "sem",
+       "nao",
+       "nem",
+       "inexist*",
+       "ausencia",
+       "nenhum*"
+      ],
+      "ressalvas": [
+       "risco*",
+       "possivel",
+       "possiveis",
+       "possibilidade",
+       "potencial*",
+       "pode",
+       "podem",
+       "podera*",
+       "poderia*",
+       "eventual*",
+       "hipotese",
+       "caso",
+       "prevencao",
+       "prevenir",
+       "evitar",
+       "mitigar",
+       "previst*",
+       "previsao",
+       "estimad*",
+       "plano",
+       "condicionante*",
+       "suspeita",
+       "supost*",
+       "alega*",
+       "denuncia*",
+       "autoriza*",
+       "licenca",
+       "requer*",
+       "solicita*",
+       "pedido"
+      ],
+      "janela_negacao": 4,
+      "ajuste_maximo": 20
+     }
+    },
+    "encaminhamento": {
+     "status_inicial": "em_apuracao",
+     "revisao_inicial": "Pendente",
+     "prioridades_fila": [
+      "A",
+      "B"
+     ],
+     "ia": "clique_humano"
+    },
+    "enriquecimento": {
+     "trilhas": [
+      {
+       "chave": "cronologia",
+       "pergunta": "Quanto tempo separa os atos registrados?",
+       "etapa": "reanalise",
+       "operacao": "cronologia"
+      },
+      {
+       "chave": "mudancas",
+       "pergunta": "O que mudou entre as leituras da fonte?",
+       "etapa": "reanalise",
+       "operacao": "mudancas"
+      },
+      {
+       "chave": "recorrencia",
+       "pergunta": "Quem aparece aqui já apareceu em outros eventos do Radar?",
+       "etapa": "reanalise",
+       "operacao": "recorrencia"
+      },
+      {
+       "chave": "tema",
+       "pergunta": "A qual tema das carteiras este ato pertence?",
+       "etapa": "fontes_complementares",
+       "fonte": "Leitura da íntegra"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "carteira": "5 · Fiscalização e justiça",
+   "fonte": "860af48b-8524-4995-95c4-a28a58072a0e",
+   "nome": "Termos de ajustamento do MPMG em meio ambiente",
+   "tipo_evento": "tac_mpmg",
+   "versao": 2,
+   "config": {
+    "schema": "radar-regra/1",
+    "chave": "tacs-mpmg-meio-ambiente",
+    "adaptador": "json-listagem",
+    "descricao": "Termo de ajustamento de conduta de meio ambiente publicado nos últimos 30 dias. A fonte não diz o assunto: o vínculo com mineração precisa ser conferido no documento.",
+    "temas": [
+     "tacs"
+    ],
+    "execucao": {
+     "dias_semana": [
+      "ter",
+      "sex"
+     ],
+     "timeout_minutos": 15,
+     "ordem": 60,
+     "intervalo_maximo_horas": 120
+    },
+    "captura": {
+     "url": "https://transparencia.mpmg.mp.br/trino/api/atividade_fim/tacs",
+     "parametros": {
+      "id_area_atuacao": "5eea4e50266cee67449d9dbd",
+      "data_inicial": "{hoje-30:%d/%m/%Y}",
+      "data_final": "{hoje:%d/%m/%Y}",
+      "rows": 20
+     },
+     "lista": "rows",
+     "pagina": {
+      "campo": "page",
+      "inicio": 1,
+      "passo": 1,
+      "max_paginas": 10,
+      "total_paginas": "total"
+     },
+     "campos": {
+      "numero": "NUM_DOCUMENTO_FORMATADO",
+      "comarca": "COMARCA_MUNICIPIO",
+      "promotoria": "NOM_UNIDADE",
+      "area": "NOM_AREA_ATUACAO",
+      "data": "DATA_TAC_FORMATADO",
+      "encerramento": "DATA_ENCERRAMENTO",
+      "arquivo": "NOM_ARQ_TAC"
+     }
+    },
+    "identidade": {
+     "prefixo": "mpmg-tac-",
+     "campos": [
+      "numero",
+      "arquivo"
+     ]
+    },
+    "filtros": {
+     "incluir": [],
+     "excluir": []
+    },
+    "novidade": {
+     "vigiar": [
+      "encerramento",
+      "arquivo"
+     ]
+    },
+    "evento": {
+     "tipo_evento": "tac_mpmg",
+     "titulo": "MPMG firma termo de ajustamento em {comarca} ({numero})",
+     "mapa": {
+      "municipio": "comarca",
+      "processo": "numero",
+      "data_evento": "data",
+      "resumo_factual": "arquivo"
+     },
+     "fixos": {
+      "instrumento": "Termo de ajustamento de conduta"
+     },
+     "url": "https://transparencia.mpmg.mp.br/form/atividade_fim/tacs"
+    },
+    "pontuacao": {
+     "base": 0,
+     "gatilhos": [],
+     "redutores": [],
+     "tetos": [],
+     "pisos": [],
+     "impacto": {
+      "campos": [
+       "arquivo"
+      ],
+      "graus": {
+       "grave": 80,
+       "relevante": 65,
+       "moderado": 50
+      },
+      "impactos": {
+       "ambiental": [
+        {
+         "grau": "grave",
+         "termos": [
+          "rompimento* barrage*",
+          "mortandade",
+          "contaminacao rio*",
+          "contaminacao agua*",
+          "contaminacao lencol",
+          "vazamento* rejeito*",
+          "dano* ambienta* grave*",
+          "dano* ambienta* irreversive*"
+         ]
+        },
+        {
+         "grau": "relevante",
+         "termos": [
+          "contamina*",
+          "polui*",
+          "vazamento*",
+          "extravasamento*",
+          "dano* ambienta*",
+          "dano* ao meio ambiente",
+          "degradacao ambiental",
+          "desmat*",
+          "supressao vegetacao",
+          "rebaixamento lencol",
+          "intervencao area preservacao",
+          "soterramento nascente*"
+         ]
+        },
+        {
+         "grau": "moderado",
+         "termos": [
+          "assoreamento*",
+          "carreamento sedimento*"
+         ]
+        },
+        {
+         "grau": "relevante",
+         "termos": [
+          "contaminou",
+          "contaminaram",
+          "vazou",
+          "vazaram",
+          "rompeu",
+          "romperam",
+          "soterrou",
+          "soterraram"
+         ]
+        }
+       ],
+       "social": [
+        {
+         "grau": "grave",
+         "termos": [
+          "morte*",
+          "obito*",
+          "vitima* fata*",
+          "remocao comunidade*",
+          "desabriga*"
+         ]
+        },
+        {
+         "grau": "relevante",
+         "termos": [
+          "evacua*",
+          "desaloja*",
+          "reassentamento*",
+          "remocao familias",
+          "desapropria*",
+          "ferido*",
+          "interrupcao abastecimento agua",
+          "dano* patrimonio cultural",
+          "dano* sitio* arqueologico*"
+         ]
+        },
+        {
+         "grau": "moderado",
+         "termos": [
+          "rachadura*",
+          "trinca* casa*",
+          "interdicao estrada*"
+         ]
+        }
+       ],
+       "economico": [
+        {
+         "grau": "grave",
+         "termos": [
+          "fechamento definitivo mina",
+          "encerramento definitivo mina"
+         ]
+        },
+        {
+         "grau": "relevante",
+         "termos": [
+          "fechamento mina",
+          "interrupcao producao",
+          "perda arrecadacao",
+          "cancelamento investimento*",
+          "desabastecimento",
+          "demissao massa"
+         ]
+        },
+        {
+         "grau": "moderado",
+         "termos": [
+          "demissao*",
+          "demitid*",
+          "demitiu",
+          "dispensa coletiva",
+          "ferias coletivas",
+          "reducao producao",
+          "queda arrecadacao",
+          "perda receita",
+          "prejuizo*"
+         ]
+        }
+       ]
+      },
+      "causas": {
+       "ambiental": [
+        "unidade* conservacao",
+        "snuc",
+        "area* preservacao",
+        "area* protegida*",
+        "mata atlantica",
+        "dano* ambienta*",
+        "licenca* ambienta*",
+        "licenciamento ambiental",
+        "supressao vegetacao",
+        "recurso* hidrico*",
+        "nascente*",
+        "cavidade*",
+        "contamina*",
+        "polui*"
+       ],
+       "seguranca_operacional": [
+        "barrage*",
+        "rompimento*",
+        "instabilidade*",
+        "risco iminente",
+        "risco geotecnico",
+        "talude*",
+        "seguranca operacional",
+        "acidente*"
+       ],
+       "conflito_territorial": [
+        "terra* indigena*",
+        "quilombol*",
+        "povo* tradiciona*",
+        "comunidade* tradiciona*",
+        "consulta previa",
+        "conflito fundiario",
+        "conflito territorial",
+        "superficiario*",
+        "desapropria*"
+       ],
+       "termo_a_ler": [
+        "minera*",
+        "barrage*",
+        "lavra",
+        "pilha*",
+        "rejeito*"
+       ]
+      },
+      "negacoes": [
+       "sem",
+       "nao",
+       "nem",
+       "inexist*",
+       "ausencia",
+       "nenhum*"
+      ],
+      "ressalvas": [
+       "risco*",
+       "possivel",
+       "possiveis",
+       "possibilidade",
+       "potencial*",
+       "pode",
+       "podem",
+       "podera*",
+       "poderia*",
+       "eventual*",
+       "hipotese",
+       "caso",
+       "prevencao",
+       "prevenir",
+       "evitar",
+       "mitigar",
+       "previst*",
+       "previsao",
+       "estimad*",
+       "plano",
+       "condicionante*",
+       "suspeita",
+       "supost*",
+       "alega*",
+       "denuncia*",
+       "autoriza*",
+       "licenca",
+       "requer*",
+       "solicita*",
+       "pedido"
+      ],
+      "janela_negacao": 4,
+      "ajuste_maximo": 20
+     }
+    },
+    "encaminhamento": {
+     "status_inicial": "em_apuracao",
+     "revisao_inicial": "Pendente",
+     "prioridades_fila": [
+      "A",
+      "B"
+     ],
+     "ia": "clique_humano"
+    },
+    "enriquecimento": {
+     "trilhas": [
+      {
+       "chave": "cronologia",
+       "pergunta": "Quanto tempo separa os atos registrados?",
+       "etapa": "reanalise",
+       "operacao": "cronologia"
+      },
+      {
+       "chave": "mudancas",
+       "pergunta": "O que mudou entre as leituras da fonte?",
+       "etapa": "reanalise",
+       "operacao": "mudancas"
+      },
+      {
+       "chave": "recorrencia",
+       "pergunta": "Quem aparece aqui já apareceu em outros eventos do Radar?",
+       "etapa": "reanalise",
+       "operacao": "recorrencia"
+      },
+      {
+       "chave": "assunto-do-termo",
+       "pergunta": "O termo trata de mineração? Quem assina, qual obrigação e qual prazo?",
+       "etapa": "fontes_complementares",
+       "fonte": "Documento do termo no portal do MPMG"
+      },
+      {
+       "chave": "entorno",
+       "pergunta": "O que mais o Radar tem sobre o município?",
+       "etapa": "fontes_complementares",
+       "regras": [
+        "acidentes-semad",
+        "pautas-copam-cmi",
+        "barragens-sigbm"
+       ],
+       "por": "municipio"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "carteira": "6 · Mercado e arrecadação",
+   "fonte": "abe249ed-f8d7-573c-b44c-2bc52a871aa1",
+   "nome": "Áreas de Minas arrematadas em leilão da ANM",
+   "tipo_evento": "area_arrematada_anm",
+   "versao": 3,
+   "config": {
+    "schema": "radar-regra/1",
+    "chave": "areas-arrematadas-anm",
+    "adaptador": "csv-tabela",
+    "descricao": "Áreas de mineração em Minas arrematadas por empresa a partir da 9ª rodada de disponibilidade, somadas por comprador. Pessoa física fica de fora.",
+    "temas": [
+     "investimentos-e-negocios"
+    ],
+    "execucao": {
+     "dias_semana": [
+      "qua"
+     ],
+     "timeout_minutos": 15,
+     "ordem": 71,
+     "intervalo_maximo_horas": 336
+    },
+    "captura": {
+     "separador": ";",
+     "codificacao": "utf-8-sig",
+     "campos": {
+      "rodada": "Rodada",
+      "area": "NumeroArea",
+      "processo": "ProcessoMinerario",
+      "situacao": "Situacao",
+      "modalidade": "Modalidade",
+      "regime": "RegimeDisponibilidade",
+      "municipio": "Municipio",
+      "uf": "UnidadeFederacao",
+      "hectares": "AreaPoligonal",
+      "valor": "ValorLanceVencedorReais",
+      "comprador": "NomeVencedor",
+      "documento": "CpfCnpjVencedor"
+     }
+    },
+    "identidade": {
+     "prefixo": "sople-arremate-",
+     "campos": [
+      "rodada",
+      "comprador"
+     ]
+    },
+    "filtros": {
+     "incluir": [
+      {
+       "nome": "minas_gerais",
+       "campo": "uf",
+       "igual": [
+        "Minas Gerais"
+       ]
+      },
+      {
+       "nome": "arrematada",
+       "campo": "situacao",
+       "igual": [
+        "Arrematada"
+       ]
+      },
+      {
+       "nome": "da_9a_rodada_em_diante",
+       "campo": "rodada",
+       "minimo": 9
+      },
+      {
+       "nome": "comprador_e_empresa",
+       "campos": [
+        "documento"
+       ],
+       "termos": [
+        "/"
+       ]
+      }
+     ],
+     "excluir": []
+    },
+    "agrupar": {
+     "somar": [
+      "valor"
+     ],
+     "juntar": [
+      "municipio"
+     ]
+    },
+    "novidade": {
+     "vigiar": [
+      "quantidade",
+      "valor"
+     ]
+    },
+    "evento": {
+     "tipo_evento": "area_arrematada_anm",
+     "titulo": "{comprador} arremata {quantidade} área(s) de mineração em Minas por R$ {valor} (rodada {rodada})",
+     "mapa": {
+      "empresa": "comprador",
+      "municipio": "municipio",
+      "modalidade": "modalidade"
+     },
+     "fixos": {},
+     "url": "https://dadosabertos.anm.gov.br/SOPLE/"
+    },
+    "pontuacao": {
+     "base": 0,
+     "gatilhos": [
+      {
+       "nome": "a_partir_de_500_mil",
+       "quando": {
+        "campo": "valor",
+        "minimo": 500000
+       },
+       "pontos": 5
+      },
+      {
+       "nome": "a_partir_de_5_milhoes",
+       "quando": {
+        "campo": "valor",
+        "minimo": 5000000
+       },
+       "pontos": 5
+      },
+      {
+       "nome": "dez_areas_ou_mais",
+       "quando": {
+        "campo": "quantidade",
+        "minimo": 10
+       },
+       "pontos": 5
+      }
+     ],
+     "redutores": [],
+     "tetos": [],
+     "pisos": [],
+     "impacto": {
+      "campos": [
+       "modalidade",
+       "regime"
+      ],
+      "graus": {
+       "grave": 80,
+       "relevante": 65,
+       "moderado": 50
+      },
+      "impactos": {
+       "ambiental": [
+        {
+         "grau": "grave",
+         "termos": [
+          "rompimento* barrage*",
+          "mortandade",
+          "contaminacao rio*",
+          "contaminacao agua*",
+          "contaminacao lencol",
+          "vazamento* rejeito*",
+          "dano* ambienta* grave*",
+          "dano* ambienta* irreversive*"
+         ]
+        },
+        {
+         "grau": "relevante",
+         "termos": [
+          "contamina*",
+          "polui*",
+          "vazamento*",
+          "extravasamento*",
+          "dano* ambienta*",
+          "dano* ao meio ambiente",
+          "degradacao ambiental",
+          "desmat*",
+          "supressao vegetacao",
+          "rebaixamento lencol",
+          "intervencao area preservacao",
+          "soterramento nascente*"
+         ]
+        },
+        {
+         "grau": "moderado",
+         "termos": [
+          "assoreamento*",
+          "carreamento sedimento*"
+         ]
+        },
+        {
+         "grau": "relevante",
+         "termos": [
+          "contaminou",
+          "contaminaram",
+          "vazou",
+          "vazaram",
+          "rompeu",
+          "romperam",
+          "soterrou",
+          "soterraram"
+         ]
+        }
+       ],
+       "social": [
+        {
+         "grau": "grave",
+         "termos": [
+          "morte*",
+          "obito*",
+          "vitima* fata*",
+          "remocao comunidade*",
+          "desabriga*"
+         ]
+        },
+        {
+         "grau": "relevante",
+         "termos": [
+          "evacua*",
+          "desaloja*",
+          "reassentamento*",
+          "remocao familias",
+          "desapropria*",
+          "ferido*",
+          "interrupcao abastecimento agua",
+          "dano* patrimonio cultural",
+          "dano* sitio* arqueologico*"
+         ]
+        },
+        {
+         "grau": "moderado",
+         "termos": [
+          "rachadura*",
+          "trinca* casa*",
+          "interdicao estrada*"
+         ]
+        }
+       ],
+       "economico": [
+        {
+         "grau": "grave",
+         "termos": [
+          "fechamento definitivo mina",
+          "encerramento definitivo mina"
+         ]
+        },
+        {
+         "grau": "relevante",
+         "termos": [
+          "fechamento mina",
+          "interrupcao producao",
+          "perda arrecadacao",
+          "cancelamento investimento*",
+          "desabastecimento",
+          "demissao massa"
+         ]
+        },
+        {
+         "grau": "moderado",
+         "termos": [
+          "demissao*",
+          "demitid*",
+          "demitiu",
+          "dispensa coletiva",
+          "ferias coletivas",
+          "reducao producao",
+          "queda arrecadacao",
+          "perda receita",
+          "prejuizo*"
+         ]
+        }
+       ]
+      },
+      "causas": {
+       "ambiental": [
+        "unidade* conservacao",
+        "snuc",
+        "area* preservacao",
+        "area* protegida*",
+        "mata atlantica",
+        "dano* ambienta*",
+        "licenca* ambienta*",
+        "licenciamento ambiental",
+        "supressao vegetacao",
+        "recurso* hidrico*",
+        "nascente*",
+        "cavidade*",
+        "contamina*",
+        "polui*"
+       ],
+       "seguranca_operacional": [
+        "barrage*",
+        "rompimento*",
+        "instabilidade*",
+        "risco iminente",
+        "risco geotecnico",
+        "talude*",
+        "seguranca operacional",
+        "acidente*"
+       ],
+       "conflito_territorial": [
+        "terra* indigena*",
+        "quilombol*",
+        "povo* tradiciona*",
+        "comunidade* tradiciona*",
+        "consulta previa",
+        "conflito fundiario",
+        "conflito territorial",
+        "superficiario*",
+        "desapropria*"
+       ]
+      },
+      "negacoes": [
+       "sem",
+       "nao",
+       "nem",
+       "inexist*",
+       "ausencia",
+       "nenhum*"
+      ],
+      "ressalvas": [
+       "risco*",
+       "possivel",
+       "possiveis",
+       "possibilidade",
+       "potencial*",
+       "pode",
+       "podem",
+       "podera*",
+       "poderia*",
+       "eventual*",
+       "hipotese",
+       "caso",
+       "prevencao",
+       "prevenir",
+       "evitar",
+       "mitigar",
+       "previst*",
+       "previsao",
+       "estimad*",
+       "plano",
+       "condicionante*",
+       "suspeita",
+       "supost*",
+       "alega*",
+       "denuncia*",
+       "autoriza*",
+       "licenca",
+       "requer*",
+       "solicita*",
+       "pedido"
+      ],
+      "janela_negacao": 4,
+      "ajuste_maximo": 20
+     }
+    },
+    "encaminhamento": {
+     "status_inicial": "em_apuracao",
+     "revisao_inicial": "Pendente",
+     "prioridades_fila": [
+      "A",
+      "B"
+     ],
+     "ia": "clique_humano"
+    },
+    "enriquecimento": {
+     "trilhas": [
+      {
+       "chave": "cronologia",
+       "pergunta": "Quanto tempo separa os atos registrados?",
+       "etapa": "reanalise",
+       "operacao": "cronologia"
+      },
+      {
+       "chave": "mudancas",
+       "pergunta": "O que mudou entre as leituras da fonte?",
+       "etapa": "reanalise",
+       "operacao": "mudancas"
+      },
+      {
+       "chave": "recorrencia",
+       "pergunta": "Quem aparece aqui já apareceu em outros eventos do Radar?",
+       "etapa": "reanalise",
+       "operacao": "recorrencia"
+      },
+      {
+       "chave": "quem-compra",
+       "pergunta": "Quem controla a empresa e o que ela pretende extrair?",
+       "etapa": "fontes_complementares",
+       "fonte": "Junta Comercial, site da empresa e edital da rodada"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "carteira": "7 · Território e patrimônio",
+   "fonte": "1b38d667-db8b-5cfe-b617-a6c9c2fe06b0",
+   "nome": "Atos sobre quilombos e terras indígenas",
+   "tipo_evento": "ato_comunidade_tradicional",
+   "versao": 3,
+   "config": {
+    "schema": "radar-regra/1",
+    "chave": "dou-comunidades",
+    "adaptador": "json-listagem",
+    "descricao": "Ato do Incra, da Funai ou da Palmares sobre território nos últimos 7 dias. Sai quando o trecho mostra que é de outro Estado.",
+    "temas": [
+     "comunidades"
+    ],
+    "execucao": {
+     "dias_semana": [
+      "seg",
+      "ter",
+      "qua",
+      "qui",
+      "sex"
+     ],
+     "timeout_minutos": 15,
+     "ordem": 47,
+     "intervalo_maximo_horas": 96
+    },
+    "captura": {
+     "url": "https://www.in.gov.br/consulta/-/buscar/dou?q=%22comunidade%20remanescente%20de%20quilombo%22&s=todos&exactDate=semana&sortType=0&delta=75",
+     "mais_urls": [
+      "https://www.in.gov.br/consulta/-/buscar/dou?q=%22RTID%22&s=todos&exactDate=semana&sortType=0&delta=75",
+      "https://www.in.gov.br/consulta/-/buscar/dou?q=%22terra%20ind%C3%ADgena%22&s=todos&exactDate=semana&sortType=0&delta=75"
+     ],
+     "elemento": "_br_com_seatecnologia_in_buscadou_BuscaDouPortlet_params",
+     "lista": "jsonArray",
+     "campos": {
+      "id": "urlTitle",
+      "titulo": "title",
+      "texto": "content",
+      "tipo": "artType",
+      "orgao": "hierarchyStr",
+      "data": "pubDate",
+      "secao": "pubName"
+     }
+    },
+    "identidade": {
+     "prefixo": "dou-comunidade-",
+     "campos": [
+      "id"
+     ]
+    },
+    "filtros": {
+     "incluir": [
+      {
+       "nome": "orgao_do_tema",
+       "campos": [
+        "orgao"
+       ],
+       "termos": [
+        "colonização e reforma agrária",
+        "povos indígenas",
+        "fundação cultural palmares",
+        "ministério da justiça"
+       ]
+      },
+      {
+       "nome": "ato_de_territorio",
+       "campo": "tipo",
+       "igual": [
+        "Portaria",
+        "Edital",
+        "Despacho",
+        "Decreto",
+        "Resolução",
+        "Aviso",
+        "Portaria Conjunta"
+       ]
+      },
+      {
+       "nome": "cita_minas",
+       "campos": [
+        "titulo",
+        "texto",
+        "orgao"
+       ],
+       "termos": [
+        "minas gerais",
+        "/mg",
+        "(mg)"
+       ]
+      }
+     ],
+     "excluir": [
+      {
+       "nome": "outro_estado_sigla",
+       "campos": [
+        "titulo",
+        "texto"
+       ],
+       "termos": [
+        "/AC ",
+        "/AC,",
+        "/AC.",
+        "/AC;",
+        "/AC)",
+        "/AC-",
+        "/AL ",
+        "/AL,",
+        "/AL.",
+        "/AL;",
+        "/AL)",
+        "/AL-",
+        "/AM ",
+        "/AM,",
+        "/AM.",
+        "/AM;",
+        "/AM)",
+        "/AM-",
+        "/AP ",
+        "/AP,",
+        "/AP.",
+        "/AP;",
+        "/AP)",
+        "/AP-",
+        "/BA ",
+        "/BA,",
+        "/BA.",
+        "/BA;",
+        "/BA)",
+        "/BA-",
+        "/CE ",
+        "/CE,",
+        "/CE.",
+        "/CE;",
+        "/CE)",
+        "/CE-",
+        "/DF ",
+        "/DF,",
+        "/DF.",
+        "/DF;",
+        "/DF)",
+        "/DF-",
+        "/ES ",
+        "/ES,",
+        "/ES.",
+        "/ES;",
+        "/ES)",
+        "/ES-",
+        "/GO ",
+        "/GO,",
+        "/GO.",
+        "/GO;",
+        "/GO)",
+        "/GO-",
+        "/MA ",
+        "/MA,",
+        "/MA.",
+        "/MA;",
+        "/MA)",
+        "/MA-",
+        "/MS ",
+        "/MS,",
+        "/MS.",
+        "/MS;",
+        "/MS)",
+        "/MS-",
+        "/MT ",
+        "/MT,",
+        "/MT.",
+        "/MT;",
+        "/MT)",
+        "/MT-",
+        "/PA ",
+        "/PA,",
+        "/PA.",
+        "/PA;",
+        "/PA)",
+        "/PA-",
+        "/PB ",
+        "/PB,",
+        "/PB.",
+        "/PB;",
+        "/PB)",
+        "/PB-",
+        "/PE ",
+        "/PE,",
+        "/PE.",
+        "/PE;",
+        "/PE)",
+        "/PE-",
+        "/PI ",
+        "/PI,",
+        "/PI.",
+        "/PI;",
+        "/PI)",
+        "/PI-",
+        "/PR ",
+        "/PR,",
+        "/PR.",
+        "/PR;",
+        "/PR)",
+        "/PR-",
+        "/RJ ",
+        "/RJ,",
+        "/RJ.",
+        "/RJ;",
+        "/RJ)",
+        "/RJ-",
+        "/RN ",
+        "/RN,",
+        "/RN.",
+        "/RN;",
+        "/RN)",
+        "/RN-",
+        "/RO ",
+        "/RO,",
+        "/RO.",
+        "/RO;",
+        "/RO)",
+        "/RO-",
+        "/RR ",
+        "/RR,",
+        "/RR.",
+        "/RR;",
+        "/RR)",
+        "/RR-",
+        "/RS ",
+        "/RS,",
+        "/RS.",
+        "/RS;",
+        "/RS)",
+        "/RS-",
+        "/SC ",
+        "/SC,",
+        "/SC.",
+        "/SC;",
+        "/SC)",
+        "/SC-",
+        "/SE ",
+        "/SE,",
+        "/SE.",
+        "/SE;",
+        "/SE)",
+        "/SE-",
+        "/SP ",
+        "/SP,",
+        "/SP.",
+        "/SP;",
+        "/SP)",
+        "/SP-",
+        "/TO ",
+        "/TO,",
+        "/TO.",
+        "/TO;",
+        "/TO)",
+        "/TO-"
+       ]
+      },
+      {
+       "nome": "outro_estado_sigla_com_traco",
+       "campos": [
+        "titulo",
+        "texto"
+       ],
+       "termos": [
+        "- AC",
+        "- AL",
+        "- AM",
+        "- AP",
+        "- BA",
+        "- CE",
+        "- DF",
+        "- ES",
+        "- GO",
+        "- MA",
+        "- MS",
+        "- MT",
+        "- PA",
+        "- PB",
+        "- PE",
+        "- PI",
+        "- PR",
+        "- RJ",
+        "- RN",
+        "- RO",
+        "- RR",
+        "- RS",
+        "- SC",
+        "- SE",
+        "- SP",
+        "- TO"
+       ],
+       "palavra_inteira": true
+      },
+      {
+       "nome": "outro_estado_nome",
+       "campos": [
+        "titulo",
+        "texto",
+        "orgao"
+       ],
+       "termos": [
+        "Acre",
+        "Alagoas",
+        "Amapá",
+        "Amazonas",
+        "Bahia",
+        "Ceará",
+        "Espírito Santo",
+        "Goiás",
+        "Maranhão",
+        "Mato Grosso",
+        "Estado do Pará",
+        "Paraíba",
+        "Paraná",
+        "Pernambuco",
+        "Piauí",
+        "Rio de Janeiro",
+        "Rio Grande do Norte",
+        "Rio Grande do Sul",
+        "Rondônia",
+        "Roraima",
+        "Santa Catarina",
+        "São Paulo",
+        "Sergipe",
+        "Tocantins"
+       ],
+       "palavra_inteira": true
+      },
+      {
+       "nome": "ato_de_pessoal",
+       "campos": [
+        "titulo",
+        "texto"
+       ],
+       "termos": [
+        "portaria de pessoal",
+        "nomear",
+        "exonerar",
+        "designar",
+        "dispensar o servidor",
+        "dispensar a servidora",
+        "substituto eventual",
+        "aposentadoria"
+       ]
+      }
+     ],
+     "janela": {
+      "campo": "data",
+      "dias_atras": 10,
+      "incluir_futuro": true,
+      "sem_data": "pendencia"
+     }
+    },
+    "novidade": {
+     "vigiar": [
+      "data"
+     ]
+    },
+    "evento": {
+     "tipo_evento": "ato_comunidade_tradicional",
+     "titulo": "{titulo}: {tipo} sobre território tradicional",
+     "mapa": {
+      "data_publicacao": "data",
+      "data_evento": "data",
+      "instrumento": "tipo",
+      "resumo_factual": "texto"
+     },
+     "fixos": {},
+     "url": "https://www.in.gov.br/web/dou/-/{id}"
+    },
+    "pontuacao": {
+     "base": 0,
+     "gatilhos": [
+      {
+       "nome": "reconhece_ou_delimita",
+       "quando": {
+        "campos": [
+         "texto"
+        ],
+        "termos": [
+         "reconhece e declara",
+         "delimit",
+         "demarca",
+         "identificação e delimitação",
+         "título"
+        ]
+       },
+       "pontos": 5
+      },
+      {
+       "nome": "mineracao",
+       "quando": {
+        "campos": [
+         "titulo",
+         "texto"
+        ],
+        "termos": [
+         "minera",
+         "garimp",
+         "cfem",
+         "barragem de rejeito",
+         "barragens de rejeito",
+         "terras raras",
+         "lítio",
+         "nióbio"
+        ]
+       },
+       "pontos": 10
+      }
+     ],
+     "redutores": [],
+     "tetos": [],
+     "pisos": [],
+     "impacto": {
+      "campos": [
+       "titulo",
+       "texto"
+      ],
+      "graus": {
+       "grave": 80,
+       "relevante": 65,
+       "moderado": 50
+      },
+      "impactos": {
+       "ambiental": [
+        {
+         "grau": "grave",
+         "termos": [
+          "rompimento* barrage*",
+          "mortandade",
+          "contaminacao rio*",
+          "contaminacao agua*",
+          "contaminacao lencol",
+          "vazamento* rejeito*",
+          "dano* ambienta* grave*",
+          "dano* ambienta* irreversive*"
+         ]
+        },
+        {
+         "grau": "relevante",
+         "termos": [
+          "contamina*",
+          "polui*",
+          "vazamento*",
+          "extravasamento*",
+          "dano* ambienta*",
+          "dano* ao meio ambiente",
+          "degradacao ambiental",
+          "desmat*",
+          "supressao vegetacao",
+          "rebaixamento lencol",
+          "intervencao area preservacao",
+          "soterramento nascente*"
+         ]
+        },
+        {
+         "grau": "moderado",
+         "termos": [
+          "assoreamento*",
+          "carreamento sedimento*"
+         ]
+        },
+        {
+         "grau": "relevante",
+         "termos": [
+          "contaminou",
+          "contaminaram",
+          "vazou",
+          "vazaram",
+          "rompeu",
+          "romperam",
+          "soterrou",
+          "soterraram"
+         ]
+        }
+       ],
+       "social": [
+        {
+         "grau": "grave",
+         "termos": [
+          "morte*",
+          "obito*",
+          "vitima* fata*",
+          "remocao comunidade*",
+          "desabriga*"
+         ]
+        },
+        {
+         "grau": "relevante",
+         "termos": [
+          "evacua*",
+          "desaloja*",
+          "reassentamento*",
+          "remocao familias",
+          "desapropria*",
+          "ferido*",
+          "interrupcao abastecimento agua",
+          "dano* patrimonio cultural",
+          "dano* sitio* arqueologico*"
+         ]
+        },
+        {
+         "grau": "moderado",
+         "termos": [
+          "rachadura*",
+          "trinca* casa*",
+          "interdicao estrada*"
+         ]
+        }
+       ],
+       "economico": [
+        {
+         "grau": "grave",
+         "termos": [
+          "fechamento definitivo mina",
+          "encerramento definitivo mina"
+         ]
+        },
+        {
+         "grau": "relevante",
+         "termos": [
+          "fechamento mina",
+          "interrupcao producao",
+          "perda arrecadacao",
+          "cancelamento investimento*",
+          "desabastecimento",
+          "demissao massa"
+         ]
+        },
+        {
+         "grau": "moderado",
+         "termos": [
+          "demissao*",
+          "demitid*",
+          "demitiu",
+          "dispensa coletiva",
+          "ferias coletivas",
+          "reducao producao",
+          "queda arrecadacao",
+          "perda receita",
+          "prejuizo*"
+         ]
+        }
+       ]
+      },
+      "causas": {
+       "ambiental": [
+        "unidade* conservacao",
+        "snuc",
+        "area* preservacao",
+        "area* protegida*",
+        "mata atlantica",
+        "dano* ambienta*",
+        "licenca* ambienta*",
+        "licenciamento ambiental",
+        "supressao vegetacao",
+        "recurso* hidrico*",
+        "nascente*",
+        "cavidade*",
+        "contamina*",
+        "polui*"
+       ],
+       "seguranca_operacional": [
+        "barrage*",
+        "rompimento*",
+        "instabilidade*",
+        "risco iminente",
+        "risco geotecnico",
+        "talude*",
+        "seguranca operacional",
+        "acidente*"
+       ],
+       "conflito_territorial": [
+        "terra* indigena*",
+        "quilombol*",
+        "povo* tradiciona*",
+        "comunidade* tradiciona*",
+        "consulta previa",
+        "conflito fundiario",
+        "conflito territorial",
+        "superficiario*",
+        "desapropria*"
+       ],
+       "territorio_e_mineracao": [
+        "minera*",
+        "garimp*",
+        "lavra"
+       ]
+      },
+      "negacoes": [
+       "sem",
+       "nao",
+       "nem",
+       "inexist*",
+       "ausencia",
+       "nenhum*"
+      ],
+      "ressalvas": [
+       "risco*",
+       "possivel",
+       "possiveis",
+       "possibilidade",
+       "potencial*",
+       "pode",
+       "podem",
+       "podera*",
+       "poderia*",
+       "eventual*",
+       "hipotese",
+       "caso",
+       "prevencao",
+       "prevenir",
+       "evitar",
+       "mitigar",
+       "previst*",
+       "previsao",
+       "estimad*",
+       "plano",
+       "condicionante*",
+       "suspeita",
+       "supost*",
+       "alega*",
+       "denuncia*",
+       "autoriza*",
+       "licenca",
+       "requer*",
+       "solicita*",
+       "pedido"
+      ],
+      "janela_negacao": 4,
+      "ajuste_maximo": 20
+     }
+    },
+    "encaminhamento": {
+     "status_inicial": "em_apuracao",
+     "revisao_inicial": "Pendente",
+     "prioridades_fila": [
+      "A",
+      "B"
+     ],
+     "ia": "clique_humano"
+    },
+    "enriquecimento": {
+     "trilhas": [
+      {
+       "chave": "cronologia",
+       "pergunta": "Quanto tempo separa os atos registrados?",
+       "etapa": "reanalise",
+       "operacao": "cronologia"
+      },
+      {
+       "chave": "mudancas",
+       "pergunta": "O que mudou entre as leituras da fonte?",
+       "etapa": "reanalise",
+       "operacao": "mudancas"
+      },
+      {
+       "chave": "recorrencia",
+       "pergunta": "Quem aparece aqui já apareceu em outros eventos do Radar?",
+       "etapa": "reanalise",
+       "operacao": "recorrencia"
+      },
+      {
+       "chave": "onde",
+       "pergunta": "O território fica em Minas? O trecho da busca pode não dizer",
+       "etapa": "fontes_complementares",
+       "fonte": "Íntegra do ato no Diário Oficial"
+      },
+      {
+       "chave": "sobreposicao",
+       "pergunta": "Há processo minerário sobre o território?",
+       "etapa": "fontes_complementares",
+       "fonte": "SIGMINE, Incra e Funai"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "carteira": "7 · Território e patrimônio",
+   "fonte": "9e0bbcef-d942-5aa9-929a-7b1b1100a222",
+   "nome": "Atos do Iphan sobre patrimônio arqueológico",
+   "tipo_evento": "ato_iphan_arqueologia",
+   "versao": 2,
+   "config": {
+    "schema": "radar-regra/1",
+    "chave": "dou-arqueologia",
+    "adaptador": "json-listagem",
+    "descricao": "Portaria, edital ou embargo do Iphan sobre arqueologia nos últimos 7 dias. Sai quando o trecho mostra que é de outro Estado.",
+    "temas": [
+     "patrimonio"
+    ],
+    "execucao": {
+     "dias_semana": [
+      "seg",
+      "ter",
+      "qua",
+      "qui",
+      "sex"
+     ],
+     "timeout_minutos": 15,
+     "ordem": 46,
+     "intervalo_maximo_horas": 96
+    },
+    "captura": {
+     "url": "https://www.in.gov.br/consulta/-/buscar/dou?q=%22patrim%C3%B4nio%20arqueol%C3%B3gico%22&s=todos&exactDate=semana&sortType=0&delta=75",
+     "mais_urls": [
+      "https://www.in.gov.br/consulta/-/buscar/dou?q=%22s%C3%ADtio%20arqueol%C3%B3gico%22&s=todos&exactDate=semana&sortType=0&delta=75"
+     ],
+     "elemento": "_br_com_seatecnologia_in_buscadou_BuscaDouPortlet_params",
+     "lista": "jsonArray",
+     "campos": {
+      "id": "urlTitle",
+      "titulo": "title",
+      "texto": "content",
+      "tipo": "artType",
+      "orgao": "hierarchyStr",
+      "data": "pubDate",
+      "secao": "pubName"
+     }
+    },
+    "identidade": {
+     "prefixo": "dou-arqueologia-",
+     "campos": [
+      "id"
+     ]
+    },
+    "filtros": {
+     "incluir": [
+      {
+       "nome": "iphan",
+       "campos": [
+        "orgao"
+       ],
+       "termos": [
+        "patrimônio histórico"
+       ]
+      }
+     ],
+     "excluir": [
+      {
+       "nome": "outro_estado_sigla",
+       "campos": [
+        "titulo",
+        "texto"
+       ],
+       "termos": [
+        "/AC ",
+        "/AC,",
+        "/AC.",
+        "/AC;",
+        "/AC)",
+        "/AC-",
+        "/AL ",
+        "/AL,",
+        "/AL.",
+        "/AL;",
+        "/AL)",
+        "/AL-",
+        "/AM ",
+        "/AM,",
+        "/AM.",
+        "/AM;",
+        "/AM)",
+        "/AM-",
+        "/AP ",
+        "/AP,",
+        "/AP.",
+        "/AP;",
+        "/AP)",
+        "/AP-",
+        "/BA ",
+        "/BA,",
+        "/BA.",
+        "/BA;",
+        "/BA)",
+        "/BA-",
+        "/CE ",
+        "/CE,",
+        "/CE.",
+        "/CE;",
+        "/CE)",
+        "/CE-",
+        "/DF ",
+        "/DF,",
+        "/DF.",
+        "/DF;",
+        "/DF)",
+        "/DF-",
+        "/ES ",
+        "/ES,",
+        "/ES.",
+        "/ES;",
+        "/ES)",
+        "/ES-",
+        "/GO ",
+        "/GO,",
+        "/GO.",
+        "/GO;",
+        "/GO)",
+        "/GO-",
+        "/MA ",
+        "/MA,",
+        "/MA.",
+        "/MA;",
+        "/MA)",
+        "/MA-",
+        "/MS ",
+        "/MS,",
+        "/MS.",
+        "/MS;",
+        "/MS)",
+        "/MS-",
+        "/MT ",
+        "/MT,",
+        "/MT.",
+        "/MT;",
+        "/MT)",
+        "/MT-",
+        "/PA ",
+        "/PA,",
+        "/PA.",
+        "/PA;",
+        "/PA)",
+        "/PA-",
+        "/PB ",
+        "/PB,",
+        "/PB.",
+        "/PB;",
+        "/PB)",
+        "/PB-",
+        "/PE ",
+        "/PE,",
+        "/PE.",
+        "/PE;",
+        "/PE)",
+        "/PE-",
+        "/PI ",
+        "/PI,",
+        "/PI.",
+        "/PI;",
+        "/PI)",
+        "/PI-",
+        "/PR ",
+        "/PR,",
+        "/PR.",
+        "/PR;",
+        "/PR)",
+        "/PR-",
+        "/RJ ",
+        "/RJ,",
+        "/RJ.",
+        "/RJ;",
+        "/RJ)",
+        "/RJ-",
+        "/RN ",
+        "/RN,",
+        "/RN.",
+        "/RN;",
+        "/RN)",
+        "/RN-",
+        "/RO ",
+        "/RO,",
+        "/RO.",
+        "/RO;",
+        "/RO)",
+        "/RO-",
+        "/RR ",
+        "/RR,",
+        "/RR.",
+        "/RR;",
+        "/RR)",
+        "/RR-",
+        "/RS ",
+        "/RS,",
+        "/RS.",
+        "/RS;",
+        "/RS)",
+        "/RS-",
+        "/SC ",
+        "/SC,",
+        "/SC.",
+        "/SC;",
+        "/SC)",
+        "/SC-",
+        "/SE ",
+        "/SE,",
+        "/SE.",
+        "/SE;",
+        "/SE)",
+        "/SE-",
+        "/SP ",
+        "/SP,",
+        "/SP.",
+        "/SP;",
+        "/SP)",
+        "/SP-",
+        "/TO ",
+        "/TO,",
+        "/TO.",
+        "/TO;",
+        "/TO)",
+        "/TO-"
+       ]
+      },
+      {
+       "nome": "outro_estado_sigla_com_traco",
+       "campos": [
+        "titulo",
+        "texto"
+       ],
+       "termos": [
+        "- AC",
+        "- AL",
+        "- AM",
+        "- AP",
+        "- BA",
+        "- CE",
+        "- DF",
+        "- ES",
+        "- GO",
+        "- MA",
+        "- MS",
+        "- MT",
+        "- PA",
+        "- PB",
+        "- PE",
+        "- PI",
+        "- PR",
+        "- RJ",
+        "- RN",
+        "- RO",
+        "- RR",
+        "- RS",
+        "- SC",
+        "- SE",
+        "- SP",
+        "- TO"
+       ],
+       "palavra_inteira": true
+      },
+      {
+       "nome": "outro_estado_nome",
+       "campos": [
+        "titulo",
+        "texto"
+       ],
+       "termos": [
+        "Acre",
+        "Alagoas",
+        "Amapá",
+        "Amazonas",
+        "Bahia",
+        "Ceará",
+        "Espírito Santo",
+        "Goiás",
+        "Maranhão",
+        "Mato Grosso",
+        "Estado do Pará",
+        "Paraíba",
+        "Paraná",
+        "Pernambuco",
+        "Piauí",
+        "Rio de Janeiro",
+        "Rio Grande do Norte",
+        "Rio Grande do Sul",
+        "Rondônia",
+        "Roraima",
+        "Santa Catarina",
+        "São Paulo",
+        "Sergipe",
+        "Tocantins"
+       ],
+       "palavra_inteira": true
+      },
+      {
+       "nome": "ato_de_pessoal",
+       "campos": [
+        "titulo",
+        "texto"
+       ],
+       "termos": [
+        "portaria de pessoal",
+        "nomear",
+        "exonerar",
+        "designar",
+        "dispensar o servidor",
+        "dispensar a servidora",
+        "substituto eventual",
+        "aposentadoria"
+       ]
+      }
+     ],
+     "janela": {
+      "campo": "data",
+      "dias_atras": 10,
+      "incluir_futuro": true,
+      "sem_data": "pendencia"
+     }
+    },
+    "novidade": {
+     "vigiar": [
+      "data"
+     ]
+    },
+    "evento": {
+     "tipo_evento": "ato_iphan_arqueologia",
+     "titulo": "Iphan: {titulo}",
+     "mapa": {
+      "data_publicacao": "data",
+      "data_evento": "data",
+      "instrumento": "tipo",
+      "resumo_factual": "texto"
+     },
+     "fixos": {},
+     "url": "https://www.in.gov.br/web/dou/-/{id}"
+    },
+    "pontuacao": {
+     "base": 0,
+     "gatilhos": [
+      {
+       "nome": "embargo_ou_suspensao",
+       "quando": {
+        "campos": [
+         "texto"
+        ],
+        "termos": [
+         "embarg",
+         "suspender",
+         "sem autorização",
+         "dano ao patrimônio"
+        ]
+       },
+       "pontos": 5
+      },
+      {
+       "nome": "mineracao",
+       "quando": {
+        "campos": [
+         "titulo",
+         "texto"
+        ],
+        "termos": [
+         "minera",
+         "garimp",
+         "cfem",
+         "barragem de rejeito",
+         "barragens de rejeito",
+         "terras raras",
+         "lítio",
+         "nióbio"
+        ]
+       },
+       "pontos": 10
+      }
+     ],
+     "redutores": [],
+     "tetos": [],
+     "pisos": [],
+     "impacto": {
+      "campos": [
+       "titulo",
+       "texto"
+      ],
+      "graus": {
+       "grave": 80,
+       "relevante": 65,
+       "moderado": 50
+      },
+      "impactos": {
+       "ambiental": [
+        {
+         "grau": "grave",
+         "termos": [
+          "rompimento* barrage*",
+          "mortandade",
+          "contaminacao rio*",
+          "contaminacao agua*",
+          "contaminacao lencol",
+          "vazamento* rejeito*",
+          "dano* ambienta* grave*",
+          "dano* ambienta* irreversive*"
+         ]
+        },
+        {
+         "grau": "relevante",
+         "termos": [
+          "contamina*",
+          "polui*",
+          "vazamento*",
+          "extravasamento*",
+          "dano* ambienta*",
+          "dano* ao meio ambiente",
+          "degradacao ambiental",
+          "desmat*",
+          "supressao vegetacao",
+          "rebaixamento lencol",
+          "intervencao area preservacao",
+          "soterramento nascente*"
+         ]
+        },
+        {
+         "grau": "moderado",
+         "termos": [
+          "assoreamento*",
+          "carreamento sedimento*"
+         ]
+        },
+        {
+         "grau": "relevante",
+         "termos": [
+          "contaminou",
+          "contaminaram",
+          "vazou",
+          "vazaram",
+          "rompeu",
+          "romperam",
+          "soterrou",
+          "soterraram"
+         ]
+        }
+       ],
+       "social": [
+        {
+         "grau": "grave",
+         "termos": [
+          "morte*",
+          "obito*",
+          "vitima* fata*",
+          "remocao comunidade*",
+          "desabriga*"
+         ]
+        },
+        {
+         "grau": "relevante",
+         "termos": [
+          "evacua*",
+          "desaloja*",
+          "reassentamento*",
+          "remocao familias",
+          "desapropria*",
+          "ferido*",
+          "interrupcao abastecimento agua",
+          "dano* patrimonio cultural",
+          "dano* sitio* arqueologico*"
+         ]
+        },
+        {
+         "grau": "moderado",
+         "termos": [
+          "rachadura*",
+          "trinca* casa*",
+          "interdicao estrada*"
+         ]
+        },
+        {
+         "grau": "relevante",
+         "termos": [
+          "destruicao sitio*",
+          "dano* patrimonio arqueologico"
+         ]
+        }
+       ],
+       "economico": [
+        {
+         "grau": "grave",
+         "termos": [
+          "fechamento definitivo mina",
+          "encerramento definitivo mina"
+         ]
+        },
+        {
+         "grau": "relevante",
+         "termos": [
+          "fechamento mina",
+          "interrupcao producao",
+          "perda arrecadacao",
+          "cancelamento investimento*",
+          "desabastecimento",
+          "demissao massa"
+         ]
+        },
+        {
+         "grau": "moderado",
+         "termos": [
+          "demissao*",
+          "demitid*",
+          "demitiu",
+          "dispensa coletiva",
+          "ferias coletivas",
+          "reducao producao",
+          "queda arrecadacao",
+          "perda receita",
+          "prejuizo*"
+         ]
+        }
+       ]
+      },
+      "causas": {
+       "ambiental": [
+        "unidade* conservacao",
+        "snuc",
+        "area* preservacao",
+        "area* protegida*",
+        "mata atlantica",
+        "dano* ambienta*",
+        "licenca* ambienta*",
+        "licenciamento ambiental",
+        "supressao vegetacao",
+        "recurso* hidrico*",
+        "nascente*",
+        "cavidade*",
+        "contamina*",
+        "polui*"
+       ],
+       "seguranca_operacional": [
+        "barrage*",
+        "rompimento*",
+        "instabilidade*",
+        "risco iminente",
+        "risco geotecnico",
+        "talude*",
+        "seguranca operacional",
+        "acidente*"
+       ],
+       "conflito_territorial": [
+        "terra* indigena*",
+        "quilombol*",
+        "povo* tradiciona*",
+        "comunidade* tradiciona*",
+        "consulta previa",
+        "conflito fundiario",
+        "conflito territorial",
+        "superficiario*",
+        "desapropria*"
+       ],
+       "embargo_ou_mineracao": [
+        "embarg*",
+        "suspend*",
+        "minera*",
+        "lavra"
+       ]
+      },
+      "negacoes": [
+       "sem",
+       "nao",
+       "nem",
+       "inexist*",
+       "ausencia",
+       "nenhum*"
+      ],
+      "ressalvas": [
+       "risco*",
+       "possivel",
+       "possiveis",
+       "possibilidade",
+       "potencial*",
+       "pode",
+       "podem",
+       "podera*",
+       "poderia*",
+       "eventual*",
+       "hipotese",
+       "caso",
+       "prevencao",
+       "prevenir",
+       "evitar",
+       "mitigar",
+       "previst*",
+       "previsao",
+       "estimad*",
+       "plano",
+       "condicionante*",
+       "suspeita",
+       "supost*",
+       "alega*",
+       "denuncia*",
+       "autoriza*",
+       "licenca",
+       "requer*",
+       "solicita*",
+       "pedido"
+      ],
+      "janela_negacao": 4,
+      "ajuste_maximo": 20
+     }
+    },
+    "encaminhamento": {
+     "status_inicial": "em_apuracao",
+     "revisao_inicial": "Pendente",
+     "prioridades_fila": [
+      "A",
+      "B"
+     ],
+     "ia": "clique_humano"
+    },
+    "enriquecimento": {
+     "trilhas": [
+      {
+       "chave": "cronologia",
+       "pergunta": "Quanto tempo separa os atos registrados?",
+       "etapa": "reanalise",
+       "operacao": "cronologia"
+      },
+      {
+       "chave": "mudancas",
+       "pergunta": "O que mudou entre as leituras da fonte?",
+       "etapa": "reanalise",
+       "operacao": "mudancas"
+      },
+      {
+       "chave": "recorrencia",
+       "pergunta": "Quem aparece aqui já apareceu em outros eventos do Radar?",
+       "etapa": "reanalise",
+       "operacao": "recorrencia"
+      },
+      {
+       "chave": "onde",
+       "pergunta": "O ato trata de área em Minas? O trecho da busca pode não dizer",
+       "etapa": "fontes_complementares",
+       "fonte": "Íntegra do ato no Diário Oficial"
+      },
+      {
+       "chave": "projeto",
+       "pergunta": "Qual projeto pediu a pesquisa arqueológica?",
+       "etapa": "fontes_complementares",
+       "fonte": "Anexo da portaria do Iphan"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "carteira": "7 · Território e patrimônio",
+   "fonte": "83d737d4-cdb6-5aa5-abd5-45c40d1a2101",
+   "nome": "Atos sobre cavernas e patrimônio espeleológico",
+   "tipo_evento": "ato_espeleologia",
+   "versao": 2,
+   "config": {
+    "schema": "radar-regra/1",
+    "chave": "dou-cavernas",
+    "adaptador": "json-listagem",
+    "descricao": "Compensação, termo de compromisso ou norma sobre cavidades naturais nos últimos 7 dias. É raro: um ou dois atos por mês no país.",
+    "temas": [
+     "cavernas"
+    ],
+    "execucao": {
+     "dias_semana": [
+      "seg",
+      "qua",
+      "sex"
+     ],
+     "timeout_minutos": 15,
+     "ordem": 48,
+     "intervalo_maximo_horas": 120
+    },
+    "captura": {
+     "url": "https://www.in.gov.br/consulta/-/buscar/dou?q=%22cavidades%20naturais%22&s=todos&exactDate=semana&sortType=0&delta=75",
+     "mais_urls": [
+      "https://www.in.gov.br/consulta/-/buscar/dou?q=%22espeleol%C3%B3gico%22&s=todos&exactDate=semana&sortType=0&delta=75",
+      "https://www.in.gov.br/consulta/-/buscar/dou?q=%22espeleol%C3%B3gica%22&s=todos&exactDate=semana&sortType=0&delta=75"
+     ],
+     "elemento": "_br_com_seatecnologia_in_buscadou_BuscaDouPortlet_params",
+     "lista": "jsonArray",
+     "campos": {
+      "id": "urlTitle",
+      "titulo": "title",
+      "texto": "content",
+      "tipo": "artType",
+      "orgao": "hierarchyStr",
+      "data": "pubDate",
+      "secao": "pubName"
+     }
+    },
+    "identidade": {
+     "prefixo": "dou-caverna-",
+     "campos": [
+      "id"
+     ]
+    },
+    "filtros": {
+     "incluir": [],
+     "excluir": [
+      {
+       "nome": "outro_estado_sigla",
+       "campos": [
+        "titulo",
+        "texto"
+       ],
+       "termos": [
+        "/AC ",
+        "/AC,",
+        "/AC.",
+        "/AC;",
+        "/AC)",
+        "/AC-",
+        "/AL ",
+        "/AL,",
+        "/AL.",
+        "/AL;",
+        "/AL)",
+        "/AL-",
+        "/AM ",
+        "/AM,",
+        "/AM.",
+        "/AM;",
+        "/AM)",
+        "/AM-",
+        "/AP ",
+        "/AP,",
+        "/AP.",
+        "/AP;",
+        "/AP)",
+        "/AP-",
+        "/BA ",
+        "/BA,",
+        "/BA.",
+        "/BA;",
+        "/BA)",
+        "/BA-",
+        "/CE ",
+        "/CE,",
+        "/CE.",
+        "/CE;",
+        "/CE)",
+        "/CE-",
+        "/DF ",
+        "/DF,",
+        "/DF.",
+        "/DF;",
+        "/DF)",
+        "/DF-",
+        "/ES ",
+        "/ES,",
+        "/ES.",
+        "/ES;",
+        "/ES)",
+        "/ES-",
+        "/GO ",
+        "/GO,",
+        "/GO.",
+        "/GO;",
+        "/GO)",
+        "/GO-",
+        "/MA ",
+        "/MA,",
+        "/MA.",
+        "/MA;",
+        "/MA)",
+        "/MA-",
+        "/MS ",
+        "/MS,",
+        "/MS.",
+        "/MS;",
+        "/MS)",
+        "/MS-",
+        "/MT ",
+        "/MT,",
+        "/MT.",
+        "/MT;",
+        "/MT)",
+        "/MT-",
+        "/PA ",
+        "/PA,",
+        "/PA.",
+        "/PA;",
+        "/PA)",
+        "/PA-",
+        "/PB ",
+        "/PB,",
+        "/PB.",
+        "/PB;",
+        "/PB)",
+        "/PB-",
+        "/PE ",
+        "/PE,",
+        "/PE.",
+        "/PE;",
+        "/PE)",
+        "/PE-",
+        "/PI ",
+        "/PI,",
+        "/PI.",
+        "/PI;",
+        "/PI)",
+        "/PI-",
+        "/PR ",
+        "/PR,",
+        "/PR.",
+        "/PR;",
+        "/PR)",
+        "/PR-",
+        "/RJ ",
+        "/RJ,",
+        "/RJ.",
+        "/RJ;",
+        "/RJ)",
+        "/RJ-",
+        "/RN ",
+        "/RN,",
+        "/RN.",
+        "/RN;",
+        "/RN)",
+        "/RN-",
+        "/RO ",
+        "/RO,",
+        "/RO.",
+        "/RO;",
+        "/RO)",
+        "/RO-",
+        "/RR ",
+        "/RR,",
+        "/RR.",
+        "/RR;",
+        "/RR)",
+        "/RR-",
+        "/RS ",
+        "/RS,",
+        "/RS.",
+        "/RS;",
+        "/RS)",
+        "/RS-",
+        "/SC ",
+        "/SC,",
+        "/SC.",
+        "/SC;",
+        "/SC)",
+        "/SC-",
+        "/SE ",
+        "/SE,",
+        "/SE.",
+        "/SE;",
+        "/SE)",
+        "/SE-",
+        "/SP ",
+        "/SP,",
+        "/SP.",
+        "/SP;",
+        "/SP)",
+        "/SP-",
+        "/TO ",
+        "/TO,",
+        "/TO.",
+        "/TO;",
+        "/TO)",
+        "/TO-"
+       ]
+      },
+      {
+       "nome": "outro_estado_sigla_com_traco",
+       "campos": [
+        "titulo",
+        "texto"
+       ],
+       "termos": [
+        "- AC",
+        "- AL",
+        "- AM",
+        "- AP",
+        "- BA",
+        "- CE",
+        "- DF",
+        "- ES",
+        "- GO",
+        "- MA",
+        "- MS",
+        "- MT",
+        "- PA",
+        "- PB",
+        "- PE",
+        "- PI",
+        "- PR",
+        "- RJ",
+        "- RN",
+        "- RO",
+        "- RR",
+        "- RS",
+        "- SC",
+        "- SE",
+        "- SP",
+        "- TO"
+       ],
+       "palavra_inteira": true
+      },
+      {
+       "nome": "outro_estado_nome",
+       "campos": [
+        "titulo",
+        "texto"
+       ],
+       "termos": [
+        "Acre",
+        "Alagoas",
+        "Amapá",
+        "Amazonas",
+        "Bahia",
+        "Ceará",
+        "Espírito Santo",
+        "Goiás",
+        "Maranhão",
+        "Mato Grosso",
+        "Estado do Pará",
+        "Paraíba",
+        "Paraná",
+        "Pernambuco",
+        "Piauí",
+        "Rio de Janeiro",
+        "Rio Grande do Norte",
+        "Rio Grande do Sul",
+        "Rondônia",
+        "Roraima",
+        "Santa Catarina",
+        "São Paulo",
+        "Sergipe",
+        "Tocantins"
+       ],
+       "palavra_inteira": true
+      },
+      {
+       "nome": "ato_de_pessoal",
+       "campos": [
+        "titulo",
+        "texto"
+       ],
+       "termos": [
+        "portaria de pessoal",
+        "nomear",
+        "exonerar",
+        "designar",
+        "dispensar o servidor",
+        "dispensar a servidora",
+        "substituto eventual",
+        "aposentadoria"
+       ]
+      },
+      {
+       "nome": "bolsa_ou_edital_de_pesquisa",
+       "campos": [
+        "orgao"
+       ],
+       "termos": [
+        "desenvolvimento científico e tecnológico"
+       ]
+      }
+     ],
+     "janela": {
+      "campo": "data",
+      "dias_atras": 10,
+      "incluir_futuro": true,
+      "sem_data": "pendencia"
+     }
+    },
+    "novidade": {
+     "vigiar": [
+      "data"
+     ]
+    },
+    "evento": {
+     "tipo_evento": "ato_espeleologia",
+     "titulo": "{titulo}: {tipo} sobre cavernas",
+     "mapa": {
+      "data_publicacao": "data",
+      "data_evento": "data",
+      "instrumento": "tipo",
+      "resumo_factual": "texto"
+     },
+     "fixos": {},
+     "url": "https://www.in.gov.br/web/dou/-/{id}"
+    },
+    "pontuacao": {
+     "base": 0,
+     "gatilhos": [
+      {
+       "nome": "mineracao",
+       "quando": {
+        "campos": [
+         "titulo",
+         "texto"
+        ],
+        "termos": [
+         "minera",
+         "garimp",
+         "cfem",
+         "barragem de rejeito",
+         "barragens de rejeito",
+         "terras raras",
+         "lítio",
+         "nióbio"
+        ]
+       },
+       "pontos": 10
+      }
+     ],
+     "redutores": [],
+     "tetos": [],
+     "pisos": [],
+     "impacto": {
+      "campos": [
+       "titulo",
+       "texto"
+      ],
+      "graus": {
+       "grave": 80,
+       "relevante": 65,
+       "moderado": 50
+      },
+      "impactos": {
+       "ambiental": [
+        {
+         "grau": "grave",
+         "termos": [
+          "rompimento* barrage*",
+          "mortandade",
+          "contaminacao rio*",
+          "contaminacao agua*",
+          "contaminacao lencol",
+          "vazamento* rejeito*",
+          "dano* ambienta* grave*",
+          "dano* ambienta* irreversive*"
+         ]
+        },
+        {
+         "grau": "relevante",
+         "termos": [
+          "contamina*",
+          "polui*",
+          "vazamento*",
+          "extravasamento*",
+          "dano* ambienta*",
+          "dano* ao meio ambiente",
+          "degradacao ambiental",
+          "desmat*",
+          "supressao vegetacao",
+          "rebaixamento lencol",
+          "intervencao area preservacao",
+          "soterramento nascente*"
+         ]
+        },
+        {
+         "grau": "moderado",
+         "termos": [
+          "assoreamento*",
+          "carreamento sedimento*"
+         ]
+        },
+        {
+         "grau": "relevante",
+         "termos": [
+          "contaminou",
+          "contaminaram",
+          "vazou",
+          "vazaram",
+          "rompeu",
+          "romperam",
+          "soterrou",
+          "soterraram"
+         ]
+        },
+        {
+         "grau": "relevante",
+         "termos": [
+          "supressao cavidade*",
+          "destruicao cavidade*",
+          "dano* cavidade*"
+         ]
+        }
+       ],
+       "social": [
+        {
+         "grau": "grave",
+         "termos": [
+          "morte*",
+          "obito*",
+          "vitima* fata*",
+          "remocao comunidade*",
+          "desabriga*"
+         ]
+        },
+        {
+         "grau": "relevante",
+         "termos": [
+          "evacua*",
+          "desaloja*",
+          "reassentamento*",
+          "remocao familias",
+          "desapropria*",
+          "ferido*",
+          "interrupcao abastecimento agua",
+          "dano* patrimonio cultural",
+          "dano* sitio* arqueologico*"
+         ]
+        },
+        {
+         "grau": "moderado",
+         "termos": [
+          "rachadura*",
+          "trinca* casa*",
+          "interdicao estrada*"
+         ]
+        }
+       ],
+       "economico": [
+        {
+         "grau": "grave",
+         "termos": [
+          "fechamento definitivo mina",
+          "encerramento definitivo mina"
+         ]
+        },
+        {
+         "grau": "relevante",
+         "termos": [
+          "fechamento mina",
+          "interrupcao producao",
+          "perda arrecadacao",
+          "cancelamento investimento*",
+          "desabastecimento",
+          "demissao massa"
+         ]
+        },
+        {
+         "grau": "moderado",
+         "termos": [
+          "demissao*",
+          "demitid*",
+          "demitiu",
+          "dispensa coletiva",
+          "ferias coletivas",
+          "reducao producao",
+          "queda arrecadacao",
+          "perda receita",
+          "prejuizo*"
+         ]
+        }
+       ]
+      },
+      "causas": {
+       "ambiental": [
+        "unidade* conservacao",
+        "snuc",
+        "area* preservacao",
+        "area* protegida*",
+        "mata atlantica",
+        "dano* ambienta*",
+        "licenca* ambienta*",
+        "licenciamento ambiental",
+        "supressao vegetacao",
+        "recurso* hidrico*",
+        "nascente*",
+        "cavidade*",
+        "contamina*",
+        "polui*"
+       ],
+       "seguranca_operacional": [
+        "barrage*",
+        "rompimento*",
+        "instabilidade*",
+        "risco iminente",
+        "risco geotecnico",
+        "talude*",
+        "seguranca operacional",
+        "acidente*"
+       ],
+       "conflito_territorial": [
+        "terra* indigena*",
+        "quilombol*",
+        "povo* tradiciona*",
+        "comunidade* tradiciona*",
+        "consulta previa",
+        "conflito fundiario",
+        "conflito territorial",
+        "superficiario*",
+        "desapropria*"
+       ],
+       "compensacao_ou_supressao": [
+        "compensacao",
+        "termo compromisso",
+        "supressao"
+       ]
+      },
+      "negacoes": [
+       "sem",
+       "nao",
+       "nem",
+       "inexist*",
+       "ausencia",
+       "nenhum*"
+      ],
+      "ressalvas": [
+       "risco*",
+       "possivel",
+       "possiveis",
+       "possibilidade",
+       "potencial*",
+       "pode",
+       "podem",
+       "podera*",
+       "poderia*",
+       "eventual*",
+       "hipotese",
+       "caso",
+       "prevencao",
+       "prevenir",
+       "evitar",
+       "mitigar",
+       "previst*",
+       "previsao",
+       "estimad*",
+       "plano",
+       "condicionante*",
+       "suspeita",
+       "supost*",
+       "alega*",
+       "denuncia*",
+       "autoriza*",
+       "licenca",
+       "requer*",
+       "solicita*",
+       "pedido"
+      ],
+      "janela_negacao": 4,
+      "ajuste_maximo": 20
+     }
+    },
+    "encaminhamento": {
+     "status_inicial": "em_apuracao",
+     "revisao_inicial": "Pendente",
+     "prioridades_fila": [
+      "A",
+      "B"
+     ],
+     "ia": "clique_humano"
+    },
+    "enriquecimento": {
+     "trilhas": [
+      {
+       "chave": "cronologia",
+       "pergunta": "Quanto tempo separa os atos registrados?",
+       "etapa": "reanalise",
+       "operacao": "cronologia"
+      },
+      {
+       "chave": "mudancas",
+       "pergunta": "O que mudou entre as leituras da fonte?",
+       "etapa": "reanalise",
+       "operacao": "mudancas"
+      },
+      {
+       "chave": "recorrencia",
+       "pergunta": "Quem aparece aqui já apareceu em outros eventos do Radar?",
+       "etapa": "reanalise",
+       "operacao": "recorrencia"
+      },
+      {
+       "chave": "cavidade",
+       "pergunta": "Qual a relevância da cavidade e quem pediu o impacto?",
+       "etapa": "fontes_complementares",
+       "fonte": "ICMBio/Cecav e processo de licenciamento"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "carteira": "7 · Território e patrimônio",
+   "fonte": "02945d98-0f96-520f-9eca-b6933a2f454c",
+   "nome": "Serras, grutas e sítios tombados em Minas",
+   "tipo_evento": "tombamento_territorio",
+   "versao": 2,
+   "config": {
+    "schema": "radar-regra/1",
+    "chave": "iepha-tombamentos",
+    "adaptador": "csv-tabela",
+    "descricao": "Serra, pico, gruta, cachoeira, ruína ou conjunto paisagístico com tombamento de 2026 em diante: onde a proteção pode encontrar a mineração.",
+    "temas": [
+     "patrimonio"
+    ],
+    "execucao": {
+     "dias_semana": [
+      "ter"
+     ],
+     "timeout_minutos": 15,
+     "ordem": 45,
+     "intervalo_maximo_horas": 240
+    },
+    "captura": {
+     "campos": {
+      "cidade": "cidade",
+      "bem": "denominacao_do_bem_tombado",
+      "endereco": "endereco",
+      "tipo": "tipo",
+      "ano": "ano_de_tombamento"
+     }
+    },
+    "identidade": {
+     "prefixo": "iepha-tombamento-",
+     "campos": [
+      "cidade",
+      "bem",
+      "tipo"
+     ]
+    },
+    "filtros": {
+     "incluir": [
+      {
+       "nome": "tombado_de_2026_em_diante",
+       "campos": [
+        "ano"
+       ],
+       "termos": [
+        "2026",
+        "2027",
+        "2028"
+       ]
+      },
+      {
+       "nome": "lugar",
+       "campos": [
+        "bem"
+       ],
+       "termos": [
+        "serra",
+        "pico",
+        "morro",
+        "cachoeira",
+        "gruta",
+        "lapa",
+        "caverna",
+        "ruína",
+        "sítio",
+        "paisag",
+        "monumento natural",
+        "mina"
+       ],
+       "palavra_inteira": true
+      }
+     ],
+     "excluir": [
+      {
+       "nome": "bem_movel_ou_integrado",
+       "campo": "tipo",
+       "igual": [
+        "BM",
+        "BI"
+       ]
+      }
+     ]
+    },
+    "novidade": {
+     "vigiar": [
+      "ano",
+      "endereco"
+     ]
+    },
+    "evento": {
+     "tipo_evento": "tombamento_territorio",
+     "titulo": "{bem}, em {cidade}, consta como bem tombado ({ano})",
+     "mapa": {
+      "municipio": "cidade",
+      "empreendimento": "bem",
+      "resumo_factual": "endereco"
+     },
+     "fixos": {},
+     "url": "https://dados.mg.gov.br/dataset/cd0c4857-d829-496c-8837-9cba37fbacea"
+    },
+    "pontuacao": {
+     "base": 0,
+     "gatilhos": [
+      {
+       "nome": "serra_ou_pico",
+       "quando": {
+        "campos": [
+         "bem"
+        ],
+        "termos": [
+         "serra",
+         "pico"
+        ],
+        "palavra_inteira": true
+       },
+       "pontos": 5
+      },
+      {
+       "nome": "cita_mina_ou_mineracao",
+       "quando": {
+        "campos": [
+         "bem",
+         "endereco"
+        ],
+        "termos": [
+         "mina",
+         "minas de",
+         "mineração",
+         "garimpo"
+        ],
+        "palavra_inteira": true
+       },
+       "pontos": 5
+      }
+     ],
+     "redutores": [],
+     "tetos": [],
+     "pisos": [],
+     "impacto": {
+      "campos": [
+       "bem",
+       "endereco"
+      ],
+      "graus": {
+       "grave": 80,
+       "relevante": 65,
+       "moderado": 50
+      },
+      "impactos": {
+       "ambiental": [
+        {
+         "grau": "grave",
+         "termos": [
+          "rompimento* barrage*",
+          "mortandade",
+          "contaminacao rio*",
+          "contaminacao agua*",
+          "contaminacao lencol",
+          "vazamento* rejeito*",
+          "dano* ambienta* grave*",
+          "dano* ambienta* irreversive*"
+         ]
+        },
+        {
+         "grau": "relevante",
+         "termos": [
+          "contamina*",
+          "polui*",
+          "vazamento*",
+          "extravasamento*",
+          "dano* ambienta*",
+          "dano* ao meio ambiente",
+          "degradacao ambiental",
+          "desmat*",
+          "supressao vegetacao",
+          "rebaixamento lencol",
+          "intervencao area preservacao",
+          "soterramento nascente*"
+         ]
+        },
+        {
+         "grau": "moderado",
+         "termos": [
+          "assoreamento*",
+          "carreamento sedimento*"
+         ]
+        },
+        {
+         "grau": "relevante",
+         "termos": [
+          "contaminou",
+          "contaminaram",
+          "vazou",
+          "vazaram",
+          "rompeu",
+          "romperam",
+          "soterrou",
+          "soterraram"
+         ]
+        }
+       ],
+       "social": [
+        {
+         "grau": "grave",
+         "termos": [
+          "morte*",
+          "obito*",
+          "vitima* fata*",
+          "remocao comunidade*",
+          "desabriga*"
+         ]
+        },
+        {
+         "grau": "relevante",
+         "termos": [
+          "evacua*",
+          "desaloja*",
+          "reassentamento*",
+          "remocao familias",
+          "desapropria*",
+          "ferido*",
+          "interrupcao abastecimento agua",
+          "dano* patrimonio cultural",
+          "dano* sitio* arqueologico*"
+         ]
+        },
+        {
+         "grau": "moderado",
+         "termos": [
+          "rachadura*",
+          "trinca* casa*",
+          "interdicao estrada*"
+         ]
+        }
+       ],
+       "economico": [
+        {
+         "grau": "grave",
+         "termos": [
+          "fechamento definitivo mina",
+          "encerramento definitivo mina"
+         ]
+        },
+        {
+         "grau": "relevante",
+         "termos": [
+          "fechamento mina",
+          "interrupcao producao",
+          "perda arrecadacao",
+          "cancelamento investimento*",
+          "desabastecimento",
+          "demissao massa"
+         ]
+        },
+        {
+         "grau": "moderado",
+         "termos": [
+          "demissao*",
+          "demitid*",
+          "demitiu",
+          "dispensa coletiva",
+          "ferias coletivas",
+          "reducao producao",
+          "queda arrecadacao",
+          "perda receita",
+          "prejuizo*"
+         ]
+        }
+       ]
+      },
+      "causas": {
+       "ambiental": [
+        "unidade* conservacao",
+        "snuc",
+        "area* preservacao",
+        "area* protegida*",
+        "mata atlantica",
+        "dano* ambienta*",
+        "licenca* ambienta*",
+        "licenciamento ambiental",
+        "supressao vegetacao",
+        "recurso* hidrico*",
+        "nascente*",
+        "cavidade*",
+        "contamina*",
+        "polui*"
+       ],
+       "seguranca_operacional": [
+        "barrage*",
+        "rompimento*",
+        "instabilidade*",
+        "risco iminente",
+        "risco geotecnico",
+        "talude*",
+        "seguranca operacional",
+        "acidente*"
+       ],
+       "conflito_territorial": [
+        "terra* indigena*",
+        "quilombol*",
+        "povo* tradiciona*",
+        "comunidade* tradiciona*",
+        "consulta previa",
+        "conflito fundiario",
+        "conflito territorial",
+        "superficiario*",
+        "desapropria*"
+       ]
+      },
+      "negacoes": [
+       "sem",
+       "nao",
+       "nem",
+       "inexist*",
+       "ausencia",
+       "nenhum*"
+      ],
+      "ressalvas": [
+       "risco*",
+       "possivel",
+       "possiveis",
+       "possibilidade",
+       "potencial*",
+       "pode",
+       "podem",
+       "podera*",
+       "poderia*",
+       "eventual*",
+       "hipotese",
+       "caso",
+       "prevencao",
+       "prevenir",
+       "evitar",
+       "mitigar",
+       "previst*",
+       "previsao",
+       "estimad*",
+       "plano",
+       "condicionante*",
+       "suspeita",
+       "supost*",
+       "alega*",
+       "denuncia*",
+       "autoriza*",
+       "licenca",
+       "requer*",
+       "solicita*",
+       "pedido"
+      ],
+      "janela_negacao": 4,
+      "ajuste_maximo": 20
+     }
+    },
+    "encaminhamento": {
+     "status_inicial": "em_apuracao",
+     "revisao_inicial": "Pendente",
+     "prioridades_fila": [
+      "A",
+      "B"
+     ],
+     "ia": "clique_humano"
+    },
+    "enriquecimento": {
+     "trilhas": [
+      {
+       "chave": "cronologia",
+       "pergunta": "Quanto tempo separa os atos registrados?",
+       "etapa": "reanalise",
+       "operacao": "cronologia"
+      },
+      {
+       "chave": "mudancas",
+       "pergunta": "O que mudou entre as leituras da fonte?",
+       "etapa": "reanalise",
+       "operacao": "mudancas"
+      },
+      {
+       "chave": "recorrencia",
+       "pergunta": "Quem aparece aqui já apareceu em outros eventos do Radar?",
+       "etapa": "reanalise",
+       "operacao": "recorrencia"
+      },
+      {
+       "chave": "sobreposicao",
+       "pergunta": "Há processo minerário ou licença dentro do perímetro tombado?",
+       "etapa": "fontes_complementares",
+       "fonte": "SIGMINE e IDE-Sisema"
+      },
+      {
+       "chave": "ato",
+       "pergunta": "Qual decreto fez o tombamento e o que ele proíbe?",
+       "etapa": "fontes_complementares",
+       "fonte": "Prefeitura e Iepha"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "carteira": "5 · Fiscalização e justiça",
+   "fonte": "05f1dfe5-7313-50ad-ada0-349661eab5e0",
+   "nome": "Autos de infração do Ibama ligados à mineração",
+   "tipo_evento": "auto_infracao_ibama",
+   "versao": 2,
+   "config": {
+    "schema": "radar-regra/1",
+    "chave": "autos-ibama-mineracao",
+    "adaptador": "json-listagem",
+    "descricao": "Auto de infração do Ibama contra empresa em Minas cuja descrição ou nome cita mineração, lavra, garimpo, rejeito ou barragem. Autos do Estado ficam de fora: a consulta estadual não traz registros recentes.",
+    "temas": [
+     "autos-de-infracao"
+    ],
+    "execucao": {
+     "dias_semana": [
+      "ter",
+      "sex"
+     ],
+     "timeout_minutos": 15,
+     "ordem": 80,
+     "intervalo_maximo_horas": 120
+    },
+    "captura": {
+     "parametros": {
+      "where": "uf='MG' AND tp_pessoa_infrator='PJ' AND dat_hora_auto_infracao >= timestamp '{hoje-180:%Y-%m-%d} 00:00:00'",
+      "outFields": "num_auto_infracao,tipo_auto,val_auto_infracao,municipio,dat_hora_auto_infracao,nome_infrator,cpf_cnpj_infrator,des_auto_infracao,ds_enquadramento_administrativo,num_processo,sit_cancelado",
+      "returnGeometry": "false",
+      "orderByFields": "dat_hora_auto_infracao DESC, num_auto_infracao",
+      "resultRecordCount": 1000,
+      "f": "json"
+     },
+     "lista": "features",
+     "pagina": {
+      "campo": "resultOffset",
+      "inicio": 0,
+      "passo": 1000,
+      "max_paginas": 5
+     },
+     "campos": {
+      "numero": "attributes.num_auto_infracao",
+      "tipo": "attributes.tipo_auto",
+      "valor": "attributes.val_auto_infracao",
+      "municipio": "attributes.municipio",
+      "data": "attributes.dat_hora_auto_infracao",
+      "autuado": "attributes.nome_infrator",
+      "cnpj": "attributes.cpf_cnpj_infrator",
+      "descricao": "attributes.des_auto_infracao",
+      "enquadramento": "attributes.ds_enquadramento_administrativo",
+      "processo": "attributes.num_processo",
+      "cancelado": "attributes.sit_cancelado"
+     }
+    },
+    "identidade": {
+     "prefixo": "ibama-auto-",
+     "campos": [
+      "numero"
+     ]
+    },
+    "filtros": {
+     "incluir": [
+      {
+       "nome": "cita_mineracao",
+       "campos": [
+        "descricao",
+        "autuado"
+       ],
+       "termos": [
+        "minera",
+        "minério",
+        "lavra a céu",
+        "lavra garimpeira",
+        "lavra subterrânea",
+        "lavra sem",
+        "garimp",
+        "rejeito",
+        "barragem",
+        "pilha de estéril",
+        "extração de areia",
+        "extração de ouro",
+        "extração de cascalho",
+        "extração de argila",
+        "extração de granito",
+        "extração de quartz"
+       ]
+      }
+     ],
+     "excluir": [
+      {
+       "nome": "agua_mineral",
+       "campos": [
+        "descricao",
+        "autuado"
+       ],
+       "termos": [
+        "água mineral",
+        "águas minerais"
+       ]
+      }
+     ],
+     "janela": {
+      "campo": "data",
+      "dias_atras": 180,
+      "incluir_futuro": false,
+      "sem_data": "pendencia"
+     }
+    },
+    "novidade": {
+     "vigiar": [
+      "valor",
+      "cancelado",
+      "tipo"
+     ]
+    },
+    "evento": {
+     "tipo_evento": "auto_infracao_ibama",
+     "titulo": "Ibama autua {autuado} em {municipio}: {tipo}, R$ {valor}",
+     "mapa": {
+      "empresa": "autuado",
+      "cnpj": "cnpj",
+      "municipio": "municipio",
+      "processo": "processo",
+      "data_evento": "data",
+      "resumo_factual": "descricao",
+      "decisao": "enquadramento"
+     },
+     "fixos": {},
+     "url": "https://www.gov.br/ibama/pt-br/servicos/consultas/autuacoes-e-embargos"
+    },
+    "pontuacao": {
+     "base": 0,
+     "gatilhos": [
+      {
+       "nome": "a_partir_de_50_mil",
+       "quando": {
+        "campo": "valor",
+        "minimo": 50000
+       },
+       "pontos": 5
+      },
+      {
+       "nome": "a_partir_de_500_mil",
+       "quando": {
+        "campo": "valor",
+        "minimo": 500000
+       },
+       "pontos": 10
+      },
+      {
+       "nome": "barragem_ou_rejeito",
+       "quando": {
+        "campos": [
+         "descricao"
+        ],
+        "termos": [
+         "barragem",
+         "rejeito"
+        ]
+       },
+       "pontos": 5
+      }
+     ],
+     "redutores": [
+      {
+       "nome": "auto_cancelado",
+       "quando": {
+        "campo": "cancelado",
+        "igual": [
+         "S"
+        ]
+       },
+       "pontos": -30
+      },
+      {
+       "nome": "transporte_de_carga",
+       "quando": {
+        "campos": [
+         "descricao"
+        ],
+        "termos": [
+         "transportar produt",
+         "transportar carga"
+        ]
+       },
+       "pontos": -10
+      }
+     ],
+     "tetos": [],
+     "pisos": [],
+     "impacto": {
+      "campos": [
+       "descricao"
+      ],
+      "graus": {
+       "grave": 80,
+       "relevante": 65,
+       "moderado": 50
+      },
+      "impactos": {
+       "ambiental": [
+        {
+         "grau": "grave",
+         "termos": [
+          "rompimento* barrage*",
+          "mortandade",
+          "contaminacao rio*",
+          "contaminacao agua*",
+          "contaminacao lencol",
+          "vazamento* rejeito*",
+          "dano* ambienta* grave*",
+          "dano* ambienta* irreversive*"
+         ]
+        },
+        {
+         "grau": "relevante",
+         "termos": [
+          "contamina*",
+          "polui*",
+          "vazamento*",
+          "extravasamento*",
+          "dano* ambienta*",
+          "dano* ao meio ambiente",
+          "degradacao ambiental",
+          "desmat*",
+          "supressao vegetacao",
+          "rebaixamento lencol",
+          "intervencao area preservacao",
+          "soterramento nascente*"
+         ]
+        },
+        {
+         "grau": "moderado",
+         "termos": [
+          "assoreamento*",
+          "carreamento sedimento*"
+         ]
+        },
+        {
+         "grau": "relevante",
+         "termos": [
+          "contaminou",
+          "contaminaram",
+          "vazou",
+          "vazaram",
+          "rompeu",
+          "romperam",
+          "soterrou",
+          "soterraram"
+         ]
+        },
+        {
+         "grau": "relevante",
+         "termos": [
+          "destrui*",
+          "causar poluicao",
+          "causou poluicao",
+          "lancar rejeito*",
+          "lancamento rejeito*",
+          "impedir regeneracao"
+         ]
+        }
+       ],
+       "social": [
+        {
+         "grau": "grave",
+         "termos": [
+          "morte*",
+          "obito*",
+          "vitima* fata*",
+          "remocao comunidade*",
+          "desabriga*"
+         ]
+        },
+        {
+         "grau": "relevante",
+         "termos": [
+          "evacua*",
+          "desaloja*",
+          "reassentamento*",
+          "remocao familias",
+          "desapropria*",
+          "ferido*",
+          "interrupcao abastecimento agua",
+          "dano* patrimonio cultural",
+          "dano* sitio* arqueologico*"
+         ]
+        },
+        {
+         "grau": "moderado",
+         "termos": [
+          "rachadura*",
+          "trinca* casa*",
+          "interdicao estrada*"
+         ]
+        }
+       ],
+       "economico": [
+        {
+         "grau": "grave",
+         "termos": [
+          "fechamento definitivo mina",
+          "encerramento definitivo mina"
+         ]
+        },
+        {
+         "grau": "relevante",
+         "termos": [
+          "fechamento mina",
+          "interrupcao producao",
+          "perda arrecadacao",
+          "cancelamento investimento*",
+          "desabastecimento",
+          "demissao massa"
+         ]
+        },
+        {
+         "grau": "moderado",
+         "termos": [
+          "demissao*",
+          "demitid*",
+          "demitiu",
+          "dispensa coletiva",
+          "ferias coletivas",
+          "reducao producao",
+          "queda arrecadacao",
+          "perda receita",
+          "prejuizo*"
+         ]
+        }
+       ]
+      },
+      "causas": {
+       "ambiental": [
+        "unidade* conservacao",
+        "snuc",
+        "area* preservacao",
+        "area* protegida*",
+        "mata atlantica",
+        "dano* ambienta*",
+        "licenca* ambienta*",
+        "licenciamento ambiental",
+        "supressao vegetacao",
+        "recurso* hidrico*",
+        "nascente*",
+        "cavidade*",
+        "contamina*",
+        "polui*"
+       ],
+       "seguranca_operacional": [
+        "barrage*",
+        "rompimento*",
+        "instabilidade*",
+        "risco iminente",
+        "risco geotecnico",
+        "talude*",
+        "seguranca operacional",
+        "acidente*"
+       ],
+       "conflito_territorial": [
+        "terra* indigena*",
+        "quilombol*",
+        "povo* tradiciona*",
+        "comunidade* tradiciona*",
+        "consulta previa",
+        "conflito fundiario",
+        "conflito territorial",
+        "superficiario*",
+        "desapropria*"
+       ],
+       "atividade_sem_licenca": [
+        "sem licenca",
+        "sem autorizacao",
+        "desacordo licenca"
+       ]
+      },
+      "negacoes": [
+       "sem",
+       "nao",
+       "nem",
+       "inexist*",
+       "ausencia",
+       "nenhum*"
+      ],
+      "ressalvas": [
+       "risco*",
+       "possivel",
+       "possiveis",
+       "possibilidade",
+       "potencial*",
+       "pode",
+       "podem",
+       "podera*",
+       "poderia*",
+       "eventual*",
+       "hipotese",
+       "caso",
+       "prevencao",
+       "prevenir",
+       "evitar",
+       "mitigar",
+       "previst*",
+       "previsao",
+       "estimad*",
+       "plano",
+       "condicionante*",
+       "suspeita",
+       "supost*",
+       "alega*",
+       "denuncia*",
+       "autoriza*",
+       "licenca",
+       "requer*",
+       "solicita*",
+       "pedido"
+      ],
+      "janela_negacao": 4,
+      "ajuste_maximo": 20
+     }
+    },
+    "encaminhamento": {
+     "status_inicial": "em_apuracao",
+     "revisao_inicial": "Pendente",
+     "prioridades_fila": [
+      "A",
+      "B"
+     ],
+     "ia": "clique_humano"
+    },
+    "enriquecimento": {
+     "trilhas": [
+      {
+       "chave": "cronologia",
+       "pergunta": "Quanto tempo separa os atos registrados?",
+       "etapa": "reanalise",
+       "operacao": "cronologia"
+      },
+      {
+       "chave": "mudancas",
+       "pergunta": "O que mudou entre as leituras da fonte?",
+       "etapa": "reanalise",
+       "operacao": "mudancas"
+      },
+      {
+       "chave": "recorrencia",
+       "pergunta": "Quem aparece aqui já apareceu em outros eventos do Radar?",
+       "etapa": "reanalise",
+       "operacao": "recorrencia"
+      },
+      {
+       "chave": "direitos-da-empresa",
+       "pergunta": "Que atos da ANM envolvem a mesma empresa?",
+       "etapa": "fontes_complementares",
+       "regras": [
+        "movimentacoes-anm"
+       ],
+       "por": "cnpj"
+      },
+      {
+       "chave": "licenca",
+       "pergunta": "A empresa tem licença estadual ou pedido em análise no município?",
+       "etapa": "fontes_complementares",
+       "regras": [
+        "licencas-mineracao-semad",
+        "pautas-copam-cmi"
+       ],
+       "por": "municipio"
+      },
+      {
+       "chave": "defesa",
+       "pergunta": "A empresa recorreu, pagou ou pediu conciliação? Qual a posição dela?",
+       "etapa": "fontes_complementares",
+       "fonte": "Processo no SEI do Ibama e posição da empresa"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "carteira": "2 · Emergências e geotecnia",
+   "fonte": "2810ad6d-0bda-5671-a3e1-0e5e3e8545fe",
+   "nome": "Barragens em alerta ou emergência",
+   "tipo_evento": "barragem_nivel_emergencia",
+   "versao": 2,
+   "config": {
+    "schema": "radar-regra/1",
+    "chave": "barragens-sigbm",
+    "adaptador": "csv-tabela",
+    "descricao": "Barragem de Minas em nível de alerta ou emergência, e qualquer mudança de nível ou de declaração, inclusive a volta ao normal.",
+    "temas": [
+     "barragens"
+    ],
+    "execucao": {
+     "dias_semana": [
+      "seg",
+      "ter",
+      "qua",
+      "qui",
+      "sex",
+      "sab",
+      "dom"
+     ],
+     "timeout_minutos": 15,
+     "ordem": 20,
+     "prioridade": 1,
+     "intervalo_maximo_horas": 48
+    },
+    "captura": {
+     "separador": ",",
+     "codificacao": "cp1252",
+     "campos": {
+      "id": "ID",
+      "nome": "Nome",
+      "empreendedor": "Empreendedor",
+      "cnpj": "CPF_CNPJ",
+      "mina": "Nome da mina",
+      "uf": "UF",
+      "municipio": "Município",
+      "nivel": "Nível de Emergência",
+      "dce_estabilidade": "Status DCE RISR",
+      "dce_revisao": "Status DCE RPSB",
+      "dco": "Status da DCO Atual",
+      "dano": "Dano Potencial Associado - DPA",
+      "risco": "Categoria de Risco - CRI",
+      "situacao": "Situação Operacional",
+      "populacao": "Existência de população a jusante",
+      "descaracterizacao": "Fase Atual do projeto de Descaracterização"
+     }
+    },
+    "identidade": {
+     "prefixo": "sigbm-barragem-",
+     "campos": [
+      "id"
+     ]
+    },
+    "filtros": {
+     "incluir": [
+      {
+       "nome": "minas_gerais",
+       "campo": "uf",
+       "igual": [
+        "MG"
+       ]
+      }
+     ],
+     "excluir": [
+      {
+       "nome": "sem_emergencia",
+       "campo": "nivel",
+       "igual": [
+        "Sem emergência",
+        "-"
+       ]
+      }
+     ]
+    },
+    "novidade": {
+     "vigiar": [
+      "nivel",
+      "dce_estabilidade",
+      "dce_revisao",
+      "dco",
+      "situacao",
+      "descaracterizacao"
+     ]
+    },
+    "evento": {
+     "tipo_evento": "barragem_nivel_emergencia",
+     "titulo": "SIGBM: {nome}, em {municipio}, {nivel}",
+     "mapa": {
+      "empresa": "empreendedor",
+      "cnpj": "cnpj",
+      "municipio": "municipio",
+      "estrutura": "nome",
+      "empreendimento": "mina",
+      "situacao_processual": "nivel"
+     },
+     "fixos": {},
+     "url": "https://sigbm.anm.gov.br/Publico"
+    },
+    "pontuacao": {
+     "base": 0,
+     "gatilhos": [
+      {
+       "nome": "dano_potencial_alto",
+       "quando": {
+        "campo": "dano",
+        "igual": [
+         "Alto"
+        ]
+       },
+       "pontos": 5
+      },
+      {
+       "nome": "populacao_a_jusante",
+       "quando": {
+        "campos": [
+         "populacao"
+        ],
+        "termos": [
+         "permanentemente"
+        ]
+       },
+       "pontos": 10
+      }
+     ],
+     "redutores": [],
+     "tetos": [],
+     "pisos": [],
+     "impacto": {
+      "campos": [
+       "nivel",
+       "dce_estabilidade",
+       "dce_revisao",
+       "dco"
+      ],
+      "graus": {
+       "grave": 80,
+       "relevante": 65,
+       "moderado": 50
+      },
+      "impactos": {
+       "ambiental": [
+        {
+         "grau": "grave",
+         "termos": [
+          "rompimento* barrage*",
+          "mortandade",
+          "contaminacao rio*",
+          "contaminacao agua*",
+          "contaminacao lencol",
+          "vazamento* rejeito*",
+          "dano* ambienta* grave*",
+          "dano* ambienta* irreversive*"
+         ]
+        },
+        {
+         "grau": "relevante",
+         "termos": [
+          "contamina*",
+          "polui*",
+          "vazamento*",
+          "extravasamento*",
+          "dano* ambienta*",
+          "dano* ao meio ambiente",
+          "degradacao ambiental",
+          "desmat*",
+          "supressao vegetacao",
+          "rebaixamento lencol",
+          "intervencao area preservacao",
+          "soterramento nascente*"
+         ]
+        },
+        {
+         "grau": "moderado",
+         "termos": [
+          "assoreamento*",
+          "carreamento sedimento*"
+         ]
+        },
+        {
+         "grau": "relevante",
+         "termos": [
+          "contaminou",
+          "contaminaram",
+          "vazou",
+          "vazaram",
+          "rompeu",
+          "romperam",
+          "soterrou",
+          "soterraram"
+         ]
+        }
+       ],
+       "social": [
+        {
+         "grau": "grave",
+         "termos": [
+          "morte*",
+          "obito*",
+          "vitima* fata*",
+          "remocao comunidade*",
+          "desabriga*"
+         ]
+        },
+        {
+         "grau": "relevante",
+         "termos": [
+          "evacua*",
+          "desaloja*",
+          "reassentamento*",
+          "remocao familias",
+          "desapropria*",
+          "ferido*",
+          "interrupcao abastecimento agua",
+          "dano* patrimonio cultural",
+          "dano* sitio* arqueologico*"
+         ]
+        },
+        {
+         "grau": "moderado",
+         "termos": [
+          "rachadura*",
+          "trinca* casa*",
+          "interdicao estrada*"
+         ]
+        }
+       ],
+       "economico": [
+        {
+         "grau": "grave",
+         "termos": [
+          "fechamento definitivo mina",
+          "encerramento definitivo mina"
+         ]
+        },
+        {
+         "grau": "relevante",
+         "termos": [
+          "fechamento mina",
+          "interrupcao producao",
+          "perda arrecadacao",
+          "cancelamento investimento*",
+          "desabastecimento",
+          "demissao massa"
+         ]
+        },
+        {
+         "grau": "moderado",
+         "termos": [
+          "demissao*",
+          "demitid*",
+          "demitiu",
+          "dispensa coletiva",
+          "ferias coletivas",
+          "reducao producao",
+          "queda arrecadacao",
+          "perda receita",
+          "prejuizo*"
+         ]
+        }
+       ]
+      },
+      "causas": {
+       "ambiental": [
+        "unidade* conservacao",
+        "snuc",
+        "area* preservacao",
+        "area* protegida*",
+        "mata atlantica",
+        "dano* ambienta*",
+        "licenca* ambienta*",
+        "licenciamento ambiental",
+        "supressao vegetacao",
+        "recurso* hidrico*",
+        "nascente*",
+        "cavidade*",
+        "contamina*",
+        "polui*"
+       ],
+       "seguranca_operacional": [
+        "barrage*",
+        "rompimento*",
+        "instabilidade*",
+        "risco iminente",
+        "risco geotecnico",
+        "talude*",
+        "seguranca operacional",
+        "acidente*"
+       ],
+       "conflito_territorial": [
+        "terra* indigena*",
+        "quilombol*",
+        "povo* tradiciona*",
+        "comunidade* tradiciona*",
+        "consulta previa",
+        "conflito fundiario",
+        "conflito territorial",
+        "superficiario*",
+        "desapropria*"
+       ],
+       "decisao_sem_motivo": [
+        "indeferid*",
+        "arquivad*",
+        "cancelad*",
+        "suspens*"
+       ],
+       "alerta_ou_emergencia": [
+        "emergencia*",
+        "alerta*"
+       ],
+       "estabilidade": [
+        "nao atestad*",
+        "nao enviad*"
+       ]
+      },
+      "negacoes": [
+       "sem",
+       "nao",
+       "nem",
+       "inexist*",
+       "ausencia",
+       "nenhum*"
+      ],
+      "ressalvas": [
+       "risco*",
+       "possivel",
+       "possiveis",
+       "possibilidade",
+       "potencial*",
+       "pode",
+       "podem",
+       "podera*",
+       "poderia*",
+       "eventual*",
+       "hipotese",
+       "caso",
+       "prevencao",
+       "prevenir",
+       "evitar",
+       "mitigar",
+       "previst*",
+       "previsao",
+       "estimad*",
+       "plano",
+       "condicionante*",
+       "suspeita",
+       "supost*",
+       "alega*",
+       "denuncia*",
+       "autoriza*",
+       "licenca",
+       "requer*",
+       "solicita*",
+       "pedido"
+      ],
+      "janela_negacao": 4,
+      "ajuste_maximo": 20
+     }
+    },
+    "encaminhamento": {
+     "status_inicial": "em_apuracao",
+     "revisao_inicial": "Pendente",
+     "prioridades_fila": [
+      "A",
+      "B"
+     ],
+     "ia": "clique_humano"
+    },
+    "enriquecimento": {
+     "trilhas": [
+      {
+       "chave": "cronologia",
+       "pergunta": "Quanto tempo separa os atos registrados?",
+       "etapa": "reanalise",
+       "operacao": "cronologia"
+      },
+      {
+       "chave": "mudancas",
+       "pergunta": "O que mudou entre as leituras da fonte?",
+       "etapa": "reanalise",
+       "operacao": "mudancas"
+      },
+      {
+       "chave": "recorrencia",
+       "pergunta": "Quem aparece aqui já apareceu em outros eventos do Radar?",
+       "etapa": "reanalise",
+       "operacao": "recorrencia"
+      },
+      {
+       "chave": "acidentes-da-empresa",
+       "pergunta": "A empresa teve acidente ambiental registrado?",
+       "etapa": "fontes_complementares",
+       "regras": [
+        "acidentes-semad"
+       ],
+       "por": "cnpj"
+      },
+      {
+       "chave": "cobranca-de-cfem",
+       "pergunta": "A empresa tem cobrança de CFEM publicada?",
+       "etapa": "fontes_complementares",
+       "regras": [
+        "cfem-autuacoes-mg"
+       ],
+       "por": "cnpj"
+      },
+      {
+       "chave": "direitos-da-empresa",
+       "pergunta": "Que atos da ANM envolvem a mesma empresa?",
+       "etapa": "fontes_complementares",
+       "regras": [
+        "movimentacoes-anm"
+       ],
+       "por": "cnpj"
+      },
+      {
+       "chave": "entorno",
+       "pergunta": "O que mais o Radar tem sobre o município?",
+       "etapa": "fontes_complementares",
+       "regras": [
+        "acidentes-semad",
+        "pautas-copam-cmi",
+        "tacs-mpmg-meio-ambiente"
+       ],
+       "por": "municipio"
+      },
+      {
+       "chave": "populacao-a-jusante",
+       "pergunta": "Quantas pessoas estão na zona de autossalvamento e o plano de emergência foi testado?",
+       "etapa": "fontes_complementares",
+       "fonte": "Plano de ação de emergência (PAEBM) e Defesa Civil do município"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "carteira": "2 · Emergências e geotecnia",
+   "fonte": "2810ad6d-0bda-5671-a3e1-0e5e3e8545fe",
+   "nome": "Descaracterização de barragens em Minas",
+   "tipo_evento": "barragem_descaracterizacao",
+   "versao": 2,
+   "config": {
+    "schema": "radar-regra/1",
+    "chave": "descaracterizacao-sigbm",
+    "adaptador": "csv-tabela",
+    "descricao": "Barragem de Minas em descaracterização: fase do projeto, início e fim das obras, e qualquer mudança entre leituras.",
+    "temas": [
+     "descaracterizacao"
+    ],
+    "execucao": {
+     "dias_semana": [
+      "seg",
+      "qui"
+     ],
+     "timeout_minutos": 15,
+     "ordem": 21,
+     "intervalo_maximo_horas": 168
+    },
+    "captura": {
+     "separador": ",",
+     "codificacao": "cp1252",
+     "campos": {
+      "id": "ID",
+      "nome": "Nome",
+      "empreendedor": "Empreendedor",
+      "cnpj": "CPF_CNPJ",
+      "mina": "Nome da mina",
+      "uf": "UF",
+      "municipio": "Município",
+      "nivel": "Nível de Emergência",
+      "dce_estabilidade": "Status DCE RISR",
+      "dce_revisao": "Status DCE RPSB",
+      "dco": "Status da DCO Atual",
+      "dano": "Dano Potencial Associado - DPA",
+      "risco": "Categoria de Risco - CRI",
+      "situacao": "Situação Operacional",
+      "populacao": "Existência de população a jusante",
+      "descaracterizacao": "Fase Atual do projeto de Descaracterização",
+      "projeto_basico": "Data de emissão do projeto Básico de Descaracterização",
+      "inicio_obra": "Data de início das obras de estabilização ou descaracterização",
+      "solucao": "Qual foi a solução adotada para a descaracterização?",
+      "conclusao": "Data de conclusão das obras de estabilização ou descaracterização"
+     }
+    },
+    "identidade": {
+     "prefixo": "sigbm-descaracterizacao-",
+     "campos": [
+      "id"
+     ]
+    },
+    "filtros": {
+     "incluir": [
+      {
+       "nome": "minas_gerais",
+       "campo": "uf",
+       "igual": [
+        "MG"
+       ]
+      },
+      {
+       "nome": "em_descaracterizacao",
+       "campo": "situacao",
+       "igual": [
+        "Em Descaracterização"
+       ]
+      }
+     ],
+     "excluir": []
+    },
+    "novidade": {
+     "vigiar": [
+      "descaracterizacao",
+      "inicio_obra",
+      "conclusao",
+      "situacao",
+      "nivel"
+     ]
+    },
+    "evento": {
+     "tipo_evento": "barragem_descaracterizacao",
+     "titulo": "Descaracterização da barragem {nome}, em {municipio}: projeto {descaracterizacao}",
+     "mapa": {
+      "empresa": "empreendedor",
+      "cnpj": "cnpj",
+      "municipio": "municipio",
+      "estrutura": "nome",
+      "empreendimento": "mina",
+      "situacao_processual": "descaracterizacao"
+     },
+     "fixos": {},
+     "url": "https://sigbm.anm.gov.br/Publico"
+    },
+    "pontuacao": {
+     "base": 0,
+     "gatilhos": [
+      {
+       "nome": "dano_potencial_alto",
+       "quando": {
+        "campo": "dano",
+        "igual": [
+         "Alto"
+        ]
+       },
+       "pontos": 5
+      },
+      {
+       "nome": "populacao_a_jusante",
+       "quando": {
+        "campos": [
+         "populacao"
+        ],
+        "termos": [
+         "permanentemente"
+        ]
+       },
+       "pontos": 10
+      }
+     ],
+     "redutores": [],
+     "tetos": [],
+     "pisos": [],
+     "impacto": {
+      "campos": [
+       "nivel",
+       "descaracterizacao",
+       "situacao",
+       "solucao"
+      ],
+      "graus": {
+       "grave": 80,
+       "relevante": 65,
+       "moderado": 50
+      },
+      "impactos": {
+       "ambiental": [
+        {
+         "grau": "grave",
+         "termos": [
+          "rompimento* barrage*",
+          "mortandade",
+          "contaminacao rio*",
+          "contaminacao agua*",
+          "contaminacao lencol",
+          "vazamento* rejeito*",
+          "dano* ambienta* grave*",
+          "dano* ambienta* irreversive*"
+         ]
+        },
+        {
+         "grau": "relevante",
+         "termos": [
+          "contamina*",
+          "polui*",
+          "vazamento*",
+          "extravasamento*",
+          "dano* ambienta*",
+          "dano* ao meio ambiente",
+          "degradacao ambiental",
+          "desmat*",
+          "supressao vegetacao",
+          "rebaixamento lencol",
+          "intervencao area preservacao",
+          "soterramento nascente*"
+         ]
+        },
+        {
+         "grau": "moderado",
+         "termos": [
+          "assoreamento*",
+          "carreamento sedimento*"
+         ]
+        },
+        {
+         "grau": "relevante",
+         "termos": [
+          "contaminou",
+          "contaminaram",
+          "vazou",
+          "vazaram",
+          "rompeu",
+          "romperam",
+          "soterrou",
+          "soterraram"
+         ]
+        }
+       ],
+       "social": [
+        {
+         "grau": "grave",
+         "termos": [
+          "morte*",
+          "obito*",
+          "vitima* fata*",
+          "remocao comunidade*",
+          "desabriga*"
+         ]
+        },
+        {
+         "grau": "relevante",
+         "termos": [
+          "evacua*",
+          "desaloja*",
+          "reassentamento*",
+          "remocao familias",
+          "desapropria*",
+          "ferido*",
+          "interrupcao abastecimento agua",
+          "dano* patrimonio cultural",
+          "dano* sitio* arqueologico*"
+         ]
+        },
+        {
+         "grau": "moderado",
+         "termos": [
+          "rachadura*",
+          "trinca* casa*",
+          "interdicao estrada*"
+         ]
+        }
+       ],
+       "economico": [
+        {
+         "grau": "grave",
+         "termos": [
+          "fechamento definitivo mina",
+          "encerramento definitivo mina"
+         ]
+        },
+        {
+         "grau": "relevante",
+         "termos": [
+          "fechamento mina",
+          "interrupcao producao",
+          "perda arrecadacao",
+          "cancelamento investimento*",
+          "desabastecimento",
+          "demissao massa"
+         ]
+        },
+        {
+         "grau": "moderado",
+         "termos": [
+          "demissao*",
+          "demitid*",
+          "demitiu",
+          "dispensa coletiva",
+          "ferias coletivas",
+          "reducao producao",
+          "queda arrecadacao",
+          "perda receita",
+          "prejuizo*"
+         ]
+        }
+       ]
+      },
+      "causas": {
+       "ambiental": [
+        "unidade* conservacao",
+        "snuc",
+        "area* preservacao",
+        "area* protegida*",
+        "mata atlantica",
+        "dano* ambienta*",
+        "licenca* ambienta*",
+        "licenciamento ambiental",
+        "supressao vegetacao",
+        "recurso* hidrico*",
+        "nascente*",
+        "cavidade*",
+        "contamina*",
+        "polui*"
+       ],
+       "seguranca_operacional": [
+        "barrage*",
+        "rompimento*",
+        "instabilidade*",
+        "risco iminente",
+        "risco geotecnico",
+        "talude*",
+        "seguranca operacional",
+        "acidente*"
+       ],
+       "conflito_territorial": [
+        "terra* indigena*",
+        "quilombol*",
+        "povo* tradiciona*",
+        "comunidade* tradiciona*",
+        "consulta previa",
+        "conflito fundiario",
+        "conflito territorial",
+        "superficiario*",
+        "desapropria*"
+       ],
+       "decisao_sem_motivo": [
+        "indeferid*",
+        "arquivad*",
+        "cancelad*",
+        "suspens*"
+       ],
+       "emergencia_na_obra": [
+        "emergencia nivel*",
+        "nivel emergencia*"
+       ],
+       "projeto_sem_informacao": [
+        "sem informacao projeto"
+       ]
+      },
+      "negacoes": [
+       "sem",
+       "nao",
+       "nem",
+       "inexist*",
+       "ausencia",
+       "nenhum*"
+      ],
+      "ressalvas": [
+       "risco*",
+       "possivel",
+       "possiveis",
+       "possibilidade",
+       "potencial*",
+       "pode",
+       "podem",
+       "podera*",
+       "poderia*",
+       "eventual*",
+       "hipotese",
+       "caso",
+       "prevencao",
+       "prevenir",
+       "evitar",
+       "mitigar",
+       "previst*",
+       "previsao",
+       "estimad*",
+       "plano",
+       "condicionante*",
+       "suspeita",
+       "supost*",
+       "alega*",
+       "denuncia*",
+       "autoriza*",
+       "licenca",
+       "requer*",
+       "solicita*",
+       "pedido"
+      ],
+      "janela_negacao": 4,
+      "ajuste_maximo": 20
+     }
+    },
+    "encaminhamento": {
+     "status_inicial": "em_apuracao",
+     "revisao_inicial": "Pendente",
+     "prioridades_fila": [
+      "A",
+      "B"
+     ],
+     "ia": "clique_humano"
+    },
+    "enriquecimento": {
+     "trilhas": [
+      {
+       "chave": "cronologia",
+       "pergunta": "Quanto tempo separa os atos registrados?",
+       "etapa": "reanalise",
+       "operacao": "cronologia"
+      },
+      {
+       "chave": "mudancas",
+       "pergunta": "O que mudou entre as leituras da fonte?",
+       "etapa": "reanalise",
+       "operacao": "mudancas"
+      },
+      {
+       "chave": "recorrencia",
+       "pergunta": "Quem aparece aqui já apareceu em outros eventos do Radar?",
+       "etapa": "reanalise",
+       "operacao": "recorrencia"
+      },
+      {
+       "chave": "prazo-legal",
+       "pergunta": "A obra está dentro do prazo acordado para eliminar a barragem?",
+       "etapa": "fontes_complementares",
+       "fonte": "Termo de compromisso de descaracterização, Feam e MPMG"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "carteira": "6 · Mercado e arrecadação",
+   "fonte": "3bba0d5b-b3f6-5190-83b3-4a7788681f65",
+   "nome": "Cobranças de CFEM em Minas",
+   "tipo_evento": "cfem_autuacao",
+   "versao": 2,
+   "config": {
+    "schema": "radar-regra/1",
+    "chave": "cfem-autuacoes-mg",
+    "adaptador": "csv-tabela",
+    "descricao": "Cobranças de CFEM abertas em 2026 ou depois contra titular de Minas, somadas por empresa.",
+    "temas": [
+     "cfem"
+    ],
+    "execucao": {
+     "dias_semana": [
+      "seg",
+      "qui"
+     ],
+     "timeout_minutos": 15,
+     "ordem": 70,
+     "intervalo_maximo_horas": 120
+    },
+    "captura": {
+     "separador": ";",
+     "codificacao": "cp1252",
+     "campos": {
+      "cobranca": "ProcessoCobrança",
+      "auto": "NúmeroAuto",
+      "ano": "AnoPublicação",
+      "mes": "MêsPublicação",
+      "tipo_pessoa": "Tipo_PF_PJ",
+      "cnpj": "CPF_CNPJ",
+      "titular": "NomeTitular",
+      "processo": "ProcessoMinerário",
+      "substancia": "Substância",
+      "municipio": "Município",
+      "uf": "UF",
+      "valor": "Valor"
+     }
+    },
+    "identidade": {
+     "prefixo": "cfem-empresa-",
+     "campos": [
+      "cnpj"
+     ]
+    },
+    "filtros": {
+     "incluir": [
+      {
+       "nome": "minas_gerais",
+       "campo": "uf",
+       "igual": [
+        "MG"
+       ]
+      },
+      {
+       "nome": "cobranca_aberta_desde_2026",
+       "campos": [
+        "cobranca"
+       ],
+       "termos": [
+        "/2026",
+        "/2027",
+        "/2028"
+       ]
+      },
+      {
+       "nome": "pessoa_juridica",
+       "campo": "tipo_pessoa",
+       "igual": [
+        "J"
+       ]
+      }
+     ],
+     "excluir": []
+    },
+    "agrupar": {
+     "somar": [
+      "valor"
+     ],
+     "juntar": [
+      "municipio"
+     ]
+    },
+    "novidade": {
+     "vigiar": [
+      "quantidade",
+      "valor"
+     ]
+    },
+    "evento": {
+     "tipo_evento": "cfem_autuacao",
+     "titulo": "ANM cobra R$ {valor} de CFEM de {titular} (cobranças: {quantidade})",
+     "mapa": {
+      "empresa": "titular",
+      "cnpj": "cnpj",
+      "municipio": "municipio"
+     },
+     "fixos": {},
+     "url": "https://dadosabertos.anm.gov.br/CFEM/"
+    },
+    "pontuacao": {
+     "base": 0,
+     "gatilhos": [
+      {
+       "nome": "a_partir_de_1_milhao",
+       "quando": {
+        "campo": "valor",
+        "minimo": 1000000
+       },
+       "pontos": 5
+      },
+      {
+       "nome": "a_partir_de_10_milhoes",
+       "quando": {
+        "campo": "valor",
+        "minimo": 10000000
+       },
+       "pontos": 10
+      }
+     ],
+     "redutores": [],
+     "tetos": [],
+     "pisos": [],
+     "impacto": {
+      "campos": [
+       "cobranca",
+       "substancia"
+      ],
+      "graus": {
+       "grave": 80,
+       "relevante": 65,
+       "moderado": 50
+      },
+      "impactos": {
+       "ambiental": [
+        {
+         "grau": "grave",
+         "termos": [
+          "rompimento* barrage*",
+          "mortandade",
+          "contaminacao rio*",
+          "contaminacao agua*",
+          "contaminacao lencol",
+          "vazamento* rejeito*",
+          "dano* ambienta* grave*",
+          "dano* ambienta* irreversive*"
+         ]
+        },
+        {
+         "grau": "relevante",
+         "termos": [
+          "contamina*",
+          "polui*",
+          "vazamento*",
+          "extravasamento*",
+          "dano* ambienta*",
+          "dano* ao meio ambiente",
+          "degradacao ambiental",
+          "desmat*",
+          "supressao vegetacao",
+          "rebaixamento lencol",
+          "intervencao area preservacao",
+          "soterramento nascente*"
+         ]
+        },
+        {
+         "grau": "moderado",
+         "termos": [
+          "assoreamento*",
+          "carreamento sedimento*"
+         ]
+        },
+        {
+         "grau": "relevante",
+         "termos": [
+          "contaminou",
+          "contaminaram",
+          "vazou",
+          "vazaram",
+          "rompeu",
+          "romperam",
+          "soterrou",
+          "soterraram"
+         ]
+        }
+       ],
+       "social": [
+        {
+         "grau": "grave",
+         "termos": [
+          "morte*",
+          "obito*",
+          "vitima* fata*",
+          "remocao comunidade*",
+          "desabriga*"
+         ]
+        },
+        {
+         "grau": "relevante",
+         "termos": [
+          "evacua*",
+          "desaloja*",
+          "reassentamento*",
+          "remocao familias",
+          "desapropria*",
+          "ferido*",
+          "interrupcao abastecimento agua",
+          "dano* patrimonio cultural",
+          "dano* sitio* arqueologico*"
+         ]
+        },
+        {
+         "grau": "moderado",
+         "termos": [
+          "rachadura*",
+          "trinca* casa*",
+          "interdicao estrada*"
+         ]
+        }
+       ],
+       "economico": [
+        {
+         "grau": "grave",
+         "termos": [
+          "fechamento definitivo mina",
+          "encerramento definitivo mina"
+         ]
+        },
+        {
+         "grau": "relevante",
+         "termos": [
+          "fechamento mina",
+          "interrupcao producao",
+          "perda arrecadacao",
+          "cancelamento investimento*",
+          "desabastecimento",
+          "demissao massa"
+         ]
+        },
+        {
+         "grau": "moderado",
+         "termos": [
+          "demissao*",
+          "demitid*",
+          "demitiu",
+          "dispensa coletiva",
+          "ferias coletivas",
+          "reducao producao",
+          "queda arrecadacao",
+          "perda receita",
+          "prejuizo*"
+         ]
+        }
+       ]
+      },
+      "causas": {
+       "ambiental": [
+        "unidade* conservacao",
+        "snuc",
+        "area* preservacao",
+        "area* protegida*",
+        "mata atlantica",
+        "dano* ambienta*",
+        "licenca* ambienta*",
+        "licenciamento ambiental",
+        "supressao vegetacao",
+        "recurso* hidrico*",
+        "nascente*",
+        "cavidade*",
+        "contamina*",
+        "polui*"
+       ],
+       "seguranca_operacional": [
+        "barrage*",
+        "rompimento*",
+        "instabilidade*",
+        "risco iminente",
+        "risco geotecnico",
+        "talude*",
+        "seguranca operacional",
+        "acidente*"
+       ],
+       "conflito_territorial": [
+        "terra* indigena*",
+        "quilombol*",
+        "povo* tradiciona*",
+        "comunidade* tradiciona*",
+        "consulta previa",
+        "conflito fundiario",
+        "conflito territorial",
+        "superficiario*",
+        "desapropria*"
+       ],
+       "decisao_sem_motivo": [
+        "indeferid*",
+        "arquivad*",
+        "cancelad*",
+        "suspens*"
+       ]
+      },
+      "negacoes": [
+       "sem",
+       "nao",
+       "nem",
+       "inexist*",
+       "ausencia",
+       "nenhum*"
+      ],
+      "ressalvas": [
+       "risco*",
+       "possivel",
+       "possiveis",
+       "possibilidade",
+       "potencial*",
+       "pode",
+       "podem",
+       "podera*",
+       "poderia*",
+       "eventual*",
+       "hipotese",
+       "caso",
+       "prevencao",
+       "prevenir",
+       "evitar",
+       "mitigar",
+       "previst*",
+       "previsao",
+       "estimad*",
+       "plano",
+       "condicionante*",
+       "suspeita",
+       "supost*",
+       "alega*",
+       "denuncia*",
+       "autoriza*",
+       "licenca",
+       "requer*",
+       "solicita*",
+       "pedido"
+      ],
+      "janela_negacao": 4,
+      "ajuste_maximo": 20
+     }
+    },
+    "encaminhamento": {
+     "status_inicial": "em_apuracao",
+     "revisao_inicial": "Pendente",
+     "prioridades_fila": [
+      "A",
+      "B"
+     ],
+     "ia": "clique_humano"
+    },
+    "enriquecimento": {
+     "trilhas": [
+      {
+       "chave": "cronologia",
+       "pergunta": "Quanto tempo separa os atos registrados?",
+       "etapa": "reanalise",
+       "operacao": "cronologia"
+      },
+      {
+       "chave": "mudancas",
+       "pergunta": "O que mudou entre as leituras da fonte?",
+       "etapa": "reanalise",
+       "operacao": "mudancas"
+      },
+      {
+       "chave": "recorrencia",
+       "pergunta": "Quem aparece aqui já apareceu em outros eventos do Radar?",
+       "etapa": "reanalise",
+       "operacao": "recorrencia"
+      },
+      {
+       "chave": "direitos-da-empresa",
+       "pergunta": "Que atos da ANM envolvem a mesma empresa?",
+       "etapa": "fontes_complementares",
+       "regras": [
+        "movimentacoes-anm"
+       ],
+       "por": "cnpj"
+      },
+      {
+       "chave": "barragens-da-empresa",
+       "pergunta": "A empresa tem barragem em alerta ou emergência?",
+       "etapa": "fontes_complementares",
+       "regras": [
+        "barragens-sigbm"
+       ],
+       "por": "cnpj"
+      },
+      {
+       "chave": "defesa",
+       "pergunta": "A empresa contestou a cobrança ou parcelou?",
+       "etapa": "fontes_complementares",
+       "fonte": "Processo de cobrança no SEI da ANM e posição da empresa"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "carteira": "6 · Mercado e arrecadação",
+   "fonte": "86072e8a-f270-5831-a187-c5edf02cd2fa",
+   "nome": "Produção anual de minerais críticos em Minas",
+   "tipo_evento": "producao_mineral_critico",
+   "versao": 2,
+   "config": {
+    "schema": "radar-regra/1",
+    "chave": "producao-minerais-criticos",
+    "adaptador": "csv-tabela",
+    "descricao": "Produção declarada em Minas de lítio, nióbio, grafita, níquel, manganês, cobalto e terras raras, por ano-base.",
+    "temas": [
+     "minerais-criticos"
+    ],
+    "execucao": {
+     "dias_semana": [
+      "seg"
+     ],
+     "timeout_minutos": 15,
+     "ordem": 72,
+     "intervalo_maximo_horas": 720
+    },
+    "captura": {
+     "separador": ",",
+     "codificacao": "cp1252",
+     "campos": {
+      "ano": "Ano base",
+      "uf": "UF",
+      "substancia": "Substância Mineral",
+      "minerio_t": "Quantidade Produção - Minério ROM (t)",
+      "contido": "Quantidade Contido",
+      "unidade": "Unidade de Medida - Contido",
+      "venda_t": "Quantidade Venda (t)",
+      "venda": "Valor Venda (R$)"
+     }
+    },
+    "identidade": {
+     "prefixo": "amb-producao-",
+     "campos": [
+      "ano",
+      "substancia"
+     ]
+    },
+    "filtros": {
+     "incluir": [
+      {
+       "nome": "minas_gerais",
+       "campo": "uf",
+       "igual": [
+        "MG"
+       ]
+      },
+      {
+       "nome": "mineral_critico",
+       "campos": [
+        "substancia"
+       ],
+       "termos": [
+        "litio",
+        "niobio",
+        "grafita",
+        "niquel",
+        "manganes",
+        "cobalto",
+        "terras raras"
+       ]
+      },
+      {
+       "nome": "ano_base_recente",
+       "campo": "ano",
+       "minimo": 2025
+      },
+      {
+       "nome": "com_producao",
+       "campo": "minerio_t",
+       "minimo": 1
+      }
+     ],
+     "excluir": []
+    },
+    "novidade": {
+     "vigiar": [
+      "minerio_t",
+      "contido",
+      "venda"
+     ]
+    },
+    "evento": {
+     "tipo_evento": "producao_mineral_critico",
+     "titulo": "Produção de {substancia} em Minas no ano-base {ano}",
+     "mapa": {
+      "atividade": "substancia"
+     },
+     "fixos": {},
+     "url": "https://dadosabertos.anm.gov.br/AMB/"
+    },
+    "pontuacao": {
+     "base": 0,
+     "gatilhos": [
+      {
+       "nome": "litio_niobio_ou_terras_raras",
+       "quando": {
+        "campos": [
+         "substancia"
+        ],
+        "termos": [
+         "litio",
+         "niobio",
+         "terras raras"
+        ]
+       },
+       "pontos": 10
+      }
+     ],
+     "redutores": [],
+     "tetos": [],
+     "pisos": [],
+     "impacto": {
+      "campos": [
+       "substancia"
+      ],
+      "graus": {
+       "grave": 80,
+       "relevante": 65,
+       "moderado": 50
+      },
+      "impactos": {
+       "ambiental": [
+        {
+         "grau": "grave",
+         "termos": [
+          "rompimento* barrage*",
+          "mortandade",
+          "contaminacao rio*",
+          "contaminacao agua*",
+          "contaminacao lencol",
+          "vazamento* rejeito*",
+          "dano* ambienta* grave*",
+          "dano* ambienta* irreversive*"
+         ]
+        },
+        {
+         "grau": "relevante",
+         "termos": [
+          "contamina*",
+          "polui*",
+          "vazamento*",
+          "extravasamento*",
+          "dano* ambienta*",
+          "dano* ao meio ambiente",
+          "degradacao ambiental",
+          "desmat*",
+          "supressao vegetacao",
+          "rebaixamento lencol",
+          "intervencao area preservacao",
+          "soterramento nascente*"
+         ]
+        },
+        {
+         "grau": "moderado",
+         "termos": [
+          "assoreamento*",
+          "carreamento sedimento*"
+         ]
+        },
+        {
+         "grau": "relevante",
+         "termos": [
+          "contaminou",
+          "contaminaram",
+          "vazou",
+          "vazaram",
+          "rompeu",
+          "romperam",
+          "soterrou",
+          "soterraram"
+         ]
+        }
+       ],
+       "social": [
+        {
+         "grau": "grave",
+         "termos": [
+          "morte*",
+          "obito*",
+          "vitima* fata*",
+          "remocao comunidade*",
+          "desabriga*"
+         ]
+        },
+        {
+         "grau": "relevante",
+         "termos": [
+          "evacua*",
+          "desaloja*",
+          "reassentamento*",
+          "remocao familias",
+          "desapropria*",
+          "ferido*",
+          "interrupcao abastecimento agua",
+          "dano* patrimonio cultural",
+          "dano* sitio* arqueologico*"
+         ]
+        },
+        {
+         "grau": "moderado",
+         "termos": [
+          "rachadura*",
+          "trinca* casa*",
+          "interdicao estrada*"
+         ]
+        }
+       ],
+       "economico": [
+        {
+         "grau": "grave",
+         "termos": [
+          "fechamento definitivo mina",
+          "encerramento definitivo mina"
+         ]
+        },
+        {
+         "grau": "relevante",
+         "termos": [
+          "fechamento mina",
+          "interrupcao producao",
+          "perda arrecadacao",
+          "cancelamento investimento*",
+          "desabastecimento",
+          "demissao massa"
+         ]
+        },
+        {
+         "grau": "moderado",
+         "termos": [
+          "demissao*",
+          "demitid*",
+          "demitiu",
+          "dispensa coletiva",
+          "ferias coletivas",
+          "reducao producao",
+          "queda arrecadacao",
+          "perda receita",
+          "prejuizo*"
+         ]
+        }
+       ]
+      },
+      "causas": {
+       "ambiental": [
+        "unidade* conservacao",
+        "snuc",
+        "area* preservacao",
+        "area* protegida*",
+        "mata atlantica",
+        "dano* ambienta*",
+        "licenca* ambienta*",
+        "licenciamento ambiental",
+        "supressao vegetacao",
+        "recurso* hidrico*",
+        "nascente*",
+        "cavidade*",
+        "contamina*",
+        "polui*"
+       ],
+       "seguranca_operacional": [
+        "barrage*",
+        "rompimento*",
+        "instabilidade*",
+        "risco iminente",
+        "risco geotecnico",
+        "talude*",
+        "seguranca operacional",
+        "acidente*"
+       ],
+       "conflito_territorial": [
+        "terra* indigena*",
+        "quilombol*",
+        "povo* tradiciona*",
+        "comunidade* tradiciona*",
+        "consulta previa",
+        "conflito fundiario",
+        "conflito territorial",
+        "superficiario*",
+        "desapropria*"
+       ],
+       "decisao_sem_motivo": [
+        "indeferid*",
+        "arquivad*",
+        "cancelad*",
+        "suspens*"
+       ],
+       "mineral_critico": [
+        "litio*",
+        "niobio*",
+        "terras raras",
+        "grafit*",
+        "niquel*",
+        "cobalto*",
+        "manganes*"
+       ]
+      },
+      "negacoes": [
+       "sem",
+       "nao",
+       "nem",
+       "inexist*",
+       "ausencia",
+       "nenhum*"
+      ],
+      "ressalvas": [
+       "risco*",
+       "possivel",
+       "possiveis",
+       "possibilidade",
+       "potencial*",
+       "pode",
+       "podem",
+       "podera*",
+       "poderia*",
+       "eventual*",
+       "hipotese",
+       "caso",
+       "prevencao",
+       "prevenir",
+       "evitar",
+       "mitigar",
+       "previst*",
+       "previsao",
+       "estimad*",
+       "plano",
+       "condicionante*",
+       "suspeita",
+       "supost*",
+       "alega*",
+       "denuncia*",
+       "autoriza*",
+       "licenca",
+       "requer*",
+       "solicita*",
+       "pedido"
+      ],
+      "janela_negacao": 4,
+      "ajuste_maximo": 20
+     }
+    },
+    "encaminhamento": {
+     "status_inicial": "em_apuracao",
+     "revisao_inicial": "Pendente",
+     "prioridades_fila": [
+      "A",
+      "B"
+     ],
+     "ia": "clique_humano"
+    },
+    "enriquecimento": {
+     "trilhas": [
+      {
+       "chave": "cronologia",
+       "pergunta": "Quanto tempo separa os atos registrados?",
+       "etapa": "reanalise",
+       "operacao": "cronologia"
+      },
+      {
+       "chave": "mudancas",
+       "pergunta": "O que mudou entre as leituras da fonte?",
+       "etapa": "reanalise",
+       "operacao": "mudancas"
+      },
+      {
+       "chave": "recorrencia",
+       "pergunta": "Quem aparece aqui já apareceu em outros eventos do Radar?",
+       "etapa": "reanalise",
+       "operacao": "recorrencia"
+      },
+      {
+       "chave": "variacao",
+       "pergunta": "Quanto a produção mudou em relação ao ano anterior, e por quê?",
+       "etapa": "fontes_complementares",
+       "fonte": "Mesma planilha, ano-base anterior, e relatórios das empresas"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "carteira": "5 · Fiscalização e justiça",
+   "fonte": "ae4f4363-b95b-59b5-8c10-2bf4e84ef0cc",
+   "nome": "Dinheiro do Acordo do Rio Doce empenhado pelo Estado",
+   "tipo_evento": "acordo_rio_doce_empenho",
+   "versao": 2,
+   "config": {
+    "schema": "radar-regra/1",
+    "chave": "acordo-rio-doce-empenhos",
+    "adaptador": "csv-tabela",
+    "descricao": "Empenho de R$ 1 milhão ou mais com recursos do acordo judicial, nos últimos 60 dias. Cobre a execução do acordo, não os processos na Justiça.",
+    "temas": [
+     "acoes-judiciais"
+    ],
+    "execucao": {
+     "dias_semana": [
+      "ter",
+      "sex"
+     ],
+     "timeout_minutos": 15,
+     "ordem": 40,
+     "intervalo_maximo_horas": 168
+    },
+    "captura": {
+     "campos": {
+      "ano": "ano",
+      "orgao_codigo": "codigo_orgao",
+      "orgao": "nome_orgao",
+      "empenho": "no_empenho",
+      "data": "data_empenho",
+      "processo": "no_processo_compra",
+      "modalidade": "modalidade_licitacao",
+      "item": "nome_item_despesa",
+      "documento": "cnpj_cpf_credor",
+      "credor": "credor",
+      "empenhado": "valor_empenhado",
+      "pago": "valor_total_pago"
+     }
+    },
+    "identidade": {
+     "prefixo": "rio-doce-empenho-",
+     "campos": [
+      "ano",
+      "orgao_codigo",
+      "empenho"
+     ]
+    },
+    "filtros": {
+     "incluir": [
+      {
+       "nome": "pessoa_juridica",
+       "campos": [
+        "documento"
+       ],
+       "termos": [
+        "/"
+       ]
+      },
+      {
+       "nome": "um_milhao",
+       "campo": "empenhado",
+       "minimo": 1000000
+      }
+     ],
+     "excluir": [],
+     "janela": {
+      "campo": "data",
+      "dias_atras": 60,
+      "incluir_futuro": true,
+      "sem_data": "pendencia"
+     }
+    },
+    "novidade": {
+     "vigiar": [
+      "empenhado",
+      "pago"
+     ]
+    },
+    "evento": {
+     "tipo_evento": "acordo_rio_doce_empenho",
+     "titulo": "Acordo do Rio Doce: {orgao} empenha R$ {empenhado} para {credor}",
+     "mapa": {
+      "empresa": "credor",
+      "cnpj": "documento",
+      "processo": "processo",
+      "modalidade": "modalidade",
+      "data_evento": "data",
+      "resumo_factual": "item"
+     },
+     "fixos": {},
+     "url": "https://dados.mg.gov.br/dataset/portal_mariana"
+    },
+    "pontuacao": {
+     "base": 0,
+     "gatilhos": [
+      {
+       "nome": "dez_milhoes",
+       "quando": {
+        "campo": "empenhado",
+        "minimo": 10000000
+       },
+       "pontos": 10
+      }
+     ],
+     "redutores": [],
+     "tetos": [],
+     "pisos": [],
+     "impacto": {
+      "campos": [
+       "item"
+      ],
+      "graus": {
+       "grave": 80,
+       "relevante": 65,
+       "moderado": 50
+      },
+      "impactos": {
+       "ambiental": [
+        {
+         "grau": "grave",
+         "termos": [
+          "rompimento* barrage*",
+          "mortandade",
+          "contaminacao rio*",
+          "contaminacao agua*",
+          "contaminacao lencol",
+          "vazamento* rejeito*",
+          "dano* ambienta* grave*",
+          "dano* ambienta* irreversive*"
+         ]
+        },
+        {
+         "grau": "relevante",
+         "termos": [
+          "contamina*",
+          "polui*",
+          "vazamento*",
+          "extravasamento*",
+          "dano* ambienta*",
+          "dano* ao meio ambiente",
+          "degradacao ambiental",
+          "desmat*",
+          "supressao vegetacao",
+          "rebaixamento lencol",
+          "intervencao area preservacao",
+          "soterramento nascente*"
+         ]
+        },
+        {
+         "grau": "moderado",
+         "termos": [
+          "assoreamento*",
+          "carreamento sedimento*"
+         ]
+        },
+        {
+         "grau": "relevante",
+         "termos": [
+          "contaminou",
+          "contaminaram",
+          "vazou",
+          "vazaram",
+          "rompeu",
+          "romperam",
+          "soterrou",
+          "soterraram"
+         ]
+        }
+       ],
+       "social": [
+        {
+         "grau": "grave",
+         "termos": [
+          "morte*",
+          "obito*",
+          "vitima* fata*",
+          "remocao comunidade*",
+          "desabriga*"
+         ]
+        },
+        {
+         "grau": "relevante",
+         "termos": [
+          "evacua*",
+          "desaloja*",
+          "reassentamento*",
+          "remocao familias",
+          "desapropria*",
+          "ferido*",
+          "interrupcao abastecimento agua",
+          "dano* patrimonio cultural",
+          "dano* sitio* arqueologico*"
+         ]
+        },
+        {
+         "grau": "moderado",
+         "termos": [
+          "rachadura*",
+          "trinca* casa*",
+          "interdicao estrada*"
+         ]
+        }
+       ],
+       "economico": [
+        {
+         "grau": "grave",
+         "termos": [
+          "fechamento definitivo mina",
+          "encerramento definitivo mina"
+         ]
+        },
+        {
+         "grau": "relevante",
+         "termos": [
+          "fechamento mina",
+          "interrupcao producao",
+          "perda arrecadacao",
+          "cancelamento investimento*",
+          "desabastecimento",
+          "demissao massa"
+         ]
+        },
+        {
+         "grau": "moderado",
+         "termos": [
+          "demissao*",
+          "demitid*",
+          "demitiu",
+          "dispensa coletiva",
+          "ferias coletivas",
+          "reducao producao",
+          "queda arrecadacao",
+          "perda receita",
+          "prejuizo*"
+         ]
+        }
+       ]
+      },
+      "causas": {
+       "ambiental": [
+        "unidade* conservacao",
+        "snuc",
+        "area* preservacao",
+        "area* protegida*",
+        "mata atlantica",
+        "dano* ambienta*",
+        "licenca* ambienta*",
+        "licenciamento ambiental",
+        "supressao vegetacao",
+        "recurso* hidrico*",
+        "nascente*",
+        "cavidade*",
+        "contamina*",
+        "polui*"
+       ],
+       "seguranca_operacional": [
+        "barrage*",
+        "rompimento*",
+        "instabilidade*",
+        "risco iminente",
+        "risco geotecnico",
+        "talude*",
+        "seguranca operacional",
+        "acidente*"
+       ],
+       "conflito_territorial": [
+        "terra* indigena*",
+        "quilombol*",
+        "povo* tradiciona*",
+        "comunidade* tradiciona*",
+        "consulta previa",
+        "conflito fundiario",
+        "conflito territorial",
+        "superficiario*",
+        "desapropria*"
+       ],
+       "decisao_sem_motivo": [
+        "indeferid*",
+        "arquivad*",
+        "cancelad*",
+        "suspens*"
+       ],
+       "reparacao": [
+        "indeniza*",
+        "reparac*",
+        "saude",
+        "saneamento",
+        "abastecimento"
+       ]
+      },
+      "negacoes": [
+       "sem",
+       "nao",
+       "nem",
+       "inexist*",
+       "ausencia",
+       "nenhum*"
+      ],
+      "ressalvas": [
+       "risco*",
+       "possivel",
+       "possiveis",
+       "possibilidade",
+       "potencial*",
+       "pode",
+       "podem",
+       "podera*",
+       "poderia*",
+       "eventual*",
+       "hipotese",
+       "caso",
+       "prevencao",
+       "prevenir",
+       "evitar",
+       "mitigar",
+       "previst*",
+       "previsao",
+       "estimad*",
+       "plano",
+       "condicionante*",
+       "suspeita",
+       "supost*",
+       "alega*",
+       "denuncia*",
+       "autoriza*",
+       "licenca",
+       "requer*",
+       "solicita*",
+       "pedido"
+      ],
+      "janela_negacao": 4,
+      "ajuste_maximo": 20
+     }
+    },
+    "encaminhamento": {
+     "status_inicial": "em_apuracao",
+     "revisao_inicial": "Pendente",
+     "prioridades_fila": [
+      "A",
+      "B"
+     ],
+     "ia": "clique_humano"
+    },
+    "enriquecimento": {
+     "trilhas": [
+      {
+       "chave": "cronologia",
+       "pergunta": "Quanto tempo separa os atos registrados?",
+       "etapa": "reanalise",
+       "operacao": "cronologia"
+      },
+      {
+       "chave": "mudancas",
+       "pergunta": "O que mudou entre as leituras da fonte?",
+       "etapa": "reanalise",
+       "operacao": "mudancas"
+      },
+      {
+       "chave": "recorrencia",
+       "pergunta": "Quem aparece aqui já apareceu em outros eventos do Radar?",
+       "etapa": "reanalise",
+       "operacao": "recorrencia"
+      },
+      {
+       "chave": "iniciativa",
+       "pergunta": "O gasto corresponde a qual obrigação do acordo?",
+       "etapa": "fontes_complementares",
+       "fonte": "Portal do Acordo do Rio Doce e plano de trabalho"
+      },
+      {
+       "chave": "entrega",
+       "pergunta": "O que já foi entregue aos atingidos?",
+       "etapa": "fontes_complementares",
+       "fonte": "Órgão executor e instituições de justiça"
+      }
+     ]
+    }
+   }
+  }
+ ]
+}
