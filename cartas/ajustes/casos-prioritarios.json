@@ -97,7 +97,7 @@
   "vigias": [
     {
       "id": "vigia-licenciamentos",
-      "ativo": false,
+      "ativo": true,
       "nome": "Licenciamentos grandes da mineração",
       "carteira": "Licenciamento e água",
       "contexto": "licenciamento de mineração de classe 5 ou 6, ou barragem na pauta do Copam. Falta conferir o porte, quem é afetado e se há comunidade, água ou área protegida por perto.",
@@ -117,7 +117,7 @@
     },
     {
       "id": "vigia-tribunal-de-contas",
-      "ativo": false,
+      "ativo": true,
       "nome": "Decisões do Tribunal de Contas sobre mineração",
       "carteira": "Fiscalização e justiça",
       "contexto": "notícia oficial do Tribunal de Contas sobre mineração. Falta abrir a decisão e conferir processo, efeito e situação atual.",

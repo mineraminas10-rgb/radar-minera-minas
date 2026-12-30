@@ -125,5 +125,5 @@ Ligado em 30/12/2026 com o ok da Raphaela. Para desligar tudo: `ativo: false`; o
 
 O bloco `vigias`, do mesmo arquivo, procura os próximos casos: licenciamento minerário de classe 5 ou 6 na Semad, item da CMI/Copam
 com barragem ou classe 5/6 e notícia oficial do TCE-MG sobre mineração. Entra como "A apurar", fora do topo. Cada vigia tem o seu
-`ativo`, e nasceu desligado. `--tudo` mostra o que entraria com tudo ligado, sem gravar. O TCE-MG e o Nacab (assessoria dos
+`ativo`; os dois foram ligados em 30/12/2026 com o ok da Raphaela (PR 73). `--tudo` mostra o que entraria com tudo ligado, sem gravar. O TCE-MG e o Nacab (assessoria dos
 atingidos, que noticia decisões do TJMG e do Incra) são leitura complementar: se o site recusar o acesso, a rodada avisa e segue.
