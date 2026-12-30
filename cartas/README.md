@@ -116,3 +116,9 @@ mesmo bloco numa carteira o escreve na regra dela.
 | `encaminhamento.grava_motivo_descarte` (M6) | A outorga nova descartada grava o motivo e a palavra do documento que o sustenta. |
 
 Os três foram ligados em 30/12/2026 com o ok da Raphaela. Para desligar: voltar a `false`. Só fatos novos são afetados.
+
+`ajustes/casos-prioritarios.json` lista casos que a editora pediu para acompanhar de perto (`coletores/comum/casos_prioritarios.py`).
+Ligado, toda rodada diária confere o último ato dos processos na ANM, as audiências e decisões de licença na Semad e as pautas e
+decisões da CMI/Copam. O que não estava em `ja_conhecido` entra em apuração no topo da fila, sem nota e sem arquivamento automático.
+Ligado em 30/12/2026 com o ok da Raphaela. Para desligar tudo: `ativo: false`; o `ativo` de cada caso liga ou desliga só ele. Ver sem gravar:
+`python coletores/comum/casos_prioritarios.py --simular`. Tribunal de Contas, Justiça e Incra não são lidos por esta rotina.

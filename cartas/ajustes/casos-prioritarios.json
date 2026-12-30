@@ -1,0 +1,59 @@
+{
+  "schema": "radar-carta/1",
+  "tipo": "ajuste-da-carta",
+  "tema": "casos-prioritarios",
+  "empresa": "minera-minas",
+  "status": "ligado",
+  "nota": "Casos que a Raphaela pediu para acompanhar de perto em 30/12/2026 e ligou no mesmo dia (PR 72). Qualquer novidade entra em apuração no topo da fila, sem nota e sem arquivamento automático. Para ligar ou desligar tudo: `ativo`. Para um caso só: o `ativo` dele. `ja_conhecido` é o retrato do dia em que o acompanhamento foi preparado: o que está ali não vira novidade.",
+  "ativo": true,
+  "casos": [
+    {
+      "id": "alteamento-minas-rio",
+      "ativo": true,
+      "ordem": 1,
+      "nome": "2º alteamento da barragem de rejeitos do Minas-Rio (Mina do Sapo)",
+      "empresa": "ANGLO AMERICAN MINERIO DE FERRO BRASIL S/A",
+      "municipio": "Alvorada de Minas / Conceição do Mato Dentro",
+      "processo": "02335/2024",
+      "carteira": "Licenciamento e água",
+      "contexto": "Pedido de Licença Prévia do 2º alteamento, processo 02335/2024, classe 6. A licença prévia não autoriza obra.",
+      "semad": { "cnpj": "02.359.572", "processos": ["2335/2024"] },
+      "copam": { "processos": ["2335/2024"], "todos_os_termos": ["anglo american", "barragem"] }
+    },
+    {
+      "id": "serra-da-serpentina",
+      "ativo": true,
+      "ordem": 2,
+      "nome": "Serra da Serpentina (Vale e Anglo American)",
+      "empresa": "ANGLO AMERICAN MINERIO DE FERRO BRASIL S/A",
+      "municipio": "Conceição do Mato Dentro",
+      "processo": null,
+      "carteira": "Direitos e regulação",
+      "contexto": "Direitos minerários que a Vale transferiu para a Anglo American. O projeto Serpentina ainda não tem processo de licenciamento localizado: licença nova da Anglo na região entra aqui para conferir se é dele.",
+      "anm": {
+        "processos": ["806.066/1977", "810.565/1976", "810.570/1976", "810.571/1976", "810.572/1976", "810.574/1976", "831.188/1983", "832.301/2007", "832.302/2007"]
+      },
+      "semad": { "cnpj": "02.359.572", "demais": true, "classes": ["classe 4", "classe 5", "classe 6"] },
+      "copam": { "todos_os_termos": ["anglo american"] }
+    }
+  ],
+  "ja_conhecido": [
+    "anm|806.066/1977|REQ LAV/CUMPRIMENTO EXIGÊNCIA PROTOC EM 11/12/2026. Fase: REQUERIMENTO DE LAVRA. Titular: ANGLO AMERICAN MINERIO DE FERRO BRASIL S/A",
+    "anm|810.565/1976|REQ LAV/CUMPRIMENTO EXIGÊNCIA PROTOC EM 11/12/2026. Fase: REQUERIMENTO DE LAVRA. Titular: ANGLO AMERICAN MINERIO DE FERRO BRASIL S/A",
+    "anm|810.570/1976|REQ LAV/CUMPRIMENTO EXIGÊNCIA PROTOC EM 11/12/2026. Fase: REQUERIMENTO DE LAVRA. Titular: ANGLO AMERICAN MINERIO DE FERRO BRASIL S/A",
+    "anm|810.571/1976|REQ LAV/CUMPRIMENTO EXIGÊNCIA PROTOC EM 11/12/2026. Fase: REQUERIMENTO DE LAVRA. Titular: ANGLO AMERICAN MINERIO DE FERRO BRASIL S/A",
+    "anm|810.572/1976|REQ LAV/CUMPRIMENTO EXIGÊNCIA PROTOC EM 11/12/2026. Fase: REQUERIMENTO DE LAVRA. Titular: ANGLO AMERICAN MINERIO DE FERRO BRASIL S/A",
+    "anm|810.574/1976|REQ LAV/CUMPRIMENTO EXIGÊNCIA PROTOC EM 11/12/2026. Fase: REQUERIMENTO DE LAVRA. Titular: ANGLO AMERICAN MINERIO DE FERRO BRASIL S/A",
+    "anm|831.188/1983|REQ LAV/CUMPRIMENTO EXIGÊNCIA PROTOC EM 11/12/2026. Fase: REQUERIMENTO DE LAVRA. Titular: ANGLO AMERICAN MINERIO DE FERRO BRASIL S/A",
+    "anm|832.301/2007|REQ LAV/REQUERIMENTO LAVRA PROTOC EM 29/05/2026. Fase: REQUERIMENTO DE LAVRA. Titular: ANGLO AMERICAN MINERIO DE FERRO BRASIL S/A",
+    "anm|832.302/2007|DIR REQ LAV/PRORROGAÇÃO PRAZO REQUERIMENTO LAVRA PROTOC EM 03/09/2026. Fase: DIREITO DE REQUERER A LAVRA. Titular: ANGLO AMERICAN MINERIO DE FERRO BRASIL S/A",
+    "audiencia|21191/2025|Audiência pública do licenciamento: Audiência Solicitada. Prazo para pedir audiência: 11/08/2025. Atividade H-01-01-1, classe 4",
+    "audiencia|2335/2024|Audiência pública do licenciamento: Audiência Agendada. Prazo para pedir audiência: 25/11/2024. Atividade A-05-03-7 / C-10-01-4, classe 6",
+    "licenca|/0003|Decisão da licença: Deferida, publicada em 04/05/2021. LAC 2 - LO, classe 6. A-05-03-7-Barragem de contenção de resíduos ou rejeitos da mineração",
+    "licenca|21191/2025|Decisão da licença: Arquivamento, publicada em 21/07/2026. LAC 1 - LP + LI + LO, classe 4. H-01-01-1-Atividades e empreendimentos não listados ou não enquadrados em outros códigos, com supressão de vegetação primária ou secundária nativa pertencente ao bioma Mata Atlântica, em estágios médio e/ou avançado de regeneração, sujeita a EIA/Rima nos termos da Lei Federal nº 11.428, de 22 de dezembro de 2006, exceto árvores isoladas.",
+    "licenca|472/2007|Decisão da licença: Deferida, publicada em 11/10/2016. LO, classe 6. A-05-04-5-(DN74)Pilhas de rejeito / estéril",
+    "licenca|472/2007|Decisão da licença: Deferida, publicada em 21/12/2019. LAT - LO, classe 6. A-05-03-7-Barragem de contenção de resíduos ou rejeitos da mineração",
+    "licenca|472/2007|Decisão da licença: Deferida, publicada em 22/12/2018. LAC 2 - LO, classe 4. A-02-03-8-Lavra a céu aberto - Minério de ferro",
+    "licenca||Decisão da licença: Deferida, publicada em 30/01/2018. LP+LI, classe 6. A-02-04-6-(DN74)LAVRA A CÉU ABERTO COM TRATAMENTO A ÚMIDO MINÉRIO DE FERRO"
+  ]
+}
