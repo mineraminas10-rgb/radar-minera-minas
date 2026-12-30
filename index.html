@@ -1575,7 +1575,7 @@ async function carregarFila(){
 
     // Fila única: todos os eventos são carregados diretamente de events.
     // O PostgREST limita cada resposta. Paginar evita omitir eventos antigos da fila.
-    const TAMANHO_PAGINA_FILA = 500;
+    const TAMANHO_PAGINA_FILA = 250;
     const FILA_LIMITE_RPC_REGRAS = 500;   // acima disso a RPC editorial pode exceder o statement_timeout
     const selectEventos = `id, id_evento, carteira_id, titulo_fato, resumo_factual, empresa, municipio, fonte_id,
       status_editorial, revisao_humana, pre_release, url_oficial, data_evento, data_publicacao, created_at, processo, tipo_evento,
@@ -1584,16 +1584,34 @@ async function carregarFila(){
       documentos ( id, url, tipo, orgao ),
       evidencias ( id, resumo_extraido, trecho_literal ),
       checklist_editorial ( pergunta_numero, resposta )`;
-    const paginaEventos = offset => comLimiteDeTempo(
-      sb.from('events').select(selectEventos)
-        .eq('empresa_id', empresaFila)
-        .order('created_at', { ascending: false }).order('id', { ascending: false })
-        .range(offset, offset + TAMANHO_PAGINA_FILA - 1),
-      TIMEOUT_MS, 'events');
+    // ORDEM IGUAL À DO ÍNDICE (created_at desc NULLS LAST, id desc): sem isso o banco monta TODOS os eventos da
+    // empresa a cada página e estoura o statement_timeout de 8 s (Minera Minas, 30/12/2026, 2.106 eventos).
+    // Cada página continua DEPOIS do último evento recebido, em vez de pular N linhas já montadas.
+    const paginaEventos = ultimo => {
+      let q = sb.from('events').select(selectEventos).eq('empresa_id', empresaFila);
+      if (ultimo) q = ultimo.created_at
+        ? q.or(`created_at.lt."${ultimo.created_at}",and(created_at.eq."${ultimo.created_at}",id.lt.${ultimo.id}),created_at.is.null`)
+        : q.is('created_at', null).lt('id', ultimo.id);
+      return comLimiteDeTempo(
+        q.order('created_at', { ascending: false, nullsFirst: false }).order('id', { ascending: false }).limit(TAMANHO_PAGINA_FILA),
+        TIMEOUT_MS, 'events');
+    };
+    // UMA DE CADA VEZ: pedir as páginas juntas sobrecarrega o banco (14/12/2026).
+    const todasAsPaginas = async () => {
+      const linhas = [];
+      for (;;) {
+        const pg = await paginaEventos(linhas[linhas.length - 1] || null);
+        if (!escopoVigente(esc0)) return null;
+        if (pg.error) throw pg.error;
+        const novas = pg.data || [];
+        linhas.push(...novas);
+        if (novas.length < TAMANHO_PAGINA_FILA) return linhas;
+      }
+    };
     const regrasDoBanco = () => comLimiteDeTempo(sb.rpc('fila_editorial', { p_empresa: empresaFila }), TIMEOUT_MS, 'fila_editorial');
 
-    // Se a contagem veio, já sabemos quantas páginas buscar e se a RPC de regras vai rodar:
-    // tudo sai em paralelo (páginas + RPC + selo de IA). Se a contagem falhou, volta ao jeito antigo (uma página por vez).
+    // Se a contagem veio, já sabemos se a RPC de regras vai rodar: ela sai junto com os eventos.
+    // Se a contagem falhou, a RPC só é decidida depois de carregar os eventos.
     const total = (!rContagem.error && Number.isInteger(rContagem.count)) ? rContagem.count : null;
     const ehMaster = pode('admin_painel');
     const seloIa = ehMaster
@@ -1608,45 +1626,15 @@ async function carregarFila(){
       .eq('empresa_id', empresaFila).order('criada_em', { ascending: false }).limit(1000)
       .then(r => r, () => ({error:true}));
 
-    const allEvents = [];
     let rr = null;
     let fallbackRegras = null;
-    if (total !== null) {
-      const offsets = [];
-      for (let o = 0; o < Math.max(total, 1); o += TAMANHO_PAGINA_FILA) offsets.push(o);
-      const rodarRpc = total <= FILA_LIMITE_RPC_REGRAS;
-      if (!rodarRpc) fallbackRegras = 'volume';
-      // As páginas de eventos vão UMA DE CADA VEZ: em produção (14/12/2026), pedir as páginas juntas deixou cada
-      // consulta ~3x mais lenta no banco e estourou o statement_timeout (8 s) na empresa com ~1.550 eventos.
-      const paginasEmSequencia = async () => { const r = []; for (const o of offsets) { const pg = await paginaEventos(o); r.push(pg); if (pg.error || !escopoVigente(esc0)) break; } return r; };
-      const [paginas, respRpc] = await Promise.all([
-        paginasEmSequencia(),
-        rodarRpc ? regrasDoBanco() : Promise.resolve(null),
-      ]);
-      if (!escopoVigente(esc0)) return;
-      for (const pg of paginas) { if (pg.error) throw pg.error; allEvents.push(...(pg.data || [])); }
-      // Se entrou evento novo entre a contagem e a busca, a última página pode vir cheia: busca o resto.
-      for (let o = offsets.length * TAMANHO_PAGINA_FILA; paginas.length && (paginas[paginas.length - 1].data || []).length === TAMANHO_PAGINA_FILA; o += TAMANHO_PAGINA_FILA) {
-        const pg = await paginaEventos(o);
-        if (!escopoVigente(esc0)) return;
-        if (pg.error) throw pg.error;
-        allEvents.push(...(pg.data || []));
-        paginas.push(pg);
-      }
-      rr = respRpc;
-      if (rr && allEvents.length > FILA_LIMITE_RPC_REGRAS) { rr = null; fallbackRegras = 'volume'; }
-    } else {
-      for (let offset = 0; ; offset += TAMANHO_PAGINA_FILA) {
-        const pg = await paginaEventos(offset);
-        if (!escopoVigente(esc0)) return;
-        if (pg.error) throw pg.error;
-        const linhas = pg.data || [];
-        allEvents.push(...linhas);
-        if (linhas.length < TAMANHO_PAGINA_FILA) break;
-      }
-      if (allEvents.length > FILA_LIMITE_RPC_REGRAS) fallbackRegras = 'volume';
-      else { rr = await regrasDoBanco(); if (!escopoVigente(esc0)) return; }
-    }
+    const [allEvents, respRpc] = await Promise.all([
+      todasAsPaginas(),
+      total !== null && total <= FILA_LIMITE_RPC_REGRAS ? regrasDoBanco() : Promise.resolve(null),
+    ]);
+    if (!allEvents || !escopoVigente(esc0)) return;
+    if (allEvents.length > FILA_LIMITE_RPC_REGRAS || (total !== null && total > FILA_LIMITE_RPC_REGRAS)) fallbackRegras = 'volume';
+    else { rr = respRpc || await regrasDoBanco(); if (!escopoVigente(esc0)) return; }
 
     let regrasDb = null;
     if (rr) {
