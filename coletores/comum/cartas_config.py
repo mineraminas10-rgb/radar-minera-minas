@@ -134,7 +134,8 @@ def _achar(v: Any, caminho: str) -> Any:
 
 def _ajuste(tema: str) -> dict:
     """cartas/ajustes/<tema>.json: blocos opcionais da rodada diária pela carta-base, que continua igual ao código.
-    A coleta por regra de carteira (RADAR_CARTAS_DIR) não passa por aqui: a regra traz tudo o que vale para ela."""
+    A coleta por regra de carteira (RADAR_CARTAS_DIR) não passa por aqui: a regra traz tudo o que vale para ela
+    (acidentes-semad a partir da versão 4 e movimentacoes-anm a partir da versão 6 trazem estes mesmos blocos)."""
     pasta = os.environ.get(VAR_AJUSTES) or (DIR_AJUSTES if diretorio() == DIR_PADRAO else None)
     caminho = pasta and os.path.join(pasta, f"{tema}.json")
     if not caminho or not os.path.exists(caminho):

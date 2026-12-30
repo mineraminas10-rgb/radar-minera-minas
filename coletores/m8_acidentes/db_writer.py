@@ -68,24 +68,10 @@ def buscar_fonte_id(sb: Client) -> str:
     return buscar_fonte(sb)["id"]
 
 
-def buscar_regra_evento(sb: Client, fonte_id: str, tipo_evento: str,
-                         subtipo_evento: Optional[str] = None) -> Optional[dict]:
-    """Procura uma regras_evento ativa e vigente (maior versao) para esta
-    fonte+tipo_evento (+subtipo, se houver) — só LEITURA, não decide nada
-    de score: se existir, event_scores passa a registrar qual regra foi
-    usada (regra_evento_id/regra_evento_versao), pura proveniência/
-    rastreabilidade. Se não existir nenhuma regra cadastrada ainda para
-    este (fonte, tipo_evento), retorna None e o pipeline segue normalmente
-    sem vínculo de regra — não é bloqueante."""
-    atual = regra_execucao.regra_atual()
-    if atual:  # rodada do orquestrador: vale a regra que ele escolheu e validou
-        return atual
-    q = sb.table("regras_evento").select("id, versao").eq("fonte_id", fonte_id).eq(
-        "tipo_evento", tipo_evento
-    ).eq("ativo", True)
-    q = q.is_("subtipo_evento", "null") if subtipo_evento is None else q.eq("subtipo_evento", subtipo_evento)
-    r = q.order("versao", desc=True).limit(1).execute()
-    return r.data[0] if r.data else None
+def buscar_regra_evento(sb: Client, fonte_id: str, tipo_evento: str, subtipo_evento: Optional[str] = None) -> Optional[dict]:
+    """Regra que governa esta coleta, ou None na coleta pela carta. Não procura mais no banco a regra ligada da mesma fonte:
+    a coleta pela carta usa a régua da carta, e carimbar a nota com uma regra que não a calculou seria vínculo falso."""
+    return regra_execucao.regra_atual()
 
 
 def criar_execucao(sb: Client, id_execucao: str, ambiente: str = "piloto",

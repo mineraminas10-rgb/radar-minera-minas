@@ -282,6 +282,8 @@ function errosAgenda(e) {
   return erros;
 }
 
+const semChave = (p, [k, ...resto]) => !obj(p) || !(k in p) ? p
+  : resto.length ? { ...p, [k]: semChave(p[k], resto) } : Object.fromEntries(Object.entries(p).filter(([x]) => x !== k));
 const trazRegua = bloco => obj(bloco) && obj(bloco.criticidade) && 'parametros' in bloco.criticidade;
 function errosRegua(adaptador, crit) {
   const p = crit.parametros;
@@ -323,9 +325,9 @@ function errosConfig(cfg, catalogo, base) {
     if (!base) return;
     // Régua inteira dentro da regra (criticidade.parametros): não tem par na carta-base; a coleta confere campo a campo.
     const semRegua = (parte, ref) => Object.fromEntries(Object.entries(parte).map(([k, v]) => [k, trazRegua(ref[k]) ? { ...v, criticidade: {} } : v]));
-    // Bloco que só algumas carteiras usam (impacto afirmado x possível no M8): também conferido na coleta.
-    const semOpcional = p => obj(p.M8) && obj(p.M8.gravidade) && 'impacto' in p.M8.gravidade
-      ? { ...p, M8: { ...p.M8, gravidade: Object.fromEntries(Object.entries(p.M8.gravidade).filter(([k]) => k !== 'impacto')) } } : p;
+    // Blocos que só algumas carteiras usam (impacto afirmado x possível, nome da empresa, lista a apurar): também conferidos na coleta.
+    const semOpcional = p => [['M8', 'gravidade', 'impacto'], ['M8', 'identidade_empresas'], ['M9A', 'identidade_empresas'], ['M9A', 'encaminhamento', 'lista_a_apurar']]
+      .reduce((atual, caminho) => semChave(atual, caminho), p);
     const b = secoes(semRegua(base[secao], corpo)), c = secoes(semOpcional(semRegua(corpo, corpo)));
     Object.keys(c).filter(k => !(k in b) && !livre(k)).forEach(k => erros.push(secao + '.' + k + ': chave desconhecida para ' + item.tema));
     Object.keys(c).filter(k => k in b && b[k] !== null).forEach(k => {

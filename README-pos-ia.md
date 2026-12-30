@@ -1,6 +1,6 @@
 # PR 70 — Coerência editorial e reavaliação da nota depois da IA (RAD-107 e RAD-108)
 
-**30/12/2026: homologado tecnicamente em ambiente isolado. Nada aplicado em produção, nada ligado.** Ficam como estão o PR 63 (identidade SCM), o PR 68 (86 notas corrigidas), o PR 65 (produção automática), o PR 69 (horário fixo) e as entregas do M7.
+**30/12/2026: PR 70 na main e migrações 20270107 e 20270108 aplicadas em produção. Nada ligado: nenhuma regra ativa, nenhuma variável criada.** Ficam como estão o PR 63 (identidade SCM), o PR 68 (86 notas corrigidas), o PR 65 (produção automática), o PR 69 (horário fixo) e as entregas do M7.
 
 ## O que acontece quando estiver ligado
 
@@ -49,7 +49,7 @@ São 85 linhas no banco, todas em rascunho e desligadas, que correspondem a 62 r
 
 | Caminho | Regras | Situação |
 |---|---|---|
-| M8 `acidentes-semad` v3 (CRIT-V2.0) e M9A `movimentacoes-anm` v5 (CRIT-V3.1) | 2 | caminho homologado; falta homologar e ligar a regra |
+| M8 `acidentes-semad` v3 (CRIT-V2.0) e M9A `movimentacoes-anm` v5 (CRIT-V3.1) | 2 | caminho testado; para ligar, usar as versões 4 e 6 (abaixo) |
 | Genéricas sem critério de impacto | 52 (16 Minera, 36 Poder) | ficam em "aguardando vínculo com a regra" até ganhar esse critério |
 | Agrupadas: `areas-arrematadas-anm`, `cfem-autuacoes-mg` | 2 | faltam critério e prova de todos os membros do grupo |
 | Expandidas: `almg-verba-indenizatoria`, `federal-camara-plenario`, `federal-vetos-dispositivos` | 3 | faltam critério e prova da parte expandida |
@@ -65,11 +65,28 @@ Há uma proposta de critério de impacto para 13 regras genéricas do Minera Min
 - Falha técnica (três tentativas sem concluir) volta com evidência nova ou outra análise.
 - Uma reavaliação concluída não é refeita sozinha: fato novo depois dela depende de outra análise.
 
+## Operação: o que faltava para as regras funcionarem de verdade
+
+| Lacuna | Efeito se ligasse assim | Correção |
+|---|---|---|
+| A rodada das 6h continuava coletando pela carta, antes da regra | o caso nascia sem vínculo, a regra preservava o que já existia e a nota nunca seria reavaliada | com `RADAR_REGRAS_ORIGEM = supabase` e a regra ligada, a rodada das 6h coleta pela regra, no lugar da carta (`coletor.py`) |
+| A coleta pela carta carimbava a nota com a regra ligada da mesma fonte | vínculo falso: a nota vinha da régua da carta | só a coleta feita pela regra grava regra e versão |
+| As versões 3 e 5 não traziam as duas correções de triagem aprovadas em 30/12 (PR 71) | transferências recentes iriam para o arquivo; "Vale do Piranga" contaria como Vale | versões `acidentes-semad` 4 e `movimentacoes-anm` 6, iguais às anteriores mais esses blocos |
+| Nenhuma fonte do banco estava marcada como prova (`sources.pode_comprovar`) | toda reavaliação pararia em "aguardando vínculo" | `20270109_fontes_que_comprovam.sql`, só para as duas fontes |
+| PR 68 desligaria a lista "a apurar" na régua por contexto e tiraria essas transferências do lote | mesma perda da linha acima | conciliado: a nota segue zero e o caso fica em apuração, com vaga no lote |
+
 ## Para ligar, na ordem, cada passo com autorização própria
 
-1. Merge do PR 70.
-2. Aplicar 20270107 e 20270108 (exigem 20261230 e 20270102).
-3. Homologar e ligar as regras, uma a uma. Só os eventos que nascerem delas têm vínculo.
-4. Criar `RADAR_REAVALIACAO_POS_IA = ligada`.
+| Passo | O que muda | Como conferir | Como voltar |
+|---|---|---|---|
+| 1. Merge do PR | o site publica sozinho (só a tela de regras aceita os blocos novos); a coleta segue pela carta, com o PR 68 | Pages com sucesso; rodada seguinte concluída | reverter o merge |
+| 2. `20270109_fontes_que_comprovam.sql` e `20270109_sementes_regras_minera_minas_triagem_aprovada.sql` | duas fontes marcadas; duas regras em rascunho | 2 fontes, 2 regras novas, 0 ativas | os `_rollback.sql` |
+| 3. Variável `RADAR_REGRAS_ORIGEM = supabase` | nada, enquanto não houver regra ligada. Vem antes das regras para nunca haver regra ligada com coleta pela carta | rodada das 6h diz a carta usada | apagar a variável |
+| 4. Homologar e ligar `descoberta-p1-p12` v1 | nada sozinha: é o filtro que as outras duas usam | aparece ligada | Desligar |
+| 5. Homologar e ligar `acidentes-semad` v4 | a próxima rodada das 6h coleta os acidentes pela regra | execução com regra; caso novo com regra e versão nas duas notas; nenhum caso repetido | Desligar: a rodada seguinte volta à carta |
+| 6. Homologar e ligar `movimentacoes-anm` v6 | idem para a ANM. Lê 60 dias e grava até 100 casos inéditos por rodada; a maior parte nasce com zero e arquivada | igual ao passo 5, mais a lista "a apurar" | Desligar |
+| 7. Variável `RADAR_REAVALIACAO_POS_IA = ligada` | a nota passa a ser recalculada depois da análise da IA | tarefas concluídas com motivo; nota anterior guardada | apagar a variável |
 
-Para parar: apagar a variável. Para também não abrir tarefas: remover o gatilho `trg_reavaliacao_pos_ia`. Notas e histórico ficam.
+`RADAR_REGRAS_AGENDA` continua desligada: ela só é necessária para as rondas ao longo do dia e para as regras genéricas.
+
+Depois de homologada, a versão não é mais editável: mudança vira versão nova. As notas e o histórico ficam em qualquer volta. Para também não abrir tarefas, remover o gatilho `trg_reavaliacao_pos_ia`.
