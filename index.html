@@ -402,13 +402,11 @@
         <div class="filterField"><label>Tipo de evento</label><input type="text" id="fTipoEvento" placeholder="Ex.: decisão, audiência…"></div>
         <div class="filterField"><label>Processo</label><input type="text" id="fProcesso" placeholder="Número do processo"></div>
 
-        <div class="filterField"><label>Decisão</label><input type="text" id="fDecisao" placeholder="Ex.: deferido, arquivado…"></div>
-        <div class="filterField"><label>Situação processual</label><input type="text" id="fSituacao" placeholder="Situação / próximo marco"></div>
         <div class="filterField"><label>Palavra-chave</label><input type="text" id="fPalavra" placeholder="Termo específico"></div>
-        <div class="filterField"><label>Origem / fonte</label><input type="text" id="fFonte" placeholder="Órgão, URL ou fonte"></div>
+        <div class="filterField"><label>Origem / fonte</label><select id="fFonte"><option value="">Todas</option></select></div>
 
-        <div class="filterField"><label>Data inicial</label><input type="date" id="fDataIni"></div>
-        <div class="filterField"><label>Data final</label><input type="date" id="fDataFim"></div>
+        <div class="filterField"><label>Data do fato — de</label><input type="date" id="fDataIni"></div>
+        <div class="filterField"><label>Data do fato — até</label><input type="date" id="fDataFim"></div>
         <div class="filterField"><label>Ordem</label><select id="fOrdenar" disabled>
           <option value="entrada_desc">Data de entrada — mais recentes primeiro</option>
         </select></div>
@@ -852,10 +850,10 @@ function limparEstadoDoApp(){
   const set = (id, html)=>{ const el = document.getElementById(id); if (el) el.innerHTML = html; };
   set('filaWrap', ''); set('filaCarteirasNav', '<div class="empty">Selecione uma empresa.</div>'); set('carteirasList', ''); set('carteiraDetail', '');
   set('clienteSelect', '<option value="">—</option>');
-  set('fEmpresa', '<option value="">Todas</option>'); set('fMunicipio', '<option value="">Todos</option>');
+  set('fEmpresa', '<option value="">Todas</option>'); set('fMunicipio', '<option value="">Todos</option>'); set('fFonte', '<option value="">Todas</option>');
   document.getElementById('filterSummary').textContent = '';
   document.getElementById('filaHeading').textContent = 'Fila do Editor';
-  ['busca','fStatus','fPrioridade','fScoreMin','fScoreMax','fTipoEvento','fProcesso','fDecisao','fSituacao','fPalavra','fFonte','fDataIni','fDataFim']
+  ['busca','fStatus','fPrioridade','fScoreMin','fScoreMax','fTipoEvento','fProcesso','fPalavra','fFonte','fDataIni','fDataFim']
     .forEach(id=>{ const el = document.getElementById(id); if (el) el.value = ''; });
   document.getElementById('mostrarTodos').checked = false;
   document.querySelectorAll('nav.tabs button').forEach(b=>b.classList.toggle('active', b.dataset.view === 'fila'));
@@ -1269,7 +1267,7 @@ function ligarListenersDoApp(){
   document.getElementById('iaPrimeiro').addEventListener('change', renderFila);
 
   ['fEmpresa','fMunicipio','fStatus','fPrioridade','fScoreMin','fScoreMax','fTipoEvento','fProcesso',
-   'fDecisao','fSituacao','fPalavra','fFonte','fDataIni','fDataFim','fOrdenar'].forEach(id=>{
+   'fPalavra','fFonte','fDataIni','fDataFim','fOrdenar'].forEach(id=>{
     const el = document.getElementById(id);
     el.addEventListener(el.tagName === 'SELECT' || el.type === 'date' ? 'change' : 'input', renderFila);
   });
@@ -1297,8 +1295,8 @@ function limparEscopoDaEmpresa(){
   set('filaCarteirasNav', '<div class="empty">Selecione uma empresa.</div>');
   const fh = document.getElementById('filaHeading'); if (fh) fh.textContent = 'Fila do Editor';
   set('filaWrap', '');
-  set('fEmpresa', '<option value="">Todas</option>'); set('fMunicipio', '<option value="">Todos</option>');
-  ['busca','fStatus','fPrioridade','fScoreMin','fScoreMax','fTipoEvento','fProcesso','fDecisao','fSituacao','fPalavra','fFonte','fDataIni','fDataFim']
+  set('fEmpresa', '<option value="">Todas</option>'); set('fMunicipio', '<option value="">Todos</option>'); set('fFonte', '<option value="">Todas</option>');
+  ['busca','fStatus','fPrioridade','fScoreMin','fScoreMax','fTipoEvento','fProcesso','fPalavra','fFonte','fDataIni','fDataFim']
     .forEach(id=>{ const el = document.getElementById(id); if (el) el.value = ''; });
   const mt = document.getElementById('mostrarTodos'); if (mt) mt.checked = false;
   const ord = document.getElementById('fOrdenar'); if (ord) ord.value = 'entrada_desc';
@@ -1750,26 +1748,44 @@ function renderFilaCarteiras(){
   document.getElementById('filaHeading').textContent = `Fila do Editor — ${titulo}`;
 }
 
+// Texto para comparar: sem acento e sem diferença de maiúscula.
+function semAcento(v){ return String(v ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase(); }
+// Mesmo nome escrito de outro jeito ("AIMORÉS"/"Aimorés", "S.A."/"S/A") vira uma opção só. Só na tela: o dado não muda.
+function chaveNome(v){ return semAcento(v).replace(/[^a-z0-9]/g, ''); }
+function municipiosDe(e){ return String(e.municipio || '').split(/;| \/ /).map(m => m.trim()).filter(Boolean); }
+// Entre as grafias, mostra a que não está toda em maiúsculas; depois a que tem acento; depois a mais usada.
+function melhorGrafia(contagem){
+  const pontos = g => (g !== g.toUpperCase() ? 2 : 0) + (semAcento(g) !== g.toLowerCase() ? 1 : 0);
+  return [...contagem].sort((a,b) => pontos(b[0]) - pontos(a[0]) || b[1] - a[1] || a[0].localeCompare(b[0], 'pt-BR'))[0][0];
+}
+
 function preencherSelect(id, valores, rotulo){
   const sel = document.getElementById(id);
   const atual = sel.value;
-  const opts = [...new Set(valores.filter(Boolean).map(v=>String(v).trim()).filter(Boolean))]
-    .sort((a,b)=>a.localeCompare(b,'pt-BR'));
-  sel.innerHTML = `<option value="">${rotulo}</option>` + opts.map(v=>`<option value="${esc(v)}">${esc(v)}</option>`).join('');
-  if(opts.includes(atual)) sel.value = atual;
+  const grupos = new Map();
+  valores.forEach(v => {
+    const nome = String(v ?? '').trim(), k = chaveNome(nome);
+    if(!k) return;
+    if(!grupos.has(k)) grupos.set(k, new Map());
+    grupos.get(k).set(nome, (grupos.get(k).get(nome) || 0) + 1);
+  });
+  const opts = [...grupos].map(([k, g]) => [k, melhorGrafia(g)]).sort((a,b)=>a[1].localeCompare(b[1],'pt-BR'));
+  sel.innerHTML = `<option value="">${rotulo}</option>` + opts.map(([k,nome])=>`<option value="${esc(k)}">${esc(nome)}</option>`).join('');
+  if(grupos.has(atual)) sel.value = atual;
 }
 
 function preencherOpcoesFiltros(){
   const itens = itensDaCarteiraSelecionada();
   preencherSelect('fEmpresa', itens.map(i=>i.event.empresa), 'Todas');
-  preencherSelect('fMunicipio', itens.flatMap(i=>(i.event.municipio||'').split('; ')), 'Todos');
+  preencherSelect('fMunicipio', itens.flatMap(i=>municipiosDe(i.event)), 'Todos');
+  preencherSelect('fFonte', itens.map(i=>i.fonteOficial?.nome), 'Todas');
 }
 
 function limparFiltros(){
   document.getElementById('busca').value = '';
   document.getElementById('mostrarTodos').checked = false;
   ['fEmpresa','fMunicipio','fStatus','fPrioridade','fScoreMin','fScoreMax','fTipoEvento','fProcesso',
-   'fDecisao','fSituacao','fPalavra','fFonte','fDataIni','fDataFim'].forEach(id=>document.getElementById(id).value='');
+   'fPalavra','fFonte','fDataIni','fDataFim'].forEach(id=>document.getElementById(id).value='');
   document.getElementById('fOrdenar').value = 'entrada_desc';
   filaPagina = 1;
   renderFila();
@@ -1777,7 +1793,7 @@ function limparFiltros(){
 
 function contem(valor, termo){
   if(!termo) return true;
-  return String(valor ?? '').toLowerCase().includes(String(termo).trim().toLowerCase());
+  return semAcento(valor).includes(semAcento(termo).trim());
 }
 
 function formatarEntradaSistema(valor){
@@ -1810,26 +1826,25 @@ function fonteTexto(e){
 function passaFiltro(item){
   const e = item.event;
   const mostrarTodos = document.getElementById('mostrarTodos').checked;
-  if(!mostrarTodos && ['publicado','arquivado','descartado'].includes(e.status_editorial)) return false;
+  // Quem escolhe um status quer ver esse status, mesmo que ele fique oculto por padrão.
+  const statusEscolhido = document.getElementById('fStatus').value;
+  if(!mostrarTodos && !statusEscolhido && ['publicado','arquivado','descartado'].includes(e.status_editorial)) return false;
 
   const empresa = document.getElementById('fEmpresa').value;
   const municipio = document.getElementById('fMunicipio').value;
-  const status = document.getElementById('fStatus').value;
   const prioridade = document.getElementById('fPrioridade').value;
   const scoreMin = document.getElementById('fScoreMin').value;
   const scoreMax = document.getElementById('fScoreMax').value;
   const tipoEvento = document.getElementById('fTipoEvento').value;
   const processo = document.getElementById('fProcesso').value;
-  const decisao = document.getElementById('fDecisao').value;
-  const situacao = document.getElementById('fSituacao').value;
   const palavra = document.getElementById('fPalavra').value;
   const fonte = document.getElementById('fFonte').value;
   const dataIni = document.getElementById('fDataIni').value;
   const dataFim = document.getElementById('fDataFim').value;
 
-  if(empresa && e.empresa !== empresa) return false;
-  if(municipio && !(e.municipio||'').split('; ').includes(municipio)) return false;
-  if(status && e.status_editorial !== status) return false;
+  if(empresa && chaveNome(e.empresa) !== empresa) return false;
+  if(municipio && !municipiosDe(e).some(m => chaveNome(m) === municipio)) return false;
+  if(statusEscolhido && e.status_editorial !== statusEscolhido) return false;
   if(prioridade && item.prioridadeEditorial.codigo !== prioridade) return false;
 
   const score = item.score == null ? null : Number(item.score);
@@ -1838,34 +1853,29 @@ function passaFiltro(item){
 
   if(!contem(e.tipo_evento, tipoEvento)) return false;
   if(!contem(e.processo, processo)) return false;
-  if(!contem(e.decisao, decisao)) return false;
-  if(!contem([e.situacao_processual,e.proximo_marco].filter(Boolean).join(' '), situacao)) return false;
   if(!contem(e.palavras_chave, palavra)) return false;
-  if(!contem(fonteTexto(e), fonte)) return false;
+  if(fonte && chaveNome(item.fonteOficial?.nome) !== fonte) return false;
 
   const data = e.data_evento || e.data_publicacao || null;
   if(dataIni && (!data || String(data).slice(0,10) < dataIni)) return false;
   if(dataFim && (!data || String(data).slice(0,10) > dataFim)) return false;
 
-  const q = document.getElementById('busca').value.trim().toLowerCase();
+  const q = semAcento(document.getElementById('busca').value).trim();
   if(q){
-    const alvo = [
+    // Guardado no item: evita refazer o texto dos 2 mil assuntos a cada tecla.
+    const alvo = item.textoBusca ??= semAcento([
       e.id_evento, e.titulo_fato, e.resumo_factual, e.empresa, e.municipio, e.processo,
       e.tipo_evento, e.decisao, e.situacao_processual, e.proximo_marco, e.palavras_chave,
-      e.pre_release, fonteTexto(e)
-    ].filter(Boolean).join(' ').toLowerCase();
+      e.pre_release, fonteTexto(e), item.fonteOficial?.nome
+    ].filter(Boolean).join(' '));
     if(!alvo.includes(q)) return false;
   }
   return true;
 }
 
 function compararItens(a,b){
-  const pa = ordemCasoPrioritario(a.event) || Infinity, pb = ordemCasoPrioritario(b.event) || Infinity;
-  if(pa !== pb) return pa - pb;
-  // Data de entrada é o critério principal; demais critérios só desempatarão entradas iguais.
-  const entrada = x => { const t = x.event && x.event.created_at ? new Date(x.event.created_at).getTime() : NaN; return Number.isNaN(t) ? 0 : t; };
-  if(entrada(a) !== entrada(b)) return entrada(b) - entrada(a);
   // Opcional (só master): eventos com análise de IA concluída primeiro, a análise mais recente no topo.
+  // Vem antes da data de entrada: depois dela quase nunca faria efeito.
   const chk = document.getElementById('iaPrimeiro');
   if (chk && chk.checked) {
     const ia = x => iaAnalisados[x.event.id] ? new Date(iaAnalisados[x.event.id]).getTime() : null;
@@ -1873,6 +1883,11 @@ function compararItens(a,b){
     if ((xa !== null) !== (xb !== null)) return xa !== null ? -1 : 1;
     if (xa !== null && xb !== null && xa !== xb) return xb - xa;
   }
+  const pa = ordemCasoPrioritario(a.event) || Infinity, pb = ordemCasoPrioritario(b.event) || Infinity;
+  if(pa !== pb) return pa - pb;
+  // Data de entrada é o critério principal; demais critérios só desempatarão entradas iguais.
+  const entrada = x => { const t = x.event && x.event.created_at ? new Date(x.event.created_at).getTime() : NaN; return Number.isNaN(t) ? 0 : t; };
+  if(entrada(a) !== entrada(b)) return entrada(b) - entrada(a);
   if(a.ordem != null && b.ordem != null) return a.ordem - b.ordem;      // ordem calculada pelo BANCO (fila_editorial)
   // MODO DE TRANSIÇÃO (sem as regras no banco). Ordem da fila editorial: ATUALIZADO -> prioridade editorial -> criticidade -> atualidade/materialidade -> ineditismo -> score decisório DESC
   // -> qualidade da evidência -> id estável. Nada é média: cada critério só desempata o anterior.
