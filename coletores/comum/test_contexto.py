@@ -4,6 +4,7 @@ import json
 import os
 import unittest
 from datetime import date
+from unittest import mock
 
 import contexto as ctx
 import criticidade as c
@@ -156,6 +157,19 @@ class TestRegra(unittest.TestCase):
         """O decaimento pela Lei do SNUC está no mesmo processo, mas o ato judicial não diz que essa é a causa dele."""
         r = ato(doc="Instaura processo administrativo para o DECAIMENTO da Portaria de Lavra - LEI do SNUC").contexto
         self.assertEqual((r["resultado"], r["causa"], r["causa_a_confirmar"]), (ctx.A_APURAR, ["desconhecida"], ["ambiental"]))
+
+
+class TestNotaDaRegua(unittest.TestCase):
+    def test_zero_por_nao_saber_e_preliminar(self):
+        self.assertEqual(ato().contexto["resultado"], "indeterminado")
+        self.assertEqual(criticidade_db.estagio_da_classificacao(ato()), "preliminar")
+        self.assertEqual(criticidade_db.estagio_da_classificacao(ato("Constatada contaminação do solo.")), "final")
+
+    def test_nota_diz_a_regra_que_a_deu(self):
+        self.assertNotIn("regra_evento_id", criticidade_db.linha_score("ev", ato()))       # rodada diária pela carta: como sempre
+        with mock.patch.dict(os.environ, {"RADAR_REGRA_ID": "r", "RADAR_REGRA_VERSAO": "5"}):
+            linha = criticidade_db.linha_score("ev", ato())
+        self.assertEqual((linha["regra_evento_id"], linha["regra_evento_versao"]), ("r", 5))
 
 
 if __name__ == "__main__":
