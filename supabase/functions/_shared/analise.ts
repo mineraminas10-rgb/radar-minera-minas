@@ -32,7 +32,7 @@ export function montarEntrada(d: Dossie): string {
   }
   linhas.push('', 'EVIDÊNCIAS NUMERADAS');
   for (const e of d.evidencias) {
-    const meta = [e.campo, e.tipo, e.pagina_secao].filter((x) => x).join(' | ');
+    const meta = [e.campo, e.tipo, e.pagina_secao, e.orgao && `fonte: ${e.orgao}`, e.data_documento && `documento de ${e.data_documento}`].filter((x) => x).join(' | ');
     linhas.push(`[${e.n}] (${meta}) ${String(e.trecho).replace(/\s+/g, ' ').trim()}`);
   }
   return linhas.join('\n');

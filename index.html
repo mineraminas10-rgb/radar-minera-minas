@@ -3110,6 +3110,14 @@ function iaRespostaHTML(texto){
   }).join('');
 }
 
+// Conferência automática da régua (licenciamento): o que o editor precisa olhar. Não muda nota nem status.
+const ptRegua = { prioridade_de_apuracao: 'Prioridade de apuração', classe_de_relevancia: 'Classe de relevância', nao_avaliavel_com_fato: 'Não avaliável, mas há fato material', fato_material_omitido: 'Fato material omitido', numero_fora_do_texto: 'Número da evidência que ficou fora (informativo)', rascunho_com_poucos_fatos: 'Rascunho com poucos fatos',
+  abertura_burocratica: 'Abertura burocrática', linguagem_interna: 'Linguagem técnica ou interna', sem_rascunho: 'Sem rascunho', lacuna_sem_destino: 'Lacuna sem destino' };
+function iaReguaHTML(r){
+  if (!Array.isArray(r)) return '';
+  return `<div style="margin-top:6px"><b>Conferência da régua</b>${r.length ? `<ul style="margin:4px 0 0 18px">${r.map(x => `<li>${esc(ptRegua[x.criterio] || x.criterio)}: ${esc(x.detalhe)}</li>`).join('')}</ul>` : '<div>Nenhum ponto a rever.</div>'}</div>`;
+}
+
 async function adminPiloto(){
   const body = document.getElementById('adminBody'); const meu = adminState.seq; const empresaId = adminState.empresaId;
   if (!empresaId) { body.innerHTML = '<div class="empty">Escolha a empresa ativa.</div>'; return; }
@@ -3467,7 +3475,7 @@ async function iaEventoCarregar(det){
     const erroTxt = completo ? (ult.erro ? '<div class="sub">' + esc(ult.erro) + '</div>' : '') : (ult.tem_erro ? '<div class="sub">A chamada terminou com erro.</div>' : '');
     box.innerHTML = avisoIa + `<div>Passou no pré-IA: <b>${passou ? 'sim' : 'não'}</b>${passou ? '' : ' (' + esc(Object.keys(flags).filter(k => flags[k]).map(k => ptMotivoDispensa[k] || k).join('; ') || ult.motivo_bloqueio || '') + ')'}
       · Enviado à IA: <b>${real ? 'sim' : 'não'}</b> · Chamada: <b>${esc(ptStatusIa[ult.status] || ult.status)}</b>${tecnico} · Revisão humana: <b>${esc(det.dataset.revisao || '—')}</b></div>
-      ${ult.status === 'sucesso' ? iaRespostaHTML(ult.resposta_texto) : erroTxt}
+      ${ult.status === 'sucesso' ? iaRespostaHTML(ult.resposta_texto) + iaReguaHTML(ult.metadata && ult.metadata.regua) : erroTxt}
       <div class="rascunhoPre" data-event="${esc(eventId)}"></div>`;
     rascunhoPreCarregar(box.querySelector('.rascunhoPre'), eventId);
   } catch (e) { box.textContent = 'Não foi possível carregar: ' + e.message; }

@@ -9,7 +9,8 @@ import type { Esforco } from './operacoes.ts';
 import { buscarPrompt, comporPrompt, idPrompt, lerPromptCarteira } from './prompts.ts';
 import { sha256Hex } from './gate.ts';
 import { obterSegredo } from './segredo.ts';
-import type { Elegibilidade, Repo } from './types.ts';
+import type { Dossie, Elegibilidade, Repo } from './types.ts';
+import { conferirRegua } from './regua.ts';
 import { LIMITE_MAX_LOTE, LOTE_PILOTO_ID, moduloCurto, montarEntrada, validarAnalise } from './analise.ts';
 
 export interface ExecDeps {
@@ -282,6 +283,7 @@ async function executarIAInterno(
   // --- OPERAÇÃO ASSISTIDA: elegibilidade pré-IA e dossiê vêm do BANCO (nunca do navegador) ---
   let elegibilidade: Elegibilidade | null = null;
   let nEvidencias = 0;
+  let dossieRegua: Dossie | null = null;
   if (porDossie) {
     const [elig, dos] = [await deps.repo.getElegibilidade(eventId as string), await deps.repo.getDossie(eventId as string)];
     if (!elig.encontrado || !dos) throw new HttpError(404, 'evento_nao_encontrado', 'Evento não encontrado.');
@@ -301,6 +303,7 @@ async function executarIAInterno(
     }
     const entrada = montarEntrada(dos);
     nEvidencias = dos.evidencias.length;
+    if (['m1', 'm5', 'm6', 'm7'].includes(modEv ?? '')) dossieRegua = dos;
     payload = { input: entrada, maxOutput: opCfg.max_output_tokens, maxPedido: null, limitado: false, chars: entrada.length };
     versaoRegra = `${elig.regra_pre_ia ?? 'PRE_IA'}:${elig.score_antes?.versao_score ?? 'SEM_SCORE'}`.slice(0, 59);
     // o servidor decide a elegibilidade; o navegador só pode ADICIONAR motivos de dispensa, nunca remover
@@ -551,16 +554,18 @@ async function executarIAInterno(
           },
         };
       }
+      // régua de licenciamento: aviso para o editor, nunca reprova a resposta nem muda nota
+      const regua = dossieRegua && v.analise ? conferirRegua(v.analise, dossieRegua) : undefined;
       await deps.repo.updateExecucao(execId, {
         status: 'sucesso', data_fim: deps.now().toISOString(), latencia_ms: lat, modelo: modeloEfetivo,
         request_id_provider: requestId, pricing_id: preco.id, ...uso, custo_estimado_usd: custo, resposta_texto: texto,
-        metadata: { ...meta, resposta_chars: texto.length, validacao: { ok: true, erros: [], avisos: v.avisos }, revisao_humana: 'Pendente' },
+        metadata: { ...meta, resposta_chars: texto.length, validacao: { ok: true, erros: [], avisos: v.avisos }, ...(regua ? { regua } : {}), revisao_humana: 'Pendente' },
       });
       return {
         status: 200,
         body: {
           ok: true, execucao_id: execId, empresa_id: empresaId, provider: PROVIDER, modelo: modeloEfetivo, origem: 'provider', chamou_provider: true,
-          resposta: v.analise, validacao: { ok: true, avisos: v.avisos }, revisao_humana: 'Pendente',
+          resposta: v.analise, validacao: { ok: true, avisos: v.avisos }, ...(regua ? { regua } : {}), revisao_humana: 'Pendente',
           uso, custo_estimado_usd: custo, latencia_ms: lat, request_id_provider: requestId,
         },
       };

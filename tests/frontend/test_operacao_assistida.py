@@ -1,5 +1,5 @@
 """Painel ADMIN > Piloto IA (operação assistida): roda o index.html real num Chromium com o Supabase SIMULADO.
-Nenhuma rede, nenhuma chamada paga. Confere: só elegíveis selecionáveis, teto de 6, 1 chamada por caso,
+Nenhuma rede, nenhuma chamada paga. Confere: só elegíveis selecionáveis, teto de 100, 1 chamada por caso,
 nenhum texto/pré-IA vindo do navegador, sem nova tentativa, parada em erro fatal e leitura do resultado."""
 import json, pathlib
 from playwright.sync_api import sync_playwright
@@ -53,19 +53,26 @@ def abrir(p):
     pg.set_content(HTML, wait_until='domcontentloaded'); pg.wait_for_timeout(500)
     return br, pg
 
-def preparar(pg, total=6, eleg=4, ativa=True, resp=None, nocart=False, execcart=False):
+def marcar(pg, n=None):
+    # a tela não marca nada sozinha: quem escolhe os eventos é a pessoa
+    pg.evaluate("(n)=>[...document.querySelectorAll('input[data-pil]')].filter(i=>!i.disabled&&!i.checked).slice(0,n??undefined).forEach(i=>i.click())", n)
+
+def preparar(pg, total=6, eleg=4, ativa=True, resp=None, nocart=False, execcart=False, marca=True):
     pg.evaluate(f"(()=>{{window.__resp = {resp or ok_resp()}; return 0}})()")
     pg.evaluate(SETUP, dict(total=total, eleg=eleg, ativa=ativa, nocart=nocart, execCart=execcart))
     pg.evaluate("adminPiloto()"); pg.wait_for_selector('#pilRodar', timeout=5000)
+    if marca: marcar(pg)
 
 def confirmar(pg):
     pg.check('#pilOk'); pg.fill('#pilDigite', 'CONFIRMO')
 
 def execs(pg): return pg.evaluate("window.__calls.filter(c=>c.nome==='executar-ai' && !c.body.acao)")
 
-def test_so_elegiveis_selecionaveis_e_default():
+def test_so_elegiveis_selecionaveis_e_nada_marcado_de_inicio():
     with sync_playwright() as p:
-        br, pg = abrir(p); preparar(pg, total=6, eleg=4)
+        br, pg = abrir(p); preparar(pg, total=6, eleg=4, marca=False)
+        assert pg.evaluate("[...document.querySelectorAll('input[data-pil]')].filter(i=>i.checked).length") == 0
+        marcar(pg)
         habil = pg.evaluate("[...document.querySelectorAll('input[data-pil]')].filter(i=>!i.disabled).length")
         marc = pg.evaluate("[...document.querySelectorAll('input[data-pil]')].filter(i=>i.checked).length")
         assert habil == 4 and marc == 4
@@ -74,21 +81,21 @@ def test_so_elegiveis_selecionaveis_e_default():
         assert pg.evaluate("document.getElementById('pilRodar').disabled") is False
         br.close()
 
-def test_teto_de_seis_e_um_por_caso_sem_texto_do_navegador():
+def test_teto_de_cem_e_um_por_caso_sem_texto_do_navegador():
     with sync_playwright() as p:
-        br, pg = abrir(p); preparar(pg, total=9, eleg=9)
+        br, pg = abrir(p); preparar(pg, total=103, eleg=103)
         marc = pg.evaluate("[...document.querySelectorAll('input[data-pil]')].filter(i=>i.checked).length")
-        assert marc == 6
-        # tentar marcar um 7º: o painel recusa
+        assert marc == 100
+        # tentar marcar o 101º: o painel recusa
         pg.evaluate("(()=>{const i=[...document.querySelectorAll('input[data-pil]')].find(x=>!x.checked&&!x.disabled); i.click();})()")
-        assert pg.evaluate("[...document.querySelectorAll('input[data-pil]')].filter(i=>i.checked).length") == 6
+        assert pg.evaluate("[...document.querySelectorAll('input[data-pil]')].filter(i=>i.checked).length") == 100
         confirmar(pg); pg.click('#pilRodar'); pg.wait_for_selector('#pilConferencia', timeout=5000); pg.wait_for_timeout(400)
         cs = execs(pg)
-        assert len(cs) == 6 and len({c['body']['event_id'] for c in cs}) == 6
+        assert len(cs) == 100 and len({c['body']['event_id'] for c in cs}) == 100
         for c in cs:
             b = c['body']
-            assert b['operacao'] == 'analise_editorial' and b['usar_api_real'] is True and b['limite_ia'] == 6 and b['reasoning_effort'] == 'none'
-            assert 'payload' not in b and 'pre_ia' not in b and b['prompt'].endswith('_ANALISE_EDITORIAL_V2')
+            assert b['operacao'] == 'analise_editorial' and b['usar_api_real'] is True and b['limite_ia'] == 100 and b['reasoning_effort'] == 'none'
+            assert 'payload' not in b and 'pre_ia' not in b and b['prompt'].endswith('_ANALISE_EDITORIAL_V6')
         br.close()
 
 def test_usar_api_real_desmarcado_zero_pagas():
@@ -165,4 +172,13 @@ def test_evento_e_execucao_sem_carteira_exige_escolha():
         assert 'Selecione a carteira' in pg.inner_text('#pilPlano')
         pg.select_option('#pilCarteira', CART); pg.wait_for_timeout(50)
         assert pg.evaluate("document.getElementById('pilRodar').disabled") is False
+        br.close()
+
+def test_conferencia_da_regua_aparece_na_analise():
+    with sync_playwright() as p:
+        br, pg = abrir(p); preparar(pg, eleg=1)
+        assert pg.evaluate("iaReguaHTML(undefined)") == ''                 # análise antiga, sem conferência: nada muda
+        assert 'Nenhum ponto a rever' in pg.evaluate("iaReguaHTML([])")
+        h = pg.evaluate("iaReguaHTML([{criterio:'fato_material_omitido', detalhe:'[5] <b>300</b>'}])")
+        assert 'Fato material omitido' in h and '<b>300' not in h
         br.close()

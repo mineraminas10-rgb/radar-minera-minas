@@ -28,7 +28,7 @@ def test_mostra_a_classe_e_barra_o_historico():
 
 def test_pede_a_v6_e_nao_manda_texto():
     with sync_playwright() as p:
-        br, pg = abrir(p); preparar(pg, total=3, eleg=3)
+        br, pg = abrir(p); preparar(pg, total=3, eleg=3, marca=False)
         for i in range(3):
             pg.evaluate(f"document.querySelectorAll('input[data-pil]')[{i}].click()")
         pg.check('#pilOk'); pg.fill('#pilDigite', 'CONFIRMO'); pg.click('#pilRodar'); pg.wait_for_timeout(600)
