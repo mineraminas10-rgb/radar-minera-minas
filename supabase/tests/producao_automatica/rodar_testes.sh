@@ -18,7 +18,7 @@ $P -f "$TMP/base.sql"; $P -f "$FEITAS/20261129090000_ia_elegibilidade_assistida.
 $P -o /dev/null -f "$HERE/../ia_por_carteira/00_producao.sql"
 for m in 20261229_estoque_diversidade 20261229_estoque_elegivel 20261230_relevancia_antes_da_diversidade 20261231_ia_por_carteira; do $P -f "$MIG/$m.sql"; done
 $P -o /dev/null -f "$HERE/00_producao.sql"
-LOTE="${LOTE:-20270101_orcamento_ia 20270102_producao_automatica 20270103_indicadores_operacao}"
+LOTE="${LOTE:-20270101_orcamento_ia 20270102_producao_automatica 20270103_indicadores_operacao 20270106_vinculo_na_producao}"
 foto() { $BIN/pg_dump -s | grep -v '^\\\(un\)\?restrict' | sort > "$1"; }
 testar() { $P -o /dev/null -v ON_ERROR_STOP=0 -f "$HERE/$1" 2>> "$TMP/erros.txt" || true; }
 foto "$TMP/antes.sql"
