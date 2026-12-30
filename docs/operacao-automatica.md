@@ -48,3 +48,9 @@ Salvar a carteira de novo retoma, contando do zero.
 ## Instalação
 
 Ordem: migrações, depois a função, depois o merge. A função nova funciona com o banco antigo; orçamento cadastrado com a função antiga recusaria toda chamada, por falta de estimativa.
+
+## Acidentes ambientais (migração 20270106, pendente)
+
+A IA já cobre o módulo de acidentes quando há vínculo com a mineração. Os 6 acidentes de grau C que a simulação de 30/12/2026 mandou para uma pessoa são de estrada (carvão vegetal, combustível ou sem produto informado) e a própria coleta os marcou como sem vínculo (`faixa_vinculo = descartado`).
+
+Com a migração, eles ficam fora da fila, com o motivo `sem_vinculo_minerario`. Nada muda nos fatos nem nas notas. Cada carteira pode aceitar esses casos com `aceita_sem_vinculo`.
