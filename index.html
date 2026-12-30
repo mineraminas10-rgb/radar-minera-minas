@@ -149,7 +149,11 @@
   .filaCarteiraBtn .count{font-size:11px;color:var(--muted);white-space:nowrap;}
   .filaCarteirasHint{padding:10px 14px;color:var(--muted);font-size:11.5px;line-height:1.4;}
   .filaMain{min-width:0;}
-  .filaHeading{margin:0 0 12px;font-size:16px;font-weight:600;}
+  .filaPaginas{display:flex;align-items:center;justify-content:center;gap:12px;margin:12px 0;font-size:13px;color:var(--muted);}
+  .filaPaginas[hidden]{display:none;}
+  .filaPaginas button{font:inherit;padding:6px 12px;border-radius:6px;border:1px solid var(--border);background:var(--surface);color:var(--text);cursor:pointer;}
+  .filaPaginas button[disabled]{opacity:.5;cursor:not-allowed;}
+  .filaHeading{scroll-margin-top:78px;margin:0 0 12px;font-size:16px;font-weight:600;}
   @media(max-width:900px){
     .filaLayout{grid-template-columns:1fr;gap:12px;}
     .filaCarteiras{position:static;}
@@ -415,7 +419,9 @@
       </div>
     </div>
 
+    <nav class="filaPaginas" aria-label="Páginas da fila" hidden></nav>
     <div id="filaWrap"><div class="empty">Carregando…</div></div>
+    <nav class="filaPaginas" aria-label="Páginas da fila (fim da lista)" hidden></nav>
       </div>
     </div>
   </section>
@@ -716,6 +722,10 @@ function bloqueiosPublicacao(item, acao){
 }
 
 let sb, filaData = [], filaCarteiras = [], filaCarteiraSelecionada = null, filaCarregando = false;
+// Paginação da fila na tela e carregamento por blocos.
+const FILA_POR_PAGINA = 100;
+let filaPagina = 1, filaCarga = 0, filaIdsNaTela = null;
+let filaParcial = null;   // {total, erro}: já há eventos na tela, mas o restante ainda não chegou (ou falhou)
 let reavaliacoesPosIa = {}; // estado prospectivo; sem inferir que análise IA homologa uma nota
 let iaAnalisados = {};   // event_id -> data da última análise de IA concluída (só master; vazio para os demais)
 let clientesCache = [], clienteSelecionado = null;
@@ -834,6 +844,7 @@ function exibirBloqueio({ titulo, msg, detalhe, acoes }){
 // Esvazia estado em memória e DOM do dashboard — assim, depois do logout (ou
 // troca de usuário) nada do usuário anterior fica no HTML nem em variáveis.
 function limparEstadoDoApp(){
+  filaCarga++; filaCarregando = false; filaParcial = null; filaPagina = 1; filaIdsNaTela = null; pintarPaginas(0, 1);
   filaData = []; filaCarteiras = []; filaCarteiraSelecionada = null; clientesCache = []; clienteSelecionado = null;
   carteirasCache = []; sourcesCache = []; camposCriterioCache = []; carteiraSelecionada = null;
   window.__erroFontes = '';
@@ -1277,6 +1288,7 @@ function escopoVigente(e){ return e.seq === escopoSeq && e.empresa === clienteSe
 // Zera TUDO o que depende da empresa ativa (memória + tela). Chamado em toda troca/perda de empresa.
 function limparEscopoDaEmpresa(){
   escopoSeq++;
+  filaCarga++; filaCarregando = false; filaParcial = null; filaPagina = 1; filaIdsNaTela = null; pintarPaginas(0, 1);
   filaData = []; filaCarteiras = []; filaCarteiraSelecionada = null;
   carteirasCache = []; sourcesCache = []; carteiraSelecionada = null;
   window.__erroFontes = '';
@@ -1547,7 +1559,9 @@ function montarItemFila(e, vig, fontesPorId, reg){
 
 async function carregarFila(){
   if(!clienteSelecionado){ mostrarEscolhaDeEmpresa(); return; }
-  const esc0 = escopoAtual();
+  const esc0 = escopoAtual(), carga = ++filaCarga;
+  const vigente = () => escopoVigente(esc0) && carga === filaCarga;   // outra empresa OU outra carga da mesma empresa: descarta
+  filaData = []; filaParcial = null; filaIdsNaTela = null; pintarPaginas(0, 1);
   document.getElementById('filaWrap').innerHTML = '<div class="empty">Carregando…</div>';
   setEstado('carregando');
   filaCarregando = true;   // enquanto os eventos não chegam, a lista de carteiras mostra "…" no lugar da contagem
@@ -1564,7 +1578,7 @@ async function carregarFila(){
       comLimiteDeTempo(sb.from('events').select('id', { count: 'exact', head: true }).eq('empresa_id', empresaFila), TIMEOUT_MS, 'contagem de events')
         .catch(err => ({ error: err })),   // contagem é só atalho: se falhar, segue no jeito antigo
     ]);
-    if (!escopoVigente(esc0)) return;   // a empresa mudou durante a consulta: descarta
+    if (!vigente()) return;   // a empresa mudou durante a consulta: descarta
     if (rFontes.error) throw rFontes.error;
     if (rCarteiras.error) throw rCarteiras.error;
 
@@ -1575,7 +1589,7 @@ async function carregarFila(){
 
     // Fila única: todos os eventos são carregados diretamente de events.
     // O PostgREST limita cada resposta. Paginar evita omitir eventos antigos da fila.
-    const TAMANHO_PAGINA_FILA = 250;
+    const TAMANHO_PRIMEIRO_BLOCO = 100, TAMANHO_PAGINA_FILA = 250;
     const FILA_LIMITE_RPC_REGRAS = 500;   // acima disso a RPC editorial pode exceder o statement_timeout
     const selectEventos = `id, id_evento, carteira_id, titulo_fato, resumo_factual, empresa, municipio, fonte_id,
       status_editorial, revisao_humana, pre_release, url_oficial, data_evento, data_publicacao, created_at, processo, tipo_evento,
@@ -1587,25 +1601,27 @@ async function carregarFila(){
     // ORDEM IGUAL À DO ÍNDICE (created_at desc NULLS LAST, id desc): sem isso o banco monta TODOS os eventos da
     // empresa a cada página e estoura o statement_timeout de 8 s (Minera Minas, 30/12/2026, 2.106 eventos).
     // Cada página continua DEPOIS do último evento recebido, em vez de pular N linhas já montadas.
-    const paginaEventos = ultimo => {
+    const paginaEventos = (ultimo, tamanho) => {
       let q = sb.from('events').select(selectEventos).eq('empresa_id', empresaFila);
       if (ultimo) q = ultimo.created_at
         ? q.or(`created_at.lt."${ultimo.created_at}",and(created_at.eq."${ultimo.created_at}",id.lt.${ultimo.id}),created_at.is.null`)
         : q.is('created_at', null).lt('id', ultimo.id);
       return comLimiteDeTempo(
-        q.order('created_at', { ascending: false, nullsFirst: false }).order('id', { ascending: false }).limit(TAMANHO_PAGINA_FILA),
+        q.order('created_at', { ascending: false, nullsFirst: false }).order('id', { ascending: false }).limit(tamanho),
         TIMEOUT_MS, 'events');
     };
     // UMA DE CADA VEZ: pedir as páginas juntas sobrecarrega o banco (14/12/2026).
-    const todasAsPaginas = async () => {
+    const todasAsPaginas = async aoChegar => {
       const linhas = [];
       for (;;) {
-        const pg = await paginaEventos(linhas[linhas.length - 1] || null);
-        if (!escopoVigente(esc0)) return null;
+        const tamanho = linhas.length ? TAMANHO_PAGINA_FILA : TAMANHO_PRIMEIRO_BLOCO;
+        const pg = await paginaEventos(linhas[linhas.length - 1] || null, tamanho);
+        if (!vigente()) return null;
         if (pg.error) throw pg.error;
         const novas = pg.data || [];
         linhas.push(...novas);
-        if (novas.length < TAMANHO_PAGINA_FILA) return linhas;
+        if (aoChegar) { await aoChegar(novas); if (!vigente()) return null; }
+        if (novas.length < tamanho) return linhas;
       }
     };
     const regrasDoBanco = () => comLimiteDeTempo(sb.rpc('fila_editorial', { p_empresa: empresaFila }), TIMEOUT_MS, 'fila_editorial');
@@ -1626,15 +1642,51 @@ async function carregarFila(){
       .eq('empresa_id', empresaFila).order('criada_em', { ascending: false }).limit(1000)
       .then(r => r, () => ({error:true}));
 
+    const lerSelos = async () => {
+      // Selo "IA analisada" (só master): a consulta já saiu junto com as outras; falha aqui não derruba a fila.
+      iaAnalisados = {};
+      const lblIa = document.getElementById('iaPrimeiroLabel');
+      if (lblIa) lblIa.hidden = !ehMaster;
+      if (!ehMaster) { const c = document.getElementById('iaPrimeiro'); if (c) c.checked = false; }
+      const ar = await seloIa;
+      if (ar && !ar.error) (ar.data || []).forEach(x => { if (!iaAnalisados[x.event_id]) iaAnalisados[x.event_id] = x.data_inicio; });
+      if (!vigente()) return;
+
+      const estados = await estadosPosIa;
+      if (!vigente()) return;
+      reavaliacoesPosIa = {};
+      if (estados && !estados.error) for (const r of estados.data || []) {
+        if (!reavaliacoesPosIa[r.event_id]) reavaliacoesPosIa[r.event_id] = r.situacao;
+      }
+    };
+
+    const montar = (linhas, regrasDb, fallback) => linhas.map(e=>{
+      const vig = notaVigente(e.event_scores);
+      const item = montarItemFila(e, vig, fontesEventoPorId, regrasDb ? (regrasDb[e.id] || null) : null);
+      if (fallback) { item.regrasOrigem = 'fallback'; item.regrasFallback = fallback; }
+      return item;
+    });
+    // FILA GRANDE: o primeiro bloco (os mais recentes) vai para a tela na hora; o restante chega por trás.
+    // Fila pequena continua esperando tudo, porque depende das regras calculadas no banco.
+    const porBlocos = total !== null && total > FILA_LIMITE_RPC_REGRAS;
+    const mostrarBloco = async novas => {
+      if (!filaParcial) { await lerSelos(); if (!vigente()) return; }
+      const primeiro = !filaParcial;
+      filaData = filaData.concat(montar(novas, null, 'volume'));
+      filaParcial = { total, erro: null };
+      if (primeiro) preencherOpcoesFiltros();
+      renderFila({ suave: !primeiro });
+    };
+
     let rr = null;
     let fallbackRegras = null;
     const [allEvents, respRpc] = await Promise.all([
-      todasAsPaginas(),
+      todasAsPaginas(porBlocos ? mostrarBloco : null),
       total !== null && total <= FILA_LIMITE_RPC_REGRAS ? regrasDoBanco() : Promise.resolve(null),
     ]);
-    if (!allEvents || !escopoVigente(esc0)) return;
+    if (!allEvents || !vigente()) return;
     if (allEvents.length > FILA_LIMITE_RPC_REGRAS || (total !== null && total > FILA_LIMITE_RPC_REGRAS)) fallbackRegras = 'volume';
-    else { rr = respRpc || await regrasDoBanco(); if (!escopoVigente(esc0)) return; }
+    else { rr = respRpc || await regrasDoBanco(); if (!vigente()) return; }
 
     let regrasDb = null;
     if (rr) {
@@ -1645,38 +1697,19 @@ async function carregarFila(){
       } else regrasDb = Object.fromEntries((rr.data || []).map(x => [x.event_id, x]));
     }
 
-    filaData = (allEvents || []).map(e=>{
-      const vig = notaVigente(e.event_scores);
-      const item = montarItemFila(e, vig, fontesEventoPorId, regrasDb ? (regrasDb[e.id] || null) : null);
-      if (fallbackRegras) { item.regrasOrigem = 'fallback'; item.regrasFallback = fallbackRegras; }
-      return item;
-    });
+    if (!porBlocos) { filaData = montar(allEvents, regrasDb, fallbackRegras); await lerSelos(); if (!vigente()) return; }
 
-    // Selo "IA analisada" (só master): a consulta já saiu junto com as outras; falha aqui não derruba a fila.
-    iaAnalisados = {};
-    const lblIa = document.getElementById('iaPrimeiroLabel');
-    if (lblIa) lblIa.hidden = !ehMaster;
-    if (!ehMaster) { const c = document.getElementById('iaPrimeiro'); if (c) c.checked = false; }
-    const ar = await seloIa;
-    if (ar && !ar.error) (ar.data || []).forEach(x => { if (!iaAnalisados[x.event_id]) iaAnalisados[x.event_id] = x.data_inicio; });
-    if (!escopoVigente(esc0)) return;
-
-    const estados = await estadosPosIa;
-    if (!escopoVigente(esc0)) return;
-    reavaliacoesPosIa = {};
-    if (estados && !estados.error) for (const r of estados.data || []) {
-      if (!reavaliacoesPosIa[r.event_id]) reavaliacoesPosIa[r.event_id] = r.situacao;
-    }
-
-    filaCarregando = false;
+    filaCarregando = false; filaParcial = null;
     renderFilaCarteiras();
     preencherOpcoesFiltros();
     setEstado('carregado');
-    renderFila();
+    renderFila({ suave: porBlocos });
   }catch(err){
     console.error(err);
-    if(!escopoVigente(esc0)) return;
-    mostrarErro(err && err.message ? err.message : String(err));
+    if(!vigente()) return;
+    const msg = err && err.message ? err.message : String(err);
+    if (filaParcial) { filaParcial.erro = msg; setEstado('erro', msg); renderFila({ suave: true }); }   // mantém na tela o que já chegou
+    else mostrarErro(msg);
   }
 }
 
@@ -1700,14 +1733,15 @@ function renderFilaCarteiras(){
     else semCarteira++;
   });
   if(!filaCarteiras.some(c => c.id === filaCarteiraSelecionada) && !['todas','sem_carteira'].includes(filaCarteiraSelecionada)) filaCarteiraSelecionada = null;
-  if(!filaCarteiraSelecionada) filaCarteiraSelecionada = filaCarteiras.find(c => c.ativa !== false)?.id || filaCarteiras[0]?.id || 'todas';
+  if(!filaCarteiraSelecionada) filaCarteiraSelecionada = 'todas';   // abre com assuntos na tela, mesmo se a 1ª carteira estiver vazia
   const botoes = [{id:'todas',nome:'Todas as carteiras',total:filaData.length}, ...filaCarteiras.map(c=>({id:c.id,nome:c.nome,total:porCarteira.get(c.id)||0}))];
   if(semCarteira && !filaCarregando) botoes.push({id:'sem_carteira',nome:'Sem carteira',total:semCarteira});
   nav.innerHTML = botoes.map(c=>`<button type="button" class="filaCarteiraBtn ${filaCarteiraSelecionada===c.id?'sel':''}" data-carteira="${esc(c.id)}" aria-pressed="${filaCarteiraSelecionada===c.id}"><span>${esc(c.nome)}${filaCarteiras.find(x=>x.id===c.id)?.ativa===false?' <span class="sub">(inativa)</span>':''}</span><span class="count">${filaCarregando ? '…' : c.total}</span></button>`).join('');
   nav.querySelectorAll('[data-carteira]').forEach(btn=>btn.addEventListener('click',()=>{
     filaCarteiraSelecionada = btn.dataset.carteira;
     renderFilaCarteiras();
-    if(filaCarregando) return;   // a escolha fica guardada e vale assim que os eventos chegarem
+    filaPagina = 1;
+    if(filaCarregando && !filaParcial) return;   // a escolha fica guardada e vale assim que os eventos chegarem
     preencherOpcoesFiltros();
     renderFila();
   }));
@@ -1737,6 +1771,7 @@ function limparFiltros(){
   ['fEmpresa','fMunicipio','fStatus','fPrioridade','fScoreMin','fScoreMax','fTipoEvento','fProcesso',
    'fDecisao','fSituacao','fPalavra','fFonte','fDataIni','fDataFim'].forEach(id=>document.getElementById(id).value='');
   document.getElementById('fOrdenar').value = 'entrada_desc';
+  filaPagina = 1;
   renderFila();
 }
 
@@ -1854,22 +1889,70 @@ function compararItens(a,b){
   return String(b.event.id || '').localeCompare(String(a.event.id || ''));
 }
 
-function renderFila(){
+function pintarPaginas(totalItens, paginas){
+  document.querySelectorAll('.filaPaginas').forEach(nav => {
+    nav.hidden = paginas <= 1 || filaPagina > paginas;
+    if (nav.hidden) { nav.innerHTML = ''; return; }
+    const de = (filaPagina - 1) * FILA_POR_PAGINA + 1, ate = Math.min(filaPagina * FILA_POR_PAGINA, totalItens);
+    nav.innerHTML = `<button type="button" data-pagina="${filaPagina - 1}" ${filaPagina <= 1 ? 'disabled' : ''}>← Anterior</button>`
+      + `<span>Página ${filaPagina} de ${paginas}${filaParcial ? '+' : ''} · assuntos ${de} a ${ate}</span>`
+      + `<button type="button" data-pagina="${filaPagina + 1}" ${filaPagina >= paginas ? 'disabled' : ''}>Próxima →</button>`;
+    nav.querySelectorAll('[data-pagina]').forEach(b => b.addEventListener('click', () => {
+      filaPagina = Number(b.dataset.pagina); renderFila();
+      document.getElementById('filaHeading').scrollIntoView({ block: 'start' });
+    }));
+  });
+}
+
+// Alguém está lendo um detalhe aberto ou escrevendo num cartão? Então a chegada de novos blocos não mexe nos cartões.
+function filaEmUso(wrap){
+  const a = document.activeElement;
+  return !!wrap.querySelector('details[open]') || !!(a && wrap.contains(a) && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName))
+    || [...wrap.querySelectorAll('textarea')].some(t => t.value !== t.defaultValue);
+}
+
+// Chamada por filtro (evento do navegador): volta à página 1. {suave:true}: chegou mais um bloco; só troca os cartões se a página mudou.
+function renderFila(op){
+  if(filaCarregando && !filaParcial) return;   // nada chegou ainda: mantém "Carregando…" (ou o erro) na tela
+  if(op && op.type) filaPagina = 1;
+  const suave = !!(op && op.suave);
   const wrap = document.getElementById('filaWrap');
   const escopo = itensDaCarteiraSelecionada();
   const itens = escopo.filter(passaFiltro).sort(compararItens);
   const total = escopo.length;
+  const paginas = Math.max(1, Math.ceil(itens.length / FILA_POR_PAGINA));
+  // Recarga no meio da lista (ex.: marcar checklist na página 5): guarda a página até os blocos dela chegarem.
+  const esperandoPagina = filaPagina > paginas && !!filaParcial && !filaParcial.erro;
+  if(!esperandoPagina) filaPagina = Math.min(Math.max(1, filaPagina), paginas);
+  const visiveis = itens.slice((filaPagina - 1) * FILA_POR_PAGINA, filaPagina * FILA_POR_PAGINA);
   const motivosFallback = [...new Set(escopo.filter(i => i.regrasOrigem === 'fallback').map(i => i.regrasFallback))];
   const avisoFallback = motivosFallback.length ? ' · classificação local para evitar timeout da consulta editorial (' + motivosFallback.map(m => m === 'volume' ? 'fila grande' : 'tempo excedido').join(', ') + ')' : '';
-  document.getElementById('filterSummary').textContent = `${itens.length} de ${total} assunto(s)` + avisoFallback
-    + (escopo.some(i => i.regrasOrigem === 'transicao') ? ' · regras da fila em MODO DE TRANSIÇÃO (o banco ainda não tem as regras)' : '');
+  const andamento = !filaParcial ? '' : filaParcial.erro
+    ? ` · carregamento interrompido em ${filaData.length} de ${filaParcial.total}: clique em Atualizar (${filaParcial.erro})`
+    : ` · carregando ${filaData.length} de ${filaParcial.total}; os filtros valem para o que já chegou`;
+  const resumo = document.getElementById('filterSummary');
+  resumo.textContent = `${itens.length} de ${total} assunto(s)` + avisoFallback
+    + (escopo.some(i => i.regrasOrigem === 'transicao') ? ' · regras da fila em MODO DE TRANSIÇÃO (o banco ainda não tem as regras)' : '') + andamento;
+  pintarPaginas(itens.length, paginas);
 
-  if(itens.length===0){
-    wrap.innerHTML = '<div class="empty">Nenhum assunto corresponde aos filtros selecionados.</div>';
+  const ids = visiveis.map(i => i.event.id).join();
+  if(suave && ids && ids === filaIdsNaTela) return;
+  if(suave && filaIdsNaTela && filaEmUso(wrap)){
+    const b = document.createElement('button');
+    b.type = 'button'; b.textContent = 'A lista mudou: atualizar cartões'; b.addEventListener('click', () => renderFila());
+    resumo.append(' · ', b);
+    return;
+  }
+  filaIdsNaTela = ids;
+
+  if(visiveis.length===0){
+    wrap.innerHTML = esperandoPagina ? `<div class="empty">Carregando a página ${filaPagina}…</div>` : filaParcial && !filaParcial.erro
+      ? '<div class="empty">Nenhum assunto por enquanto. Ainda carregando o restante da fila…</div>'
+      : '<div class="empty">Nenhum assunto corresponde aos filtros selecionados.</div>';
     return;
   }
 
-  wrap.innerHTML = itens.map(cardHTML).join('');
+  wrap.innerHTML = visiveis.map(cardHTML).join('');
 
   wrap.querySelectorAll('[data-action]').forEach(btn=>{
     btn.addEventListener('click', ()=> atualizarStatus(btn.dataset.id, btn.dataset.action));
