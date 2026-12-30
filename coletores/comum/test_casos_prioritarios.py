@@ -1,5 +1,6 @@
 """Casos prioritários: novidade entra uma vez, no topo; o já conhecido não entra; nada existente é alterado; fonte estranha falha."""
 import copy, json, os, sys, unittest
+from datetime import date
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import casos_prioritarios as cp  # noqa: E402
@@ -81,6 +82,74 @@ class TestGravacao(unittest.TestCase):
         sb = banco()
         t = cp.executar(sb, self.cfg, E1, "homologacao", [], ["ANM: fora do ar"])
         self.assertEqual((t["erros"], sb.linhas("execucoes")[0]["status_final"]), (1, "falha"))
+
+
+def pagina_aud(*linhas, total=None):
+    n = len(linhas)
+    return f"<div class='summary'>A exibir <b>1-{n}</b> de <b>{total or n}</b> itens.</div><table>" + "".join(linhas) + "</table>"
+
+
+def aud(proc, sit="Audiência Solicitada", classe="classe 6", pub="01/10/2026", id=1):
+    return f'<tr data-key="{id}">' + "".join(f"<td>{c}</td>" for c in ("URA", "VALE S.A.", "33.592.510/0164-09", proc, "A-05-03-7", pub, classe, sit, "20/11/2026")) + f'<td><a href="/licenciamento/site/view-audiencia?id={id}">Ver</a></td></tr>'
+
+
+TCE = """<h2><span class="data-noticia-internas">15/12/2026 - </span><a href="/a.html/Noticia/1">Falta de estudo motiva suspensão de exploração</a></h2><a href="/a.html/Noticia/1">projeto de terras raras em Caldas</a>
+<h2><span class="data-noticia-internas">16/12/2026 - </span><a href="/b.html/Noticia/2">Sempre um Papo com mineiros</a></h2><a href="/b.html/Noticia/2">evento cultural no auditório</a>
+<h2><span class="data-noticia-internas">17/12/2026 - </span><a href="/c.html/Noticia/3">TCE decide sobre barragem em Conceição do Mato Dentro</a></h2>
+<h2><span class="data-noticia-internas">01/12/2026 - </span><a href="/d.html/Noticia/4">Barragem antiga</a></h2>"""
+FEED = """<?xml version="1.0"?><rss version="2.0"><channel>%s</channel></rss>"""
+ITEM = "<item><title>%s</title><link>https://nacab.org.br/%s/</link><pubDate>%s</pubDate><description>%s</description></item>"
+
+
+class TestVigias(unittest.TestCase):
+    V, T = CFG["vigias"]
+
+    def test_licenciamento_de_qualquer_empresa_menos_o_que_ja_e_caso_e_o_antigo(self):
+        html = pagina_aud(aud("53729/2026/_/_"), aud("02335/2024/_/_", id=2), aud("9/2019/_/_", pub="01/10/2019", id=3))
+        v = {**self.V, "semad_grandes": {**self.V["semad_grandes"], "classes": ["classe 6"]}}
+        r = cp.ler_vigia_semad(v, CASOS, lambda *_: html, "audiencia", date(2027, 1, 5))
+        self.assertEqual([(a.caso, a.processo, a.quem) for a in r], [("vigia-licenciamentos", "53729/2026", "VALE S.A.")])
+        cheio = cp.completar_audiencia(r[0], lambda *_: "<th>Município(s) do Empreendimento</th><td>Itabira</td>")
+        self.assertEqual(cp.titulo(v, [cheio]), "VALE S.A. em Itabira: Audiência pública do licenciamento: Audiência Solicitada")
+
+    def test_semad_sem_filtro_falha(self):
+        for html in ("<p>erro</p>", pagina_aud(aud("1/2026", classe="classe 2"))):
+            with self.assertRaises(cp.FonteMudou):
+                cp.ler_vigia_semad(self.V, CASOS, lambda *_: html, "audiencia", date(2027, 1, 5))
+
+    def test_janeiro_sem_decisao_no_ano_nao_e_falha(self):
+        self.assertEqual(cp.ler_vigia_semad(self.V, CASOS, lambda *_: "Não foram encontrados resultados", "licenca", date(2027, 3, 1)), [])
+
+    def test_tribunal_de_contas(self):
+        r = cp.ler_tce(self.T, CASOS, lambda *_: TCE)
+        self.assertEqual([(a.caso, a.data) for a in r], [("vigia-tribunal-de-contas", "2026-12-15"), ("alteamento-minas-rio", "2026-12-17")])
+        with self.assertRaises(cp.FonteMudou):
+            cp.ler_tce(self.T, CASOS, lambda *_: "Untrusted Connection")
+
+    def test_assessoria_so_o_que_fala_do_licenciamento_e_depois_do_inicio(self):
+        feed = FEED % "".join((ITEM % ("Incra visita quilombo", "a", "Mon, 04 Jan 2027 10:00:00 +0000", "Conceição do Mato Dentro, alteamento"),
+                               ITEM % ("Capela reaberta", "b", "Mon, 04 Jan 2027 10:00:00 +0000", "Conceição do Mato Dentro"),
+                               ITEM % ("TJMG decide alteamento", "c", "Mon, 21 Dec 2026 10:00:00 +0000", "Conceição do Mato Dentro")))
+        self.assertEqual([(a.caso, a.url) for a in cp.ler_assessoria(CASOS, lambda *_: feed)], [("alteamento-minas-rio", "https://nacab.org.br/a/")])
+
+    def test_vigia_entra_como_a_apurar_sem_topo_na_carteira_certa(self):
+        cfg = {**copy.deepcopy(CFG), "vigias": [{**v, "ativo": True} for v in CFG["vigias"]]}
+        sb = banco()
+        sb.tabelas["carteiras"].append({"id": "c5", "nome": "5 · Fiscalização e justiça", "empresa_id": E1, "ativa": True})
+        t = cp.executar(sb, cfg, E1, "homologacao", cp.ler_tce(self.T, [], lambda *_: TCE)[:1], [], ["Nacab: fora do ar"])
+        e = sb.linhas("events")[-1]
+        self.assertEqual((t["novos"], e["carteira_id"], e["status_enriquecimento"][:9], e["empresa"]), (1, "c5", "A apurar:", None))
+        self.assertEqual(sb.linhas("execucoes")[0]["status_final"], "concluída")      # leitura complementar fora do ar não reprova a rodada
+
+    def test_desligados_nao_leem_nada_a_mais(self):
+        lidos = []
+
+        class A:
+            def get(self, url, params=None):
+                lidos.append(url)
+                raise RuntimeError("x")
+        cp.ler_tudo({**CFG, "vigias": [{**v, "ativo": False} for v in CFG["vigias"]]}, A())
+        self.assertFalse([u for u in lidos if "tce.mg" in u])
 
 
 class TestConfiguracao(unittest.TestCase):
