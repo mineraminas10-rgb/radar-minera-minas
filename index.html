@@ -136,6 +136,10 @@
   .st-publicado{background:#d7f3ef;color:#0d7266;}
   .st-arquivado{background:#e7e9ee;color:#5a6479;}
   .st-descartado{background:#fbdcdb;color:#b3241b;text-decoration:line-through;}
+  .dlgMotivo{width:min(440px,calc(100vw - 32px));border:1px solid var(--border);border-radius:10px;background:var(--surface);color:var(--text);padding:18px;}
+  .dlgMotivo::backdrop{background:rgba(20,28,45,.45);}
+  .dlgMotivo h3{margin:0 0 10px;font-size:16px;} .dlgMotivo fieldset{border:0;padding:0;margin:0 0 12px;} .dlgMotivo fieldset label{display:block;padding:5px 0;font-size:13px;cursor:pointer;}
+  .dlgMotivo textarea{width:100%;box-sizing:border-box;margin:6px 0 12px;padding:8px;border:1px solid var(--border);border-radius:6px;background:var(--surface2);color:var(--text);font:inherit;}
   .empty{color:var(--muted);padding:30px;text-align:center;font-size:13px;}
 
   /* Fila organizada por carteira */
@@ -2017,6 +2021,7 @@ function cardHTML(item){
     ${podeOperar ? `<div class="actions">
       <button class="ok" data-action="pronto_para_publicar" data-id="${e.id}"${btnBloq(bloqPronto)}>Pronto p/ publicar${btnMotivo(bloqPronto)}</button>
       <button data-action="publicado" data-id="${e.id}"${btnBloq(bloqPub)}>Marcar publicado${btnMotivo(bloqPub)}</button>
+      ${['novo','pendente','pronto_para_publicar'].includes(e.status_editorial) ? `<button data-action="em_apuracao" data-id="${e.id}">Mandar para apuração</button>` : ''}
       <button class="danger" data-action="descartado" data-id="${e.id}">Descartar</button>
     </div>` : ''}
   </div>`;
@@ -2078,12 +2083,60 @@ async function atualizarChecklist(chk){
   }
 }
 
+// Motivos que fazem sentido em cada decisão, do mais comum ao menos comum. Os nomes vêm do banco.
+const MOTIVOS_POR_DECISAO = {
+  pronto_para_publicar: ['atende','enfoque','outro'],
+  em_apuracao: ['falta_apurar','fonte_insuficiente','dado_incorreto','outro'],
+  descartado: ['sem_novidade','sem_relevancia','fora_do_tema','fato_repetido','fonte_insuficiente','etapa_trocada','dado_incorreto','fragmento_de_tabela','prioridade','outro'],
+};
+let motivosCache = null;
+async function motivosEditoriais(){
+  if(motivosCache) return motivosCache;
+  const { data, error } = await sb.rpc('motivos_editoriais');
+  if(error || !Array.isArray(data) || !data.length) return null;
+  return (motivosCache = data);
+}
+function pedirMotivo(novoStatus, motivos){
+  const titulo = { pronto_para_publicar:'Por que aprovar?', em_apuracao:'O que falta apurar?', descartado:'Por que descartar?' }[novoStatus];
+  const lista = MOTIVOS_POR_DECISAO[novoStatus].map(c => motivos.find(m => m.codigo === c)).filter(Boolean);
+  const d = document.createElement('dialog');
+  d.className = 'dlgMotivo'; d.setAttribute('aria-labelledby','dlgMotivoTit');
+  d.innerHTML = `<form method="dialog"><h3 id="dlgMotivoTit">${esc(titulo)}</h3>
+    <fieldset><legend class="sub">Motivo</legend>${lista.map(m => `<label><input type="radio" name="motivo" value="${esc(m.codigo)}" required> ${esc(m.nome)}</label>`).join('')}</fieldset>
+    <label class="sub" for="dlgMotivoTxt">Em uma frase, para os agentes aprenderem com o caso</label>
+    <textarea id="dlgMotivoTxt" rows="3" maxlength="600" required></textarea>
+    <div class="actions"><button type="submit" value="ok">Registrar decisão</button><button type="button" class="cancelar">Cancelar</button></div></form>`;
+  document.body.appendChild(d);
+  return new Promise(resolve => {
+    const txt = d.querySelector('textarea');
+    txt.addEventListener('input', () => txt.setCustomValidity(txt.value.trim() ? '' : 'Escreva o motivo.'));
+    d.querySelector('.cancelar').addEventListener('click', () => d.close());
+    d.addEventListener('close', () => {
+      const m = d.querySelector('input[name=motivo]:checked');
+      d.remove(); resolve(d.returnValue === 'ok' && m && txt.value.trim() ? { motivo: m.value, texto: txt.value.trim() } : null);
+    });
+    d.showModal();
+  });
+}
+
 async function atualizarStatus(eventId, novoStatus){
   if(!exigirPermissao('editorial')) return;
   if(novoStatus==='pronto_para_publicar' || novoStatus==='publicado'){
     const it = filaData.find(x => x.event.id === eventId);
     const bloq = it ? bloqueiosPublicacao(it, novoStatus) : [];
     if(bloq.length){ alert('Não é possível avançar: ' + bloq.join('; ') + '.'); return; }
+  }
+  // Decisão com motivo (RAD-104). Se o banco ainda não tem a lista de motivos, segue o caminho anterior.
+  if(MOTIVOS_POR_DECISAO[novoStatus]){
+    const motivos = await motivosEditoriais();
+    if(motivos){
+      const r = await pedirMotivo(novoStatus, motivos);
+      if(!r) return;
+      const { error } = await sb.rpc('decisao_editorial_registrar', { p_evento: eventId, p_status: novoStatus, p_motivo: r.motivo, p_texto: r.texto });
+      if(error){ alert('Não consegui registrar a decisão: ' + (/nada_mudou/.test(error.message) ? MSG_SEM_PERMISSAO : error.message)); return; }
+      const it = filaData.find(x => x.event.id === eventId); if(it) it.event.status_editorial = novoStatus; renderFila();
+      return;
+    }
   }
   if(novoStatus==='descartado' && !confirm('Descartar este assunto? Ele some da fila padrão (continua no banco, com o histórico).')) return;
   // .select('id'): com RLS, UPDATE sem permissão NÃO dá erro — só afeta 0 linhas. Conferimos.

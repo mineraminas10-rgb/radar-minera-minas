@@ -58,6 +58,9 @@ def preparar(pg, total=6, eleg=4, ativa=True, resp=None, nocart=False, execcart=
     pg.evaluate(SETUP, dict(total=total, eleg=eleg, ativa=ativa, nocart=nocart, execCart=execcart))
     pg.evaluate("adminPiloto()"); pg.wait_for_selector('#pilRodar', timeout=5000)
 
+def marcar(pg):   # nada vem marcado: a pessoa escolhe os eventos
+    pg.evaluate("document.querySelectorAll('input[data-pil]:not(:disabled)').forEach(i=>{ if(!i.checked) i.click(); })")
+
 def confirmar(pg):
     pg.check('#pilOk'); pg.fill('#pilDigite', 'CONFIRMO')
 
@@ -68,33 +71,34 @@ def test_so_elegiveis_selecionaveis_e_default():
         br, pg = abrir(p); preparar(pg, total=6, eleg=4)
         habil = pg.evaluate("[...document.querySelectorAll('input[data-pil]')].filter(i=>!i.disabled).length")
         marc = pg.evaluate("[...document.querySelectorAll('input[data-pil]')].filter(i=>i.checked).length")
-        assert habil == 4 and marc == 4
+        assert habil == 4 and marc == 0
+        marcar(pg)
         assert pg.evaluate("document.getElementById('pilRodar').disabled") is True   # exige CONFIRMO
-        confirmar(pg); pg.wait_for_timeout(50)
+        marcar(pg); confirmar(pg); pg.wait_for_timeout(50)
         assert pg.evaluate("document.getElementById('pilRodar').disabled") is False
         br.close()
 
-def test_teto_de_seis_e_um_por_caso_sem_texto_do_navegador():
+def test_teto_do_lote_e_um_por_caso_sem_texto_do_navegador():
     with sync_playwright() as p:
-        br, pg = abrir(p); preparar(pg, total=9, eleg=9)
+        br, pg = abrir(p); preparar(pg, total=103, eleg=103); marcar(pg)
         marc = pg.evaluate("[...document.querySelectorAll('input[data-pil]')].filter(i=>i.checked).length")
-        assert marc == 6
-        # tentar marcar um 7º: o painel recusa
+        assert marc == 100      # PILOTO_MAX, igual a LIMITE_MAX_LOTE no servidor
+        # tentar marcar o 101º: o painel recusa
         pg.evaluate("(()=>{const i=[...document.querySelectorAll('input[data-pil]')].find(x=>!x.checked&&!x.disabled); i.click();})()")
-        assert pg.evaluate("[...document.querySelectorAll('input[data-pil]')].filter(i=>i.checked).length") == 6
-        confirmar(pg); pg.click('#pilRodar'); pg.wait_for_selector('#pilConferencia', timeout=5000); pg.wait_for_timeout(400)
-        cs = execs(pg)
-        assert len(cs) == 6 and len({c['body']['event_id'] for c in cs}) == 6
+        assert pg.evaluate("[...document.querySelectorAll('input[data-pil]')].filter(i=>i.checked).length") == 100
+        pg.fill('#pilLimite', '100'); limite = pg.input_value('#pilLimite'); confirmar(pg); pg.click('#pilRodar'); pg.wait_for_selector('#pilConferencia', timeout=5000); pg.wait_for_timeout(400)
+        cs = execs(pg); prompts = pg.evaluate("Object.values(PILOTO_PROMPT)")      # versão vigente no site
+        assert len(cs) == 100 and len({c['body']['event_id'] for c in cs}) == 100
         for c in cs:
             b = c['body']
-            assert b['operacao'] == 'analise_editorial' and b['usar_api_real'] is True and b['limite_ia'] == 6 and b['reasoning_effort'] == 'none'
-            assert 'payload' not in b and 'pre_ia' not in b and b['prompt'].endswith('_ANALISE_EDITORIAL_V2')
+            assert b['operacao'] == 'analise_editorial' and b['usar_api_real'] is True and b['limite_ia'] == int(limite) and b['reasoning_effort'] == 'none'
+            assert 'payload' not in b and 'pre_ia' not in b and b['prompt'] in prompts
         br.close()
 
 def test_usar_api_real_desmarcado_zero_pagas():
     with sync_playwright() as p:
         br, pg = abrir(p); preparar(pg, eleg=4)
-        pg.uncheck('#pilReal'); confirmar(pg)
+        pg.uncheck('#pilReal'); marcar(pg); confirmar(pg)
         assert 'Atenção' not in pg.inner_text('#pilPlano') and '0 chamada(s) paga(s)' in pg.inner_text('#pilPlano')
         pg.click('#pilRodar'); pg.wait_for_timeout(600)
         assert all(c['body']['usar_api_real'] is False for c in execs(pg))
@@ -103,7 +107,7 @@ def test_usar_api_real_desmarcado_zero_pagas():
 def test_limite_ia_respeitado_no_cliente_tambem():
     with sync_playwright() as p:
         br, pg = abrir(p); preparar(pg, eleg=4)
-        pg.fill('#pilLimite', '2'); confirmar(pg); pg.click('#pilRodar'); pg.wait_for_timeout(700)
+        pg.fill('#pilLimite', '2'); marcar(pg); confirmar(pg); pg.click('#pilRodar'); pg.wait_for_timeout(700)
         assert len(execs(pg)) == 2 and all(c['body']['limite_ia'] == 2 for c in execs(pg))
         br.close()
 
@@ -111,7 +115,7 @@ def test_erro_fatal_interrompe_sem_nova_tentativa():
     resp = "(b)=>({data:null,error:{message:'x',context:{json:async()=>({ok:false,code:'api_pausada',message:'A API está pausada.'})}}})"
     with sync_playwright() as p:
         br, pg = abrir(p); preparar(pg, eleg=4, resp=resp)
-        confirmar(pg); pg.click('#pilRodar'); pg.wait_for_timeout(700)
+        marcar(pg); confirmar(pg); pg.click('#pilRodar'); pg.wait_for_timeout(700)
         assert len(execs(pg)) == 1                       # parou na primeira e não repetiu
         assert 'interrompida' in pg.inner_text('#pilResultado')
         br.close()
@@ -120,7 +124,7 @@ def test_resposta_invalida_conta_como_chamada_e_nao_repete():
     resp = "(b)=>({data:null,error:{message:'x',context:{json:async()=>({ok:false,code:'resposta_invalida',message:'inválida',erros:['fato_confirmado_sem_citacao'],execucao_id:'e-'+b.event_id,chamou_provider:true,uso:{total_tokens:10},custo_estimado_usd:0.001})}}})"
     with sync_playwright() as p:
         br, pg = abrir(p); preparar(pg, eleg=4, resp=resp)
-        confirmar(pg); pg.click('#pilRodar'); pg.wait_for_timeout(900)
+        marcar(pg); confirmar(pg); pg.click('#pilRodar'); pg.wait_for_timeout(900)
         assert len(execs(pg)) == 4                       # um por caso, nenhum retry, não é erro fatal
         assert 'Chamadas reais: <b>4</b>' in pg.evaluate("document.getElementById('pilResultado').innerHTML")
         br.close()
@@ -128,7 +132,7 @@ def test_resposta_invalida_conta_como_chamada_e_nao_repete():
 def test_api_pausada_bloqueia_execucao():
     with sync_playwright() as p:
         br, pg = abrir(p); preparar(pg, eleg=4, ativa=False)
-        confirmar(pg); pg.wait_for_timeout(50)
+        marcar(pg); confirmar(pg); pg.wait_for_timeout(50)
         assert pg.evaluate("document.getElementById('pilRodar').disabled") is True
         br.close()
 
@@ -153,14 +157,14 @@ def test_evento_sem_carteira_usa_a_da_execucao():
         br, pg = abrir(p); preparar(pg, eleg=4, nocart=True, execcart=True)
         assert pg.evaluate("[...document.querySelectorAll('input[data-pil]')].filter(i=>!i.disabled).length") == 4
         assert pg.input_value('#pilCarteira') == CART             # carteira da execução vira o padrão
-        confirmar(pg); pg.click('#pilRodar'); pg.wait_for_timeout(700)
+        marcar(pg); confirmar(pg); pg.click('#pilRodar'); pg.wait_for_timeout(700)
         assert all(c['body']['carteira_id'] == CART for c in execs(pg)) and len(execs(pg)) == 4
         br.close()
 
 def test_evento_e_execucao_sem_carteira_exige_escolha():
     with sync_playwright() as p:
         br, pg = abrir(p); preparar(pg, eleg=2, nocart=True, execcart=False)
-        confirmar(pg); pg.wait_for_timeout(50)
+        marcar(pg); confirmar(pg); pg.wait_for_timeout(50)
         assert pg.evaluate("document.getElementById('pilRodar').disabled") is True
         assert 'Selecione a carteira' in pg.inner_text('#pilPlano')
         pg.select_option('#pilCarteira', CART); pg.wait_for_timeout(50)
