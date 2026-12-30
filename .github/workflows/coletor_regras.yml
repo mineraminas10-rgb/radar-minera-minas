@@ -1,17 +1,18 @@
-name: Coletor por regras das carteiras (homologação, só manual)
+name: Coletor por regras das carteiras
 
 # Lê no Supabase as empresas, carteiras, regras e fontes habilitadas e roda uma cópia por captura (não por regra:
 # a mesma leitura serve a todas as regras que a usam). Ver coletores/comum/orquestrador.py.
 #
 # NÃO substitui a rodada diária (radar_diario.yml), que continua pelas cartas em arquivo. Para gravar de verdade são
 # necessárias as duas coisas: simular = nao E a variável do repositório RADAR_REGRAS_ORIGEM = supabase.
-# Voltar atrás: apagar a variável (ou pôr `carta`). SEM AGENDAMENTO. Nenhuma chamada de IA.
+# Voltar atrás: apagar a variável (ou pôr `carta`). Nenhuma chamada de IA.
 #
-# Agenda (rondas de 9h e 19h de Brasília e as demais): DESLIGADA. Só ligar depois da homologação, tirando os # abaixo.
-# De hora em hora o planejador roda e só passa adiante a regra cuja ronda está aberta; sem ronda aberta, nada coleta.
-#   schedule:
-#     - cron: '5 9-23 * * *'      # 06h05 a 20h05 em Brasília
+# Agenda (rondas de cada regra): DESLIGADA enquanto a variável RADAR_REGRAS_AGENDA não for `ligada`. O horário abaixo
+# dispara, vê que está desligada e não faz nada. Ligada, de hora em hora só passa a regra homologada e ativa cuja ronda
+# está aberta; regra em rascunho nunca entra pela agenda. Precisa também de RADAR_REGRAS_ORIGEM = supabase.
 on:
+  schedule:
+    - cron: '5 10-23 * * *'     # 07h05 a 20h05 em Brasília, depois da rodada diária das 6h
   workflow_dispatch:
     inputs:
       empresas:
@@ -44,7 +45,8 @@ on:
         default: 'homologacao'
 
 concurrency:
-  group: radar-diario   # nunca ao mesmo tempo que a rodada diária
+  # nunca ao mesmo tempo que a rodada diária; com a agenda desligada, nem entra nessa fila
+  group: ${{ github.event_name == 'schedule' && vars.RADAR_REGRAS_AGENDA != 'ligada' && format('regras-desligadas-{0}', github.run_id) || 'radar-diario' }}
   cancel-in-progress: false
 
 env:
@@ -59,6 +61,7 @@ env:
 
 jobs:
   planejar:
+    if: ${{ github.event_name != 'schedule' || (vars.RADAR_REGRAS_AGENDA == 'ligada' && vars.RADAR_REGRAS_ORIGEM == 'supabase') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     outputs:
@@ -106,6 +109,6 @@ jobs:
       - name: Rodar a captura e as regras que a usam
         env:
           CAPTURA: ${{ matrix.captura }}
-          AMBIENTE: ${{ inputs.ambiente }}
-          SIMULAR: ${{ inputs.simular == 'nao' && inputs.incluir_em_homologacao == 'nao' && '--ambiente' || '--simular --ambiente' }}
+          AMBIENTE: ${{ inputs.ambiente || 'piloto' }}
+          SIMULAR: ${{ (github.event_name == 'schedule' || (inputs.simular == 'nao' && inputs.incluir_em_homologacao == 'nao')) && '--ambiente' || '--simular --ambiente' }}
         run: python coletores/coletor.py rodar-regras --empresas "$EMPRESAS" --captura "$CAPTURA" $EXTRA $DATA $SIMULAR "$AMBIENTE"

@@ -5,6 +5,8 @@ name: Rodada diária - cartas, coletores e IA assistida (sem custo)
 #   2. coletor único (coletor.yml), uma cópia por empresa x carta que roda hoje, em paralelo (hoje só Minera Minas).
 #      O que roda, em que dias e com quais parâmetros vem da seção `execucao` de cada carta;
 #   3. IA assistida SÓ PREPARA: confere a versão do prompt e lista a fila elegível, sem chamada paga e sem gravar.
+#   4. produção automática: do fato novo ao pré-release para o editor. DESLIGADA até a variável RADAR_PRODUCAO = ligada;
+#      mesmo ligada, cada carteira tem a própria chave no banco (carteira_autonomia) e o próprio teto de gasto.
 #
 # HORÁRIO: 06h de Brasília (09:00 UTC; o Brasil não tem horário de verão desde 2019), uma vez por dia.
 # Agendamento LIGADO em 14/12/2026, depois de duas rodadas manuais de piloto. No horário, o ambiente é 'piloto'.
@@ -118,3 +120,31 @@ jobs:
           name: fila-ia-${{ matrix.empresa }}
           path: fila_ia_${{ matrix.empresa }}.json
           if-no-files-found: ignore
+
+  producao_automatica:
+    # Depois da coleta, mesmo que uma carta falhe: o que entrou bem segue, e a falha vira aviso agrupado.
+    needs: [validar_cartas, coletar, ia_assistida_preparar]
+    if: ${{ always() && vars.RADAR_PRODUCAO == 'ligada' && needs.validar_cartas.result == 'success' && needs.ia_assistida_preparar.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        empresa: [MINERAMINAS]   # empresa nova: criar RADAR_EMPRESA_ID_<EMPRESA> e acrescentar aqui
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Instalar dependências
+        run: pip install -r coletores/m8_acidentes/requirements.txt
+      - name: Testes da produção
+        working-directory: coletores/comum
+        run: python -m unittest test_producao_diaria.py -v
+      - name: Planejar, produzir e conferir problemas
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          RADAR_EMPRESA_ID: ${{ vars[format('RADAR_EMPRESA_ID_{0}', matrix.empresa)] }}
+          RADAR_EMPRESA_NOME: ${{ matrix.empresa }}
+        run: python coletores/comum/producao_diaria.py

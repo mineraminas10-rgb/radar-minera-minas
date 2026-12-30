@@ -80,10 +80,10 @@ function desenhar() {
       <p class="sub">${i.eventos_sem_tema} de ${i.eventos_janela} fatos da janela não se encaixam em nenhum tema.</p>` : '<p class="sub">Nenhum tema cadastrado.</p>'}
     ${e.temas.some(t => t.situacao === 'suspenso') ? '<p class="sub">Suspensos: ' + e.temas.filter(t => t.situacao === 'suspenso').map(t => dono ? `<button class="smallBtn" type="button" data-tema="${esc(t.id)}">${esc(t.nome)}</button>` : esc(t.nome)).join(' ') + '</p>' : ''}
     ${i.fontes.length ? `<h4>Fontes</h4><div style="overflow-x:auto"><table class="miniTable"><thead><tr><th>Fonte</th><th>Fatos</th><th>Participação</th><th>Última leitura</th></tr></thead><tbody>${i.fontes.map(f => `<tr><td>${esc(f.nome)}${f.ativa ? '' : ' <span class="badge">inativa</span>'}</td><td>${f.eventos_janela}</td><td>${f.participacao}%</td><td>${esc(quando(f.ultima_leitura) + (f.ultima_situacao ? ' (' + f.ultima_situacao + ')' : ''))}</td></tr>`).join('')}</tbody></table></div>` : ''}
-    <div class="actions" style="margin-top:10px"><button class="smallBtn" type="button" data-g="acervo">Ver acervo que pode virar matéria</button> <button class="smallBtn" type="button" data-g="dossies">Ver enriquecimento pendente</button> <button class="smallBtn" type="button" data-g="ia">IA da carteira</button>
+    <div class="actions" style="margin-top:10px"><button class="smallBtn" type="button" data-g="acervo">Ver acervo que pode virar matéria</button> <button class="smallBtn" type="button" data-g="dossies">Ver enriquecimento pendente</button> <button class="smallBtn" type="button" data-g="ia">IA da carteira</button> <button class="smallBtn" type="button" data-g="operacao">Operação automática</button>
       ${dono ? '<button class="smallBtn" type="button" data-g="metas">Alterar metas</button> <button class="smallBtn" type="button" data-g="tema">+ Novo tema</button>' : ''}</div>
     <div id="gestaoArea"></div>`;
-  const area = $('gestaoArea'), faz = { acervo, dossies, metas, registrar, registros, ia: a => ia(a), tema: a => tema(a, null) };
+  const area = $('gestaoArea'), faz = { acervo, dossies, metas, registrar, registros, ia: a => ia(a), operacao, tema: a => tema(a, null) };
   const rodar = f => Promise.resolve().then(f).catch(x => { area.innerHTML = '<div class="regraErro">' + esc(x.message || String(x)) + '</div>'; });
   corpo.querySelectorAll('[data-g]').forEach(b => { b.onclick = () => rodar(() => faz[b.dataset.g](area)); });
   corpo.querySelectorAll('[data-tema]').forEach(b => { b.onclick = () => rodar(() => tema(area, e.temas.find(t => t.id === b.dataset.tema))); });
@@ -170,6 +170,43 @@ function tema(area, t) {
 // IA da carteira: janelas de atualidade e texto do prompt, um registro por módulo, versionado. Nada aqui chama IA.
 const CLASSE = [['fato_novo', 'Fato novo'], ['desdobramento', 'Desdobramento'], ['historico', 'Histórico']];
 const PARTE = [['orientacao', 'Orientação do módulo'], ['abordagem', 'Como escrever título, subtítulo e pré-release'], ['criterios', 'Critérios de relevância e de gatilho']];
+// Operação automática: a chave da carteira, o que falta para ligar, a simulação e os números. Só o master altera.
+const MODO = { desligado: 'desligada', simulacao: 'em simulação: mostra o que faria, sem escrever nem chamar IA', piloto: 'em piloto: gera pré-release para o editor' };
+const QUEM = { texto_simples: 'texto com os dados oficiais, sem IA', ia: 'IA', especialista: 'especialista', pessoa: 'decisão de uma pessoa' };
+const FORA = { anterior_a_ativacao: 'gravado antes da ativação', ja_decidido: 'o editor já decidiu', dispensado_pela_revisao: 'dispensado na revisão', ja_tem_tarefa: 'já está na fila', fora_da_carteira: 'de outra carteira', sem_prova: 'sem prova', sem_fonte: 'sem endereço oficial',
+  com_ressalva: 'com ressalva do editor', sem_data: 'sem data', ato_antigo: 'ato antigo', duplicado: 'repetido', sem_nota: 'sem nota', fato_incompleto: 'sem titular ou ato identificado', faixa_d_so_com_pessoa: 'faixa D: só uma pessoa pede', abaixo_da_prioridade: 'abaixo da prioridade', ja_tem_texto: 'já tem texto', ia_em_andamento: 'IA em andamento', ja_analisado_pela_ia: 'já analisado pela IA', limite_do_dia: 'passou do limite do dia' };
+const LIMITES = [['max_tarefas_dia', 'Tarefas por dia', 0, 200, 10], ['max_ia_dia', 'Chamadas de IA por dia', 0, 100, 5], ['max_falhas_seguidas', 'Parar depois de falhas seguidas', 1, 50, 3], ['max_rejeicao_pct', 'Parar se o editor recusar (%)', 1, 100, 50], ['min_avaliadas', 'Contar a recusa a partir de (matérias)', 1, 200, 10]];
+const contagem = (d, nomes) => Object.entries(d || {}).sort((a, b) => b[1] - a[1]).map(([k, n]) => `<li>${n}: ${esc(nomes[k] || k)}</li>`).join('');
+async function operacao(area) {
+  const eu = e; area.innerHTML = '<p class="sub">Procurando…</p>';
+  const [rp, rc, ri] = await Promise.all([sb.rpc('producao_prontidao', { p_carteira: eu.carteira.id }),
+    sb.from('carteira_autonomia').select('*').eq('carteira_id', eu.carteira.id).eq('vigente', true).limit(1), sb.rpc('operacao_indicadores', { p_empresa: clienteSelecionado, p_dias: 7 })]);
+  if (!vigente(eu)) return;
+  if (rp.error) { if (!falta(rp.error)) throw rp.error; area.innerHTML = '<p class="sub">A operação automática ainda não foi instalada neste banco (migração 20270102 pendente).</p>'; return; }
+  const pr = rp.data, c = (rc.data || [])[0] || {}, n = ((ri.data && ri.data.carteiras) || []).find(x => x.carteira_id === eu.carteira.id), casos = (ri.data && ri.data.incidentes_abertos) || [], dono = master();
+  area.innerHTML = `<div class="regraForm"><h4>Operação automática de ${esc(eu.carteira.nome)}</h4><p>Agora: <strong>${esc(MODO[pr.modo_atual] || pr.modo_atual)}</strong>. Nada é publicado sozinho.</p>
+    <h4>O que falta</h4><ul style="margin:6px 0;padding-left:18px">${pr.itens.map(x => `<li>${x.ok ? '✓' : '○'} ${esc(x.item)}${x.detalhe ? ' <span class="sub">' + esc(x.detalhe) + '</span>' : ''}${x.ok || x.para !== 'piloto' ? '' : ' <span class="sub">(só para o piloto)</span>'}</li>`).join('')}</ul>
+    ${n ? `<h4>Últimos 7 dias</h4><div style="display:flex;flex-wrap:wrap;gap:10px">${cartao(n.producao.entregues_ao_editor, 'entregues ao editor', n.producao.sem_ia + ' sem IA, ' + n.producao.com_ia + ' com IA')}
+      ${cartao(n.aproveitamento.aceitas, 'aceitas', n.aproveitamento.descartadas + ' descartadas, ' + n.aproveitamento.sem_decisao + ' sem decisão')}${cartao(n.producao.esperando_pessoa, 'esperam uma pessoa', n.especialistas.pedidos + ' pedidos a especialista')}
+      ${cartao(n.ia.chamadas, 'chamadas de IA', n.ia.tokens + ' tokens' + (n.ia.custo_usd === undefined ? '' : ', US$ ' + Number(n.ia.custo_usd).toFixed(4)))}${cartao(n.coleta.duplicatas_evitadas, 'repetidos evitados', n.coleta.com_falha + ' leituras com falha')}</div>` : ''}
+    ${casos.length ? `<h4>Problemas abertos na empresa</h4><ul style="margin:6px 0;padding-left:18px">${casos.map(x => `<li>${esc(x.resumo)} <span class="sub">desde ${esc(quando(x.desde))}${x.vezes > 1 ? ', visto ' + x.vezes + ' vezes' : ''}</span></li>`).join('')}</ul>` : ''}
+    <div class="actions"><button class="smallBtn" type="button" data-o="simular">Simular com os últimos 7 dias</button>${dono ? ' <button class="smallBtn" type="button" data-o="alterar">Alterar</button>' : ''}</div><div data-o-area></div></div>`;
+  const dentro = area.querySelector('[data-o-area]'), liga = (k, f) => { const b = area.querySelector(`[data-o="${k}"]`); if (b) b.onclick = () => Promise.resolve().then(f).catch(x => { dentro.innerHTML = '<div class="regraErro">' + esc(x.message || String(x)) + '</div>'; }); };
+  liga('simular', async () => {
+    dentro.innerHTML = '<p class="sub">Simulando…</p>';
+    const { data, error } = await sb.rpc('producao_simular', { p_carteira: eu.carteira.id }); if (!vigente(eu)) return; if (error) throw error;
+    dentro.innerHTML = `<p>${data.fatos} fatos novos na semana; ${data.virariam_tarefa} virariam tarefa.</p>${data.virariam_tarefa ? '<ul style="margin:6px 0;padding-left:18px">' + contagem(data.por_responsavel, QUEM) + '</ul>' : ''}
+      ${Object.keys(data.ficaram_fora).length ? '<p>Ficariam de fora:</p><ul style="margin:6px 0;padding-left:18px">' + contagem(data.ficaram_fora, FORA) + '</ul>' : ''}<p class="sub">Só simulação: nada foi gravado, nenhuma IA e nenhum agente foi chamado.</p>`;
+  });
+  liga('alterar', () => formulario(area, `<h4>Operação automática de ${esc(eu.carteira.nome)}</h4><p class="sub">Salvar cria uma versão nova. Trocar de modo recomeça a contagem: o que já está no acervo não entra. Desligar esvazia a fila e não mexe no que existe.</p>
+    <div class="field"><label>Modo</label><select data-c="modo">${Object.entries(MODO).map(([k, t]) => `<option value="${k}"${pr.modo_atual === k ? ' selected' : ''}${k === 'piloto' && !pr.pode_ir_ao_piloto && pr.modo_atual !== 'piloto' ? ' disabled' : ''}>${esc(t)}</option>`).join('')}</select></div>
+    <div class="field"><label>Uso de IA</label><select data-c="politica_ia"><option value="quando_necessario"${c.politica_ia === 'nunca' ? '' : ' selected'}>só quando os dados não bastam</option><option value="nunca"${c.politica_ia === 'nunca' ? ' selected' : ''}>nunca</option></select></div>
+    <div class="field"><label>Fato sem nota</label><select data-c="aceita_sem_nota"><option value="false"${c.aceita_sem_nota ? '' : ' selected'}>não entra</option><option value="true"${c.aceita_sem_nota ? ' selected' : ''}>entra no fim da fila</option></select><div class="sub">Outorga não recebe nota na coleta.</div></div>
+    <div class="row3">${LIMITES.map(([k, t, , , pad]) => campo(k, t, c[k] === undefined ? pad : c[k], '', 'number')).join('')}</div>${campo('observacao', 'Motivo da mudança', '')}`, async v => {
+    const p = { modo: v('modo'), politica_ia: v('politica_ia'), aceita_sem_nota: v('aceita_sem_nota') === 'true', observacao: v('observacao') || null, ...Object.fromEntries(LIMITES.map(([k, t, a, b]) => [k, inteiro(v(k), t, a, b)])) };
+    const { error } = await sb.rpc('carteira_autonomia_salvar', { p_carteira: eu.carteira.id, p }); if (error) throw error;
+  }));
+}
 async function ia(area, modulo) {
   const eu = e, dono = master(); area.innerHTML = '<p class="sub">Procurando…</p>';
   const { data, error } = await sb.from('carteira_ia').select('modulo, versao, atualidade, prompt, observacao, created_at').eq('carteira_id', eu.carteira.id).eq('vigente', true).order('modulo');

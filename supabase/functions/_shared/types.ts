@@ -153,6 +153,12 @@ export interface Dossie {
   evidencias: DossieEvidencia[];
 }
 
+// Tarefa da fila de produção (producao_tarefas) já reservada pela rotina.
+export interface TarefaIA {
+  id: string; empresa_id: string; carteira_id: string; event_id: string; responsavel: string; modo: string; situacao: string;
+  execucao_criacao_id: string | null; modulo: string | null;
+}
+
 export interface EstadoLote { total: number; evento_ja_chamado: boolean }
 
 // Acesso a dados. Em produção: service_role (ver prod.ts). Nos testes: memória.
@@ -183,6 +189,9 @@ export interface Repo {
   getConfigIaCarteira(empresaId: string, carteiraId: string, modulo: string): Promise<ConfigIaCarteira | null>;
   // chamadas REAIS (pendente/sucesso/erro) já feitas no lote, e se este evento já teve uma
   estadoLote(empresaId: string, loteId: string, eventId: string | null): Promise<EstadoLote>;
+  // --- rotina automática (repos de teste podem omitir) ---
+  getTarefa?(tarefaId: string): Promise<TarefaIA | null>;
+  liberarAutomatica?(empresaId: string, eventId: string, loteId: string): Promise<void>;
   // recalcula execucoes.totais da execução (idempotente) a partir de api_execucoes
   atualizarTotais(execucaoId: string): Promise<void>;
 }

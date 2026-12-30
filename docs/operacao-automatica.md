@@ -1,0 +1,50 @@
+# Operação automática: como ligar, acompanhar, parar e voltar
+
+Tudo nasce desligado. São três chaves independentes, e nenhuma liga a outra:
+
+| Chave | Onde | O que libera |
+| --- | --- | --- |
+| `RADAR_PRODUCAO = ligada` | variável do repositório | o passo 4 da rodada das 6h (planejar, produzir, conferir problemas) |
+| modo da carteira | Carteiras › Operação automática | `desligado`, `simulacao` ou `piloto`, uma carteira por vez |
+| `RADAR_REGRAS_AGENDA = ligada` (com `RADAR_REGRAS_ORIGEM = supabase`) | variável do repositório | a agenda das regras **homologadas e ativas**; rascunho nunca entra |
+
+## Caminho de um fato
+
+1. A coleta grava o fato. Só entra o que chegou depois da ativação da carteira; ato novo provado reabre caso antigo.
+2. Confere fonte, prova, data, empresa e carteira.
+3. Descarta repetido e registro sem titular ou ato identificado.
+4. Usa a nota e a prioridade já calculadas pela carteira. Faixa D continua dependendo de uma pessoa.
+5. Escolhe o mais barato que resolve: texto com os dados oficiais, IA, especialista ou pessoa.
+6. Na IA, confere o teto global, o da empresa e o da carteira no instante da chamada.
+7. O texto vai para a fila do editor. Status, nota e revisão não mudam. Nada é publicado.
+
+## Etapas e critério para passar
+
+| Etapa | O que roda | Passa quando |
+| --- | --- | --- |
+| 0. Instalar desligado | migrações 20261230 e 20270101 a 20270103, função `executar-ai`, merge | contagem e hash de eventos e notas iguais antes e depois; `producao_planejar` responde `desligada` |
+| 1. Simulação | as carteiras com coleta, em `simulacao` | 3 dias diferentes; zero tarefa de ato antigo ou repetido; amostra conferida pela Raphaela |
+| 2. Piloto | uma carteira em `piloto`, com teto aprovado | 7 dias; pelo menos 10 textos avaliados; aceitação acima de 50%; gasto dentro do teto; nenhum problema grave aberto |
+| 3. Expansão | uma carteira por vez | os mesmos critérios em cada uma |
+| 4. Empresa nova | cadastro, metas, temas, regras e tetos próprios | começa de novo na etapa 1 |
+
+`producao_prontidao(carteira)` mostra a lista na tela. Ela informa; quem liga é o master.
+
+## Quando para sozinha
+
+- 3 falhas seguidas, ou editor recusando metade ou mais de pelo menos 10 textos (ajustável por carteira).
+- Teto de IA atingido: a tarefa volta para a fila e espera o dia seguinte.
+- Fonte com falha ou sem leitura há 30 horas abre um único aviso, que só fecha com a leitura boa seguinte.
+
+Salvar a carteira de novo retoma, contando do zero.
+
+## Como voltar atrás
+
+1. Uma carteira: modo `desligado`. A fila é cancelada e o que já existe fica.
+2. Tudo: apagar `RADAR_PRODUCAO`. A coleta das 6h continua como hoje.
+3. Código: reverter o merge e republicar a versão anterior de `executar-ai`.
+4. Banco: os arquivos `_rollback.sql`, na ordem inversa. Eles recusam se já houver registro, para não apagar histórico.
+
+## Instalação
+
+Ordem: migrações, depois a função, depois o merge. A função nova funciona com o banco antigo; orçamento cadastrado com a função antiga recusaria toda chamada, por falta de estimativa.
