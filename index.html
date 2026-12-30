@@ -702,6 +702,7 @@ function bloqueiosPublicacao(item, acao){
 }
 
 let sb, filaData = [], filaCarteiras = [], filaCarteiraSelecionada = null;
+let reavaliacoesPosIa = {}; // estado prospectivo; sem inferir que análise IA homologa uma nota
 let iaAnalisados = {};   // event_id -> data da última análise de IA concluída (só master; vazio para os demais)
 let clientesCache = [], clienteSelecionado = null;
 
@@ -1563,6 +1564,11 @@ async function carregarFila(){
           .then(r => r, () => ({ error: true }))
       : Promise.resolve(null);
 
+    // RLS por evento e empresa. Antes da migração, falha silenciosa: não inventar estado.
+    const estadosPosIa = sb.from('reavaliacoes_pos_ia').select('event_id,situacao,criada_em')
+      .eq('empresa_id', empresaFila).order('criada_em', { ascending: false }).limit(1000)
+      .then(r => r, () => ({error:true}));
+
     const allEvents = [];
     let rr = null;
     let fallbackRegras = null;
@@ -1627,6 +1633,13 @@ async function carregarFila(){
     const ar = await seloIa;
     if (ar && !ar.error) (ar.data || []).forEach(x => { if (!iaAnalisados[x.event_id]) iaAnalisados[x.event_id] = x.data_inicio; });
     if (!escopoVigente(esc0)) return;
+
+    const estados = await estadosPosIa;
+    if (!escopoVigente(esc0)) return;
+    reavaliacoesPosIa = {};
+    if (estados && !estados.error) for (const r of estados.data || []) {
+      if (!reavaliacoesPosIa[r.event_id]) reavaliacoesPosIa[r.event_id] = r.situacao;
+    }
 
     renderFilaCarteiras();
     preencherOpcoesFiltros();
@@ -1986,6 +1999,7 @@ function cardHTML(item){
     ${sit.codigo==='FORA_DA_SELECAO_MANTIDO_POR_TRAVA' ? `<div class="avisoFila pendente">Decisão editorial já registrada. O score não altera esse status.</div>` : ''}
     ${sit.codigo==='SCORE_BAIXO_COM_GATILHO_FORTE' ? `<div class="avisoFila gatilho">Score abaixo do corte prioritário; caso mantido na fila para análise.</div>` : ''}
     ${sit.codigo==='PENDENTE_DE_SCORE' ? `<div class="avisoFila pendente">PENDENTE_DE_SCORE · sem score registrado; permanece na fila aguardando análise.</div>` : ''}
+    ${reavaliacoesPosIa[e.id] ? `<div class="avisoFila pendente">Reavaliação pós-IA: ${esc(({pendente:'aguardando executor',aguardando_regra:'aguardando régua vinculada',aguardando_evidencia:'aguardando comprovação',recalculado:'nota reavaliada pelas evidências',sem_alteracao:'nota preservada',falha_tecnica:'falha técnica; revisão necessária'})[reavaliacoesPosIa[e.id]] || 'estado a verificar')}</div>` : ''}
     ${iaAnalisados[e.id] && !dec.score_decisorio ? `<div class="avisoFila pendente">IA processada não homologa o score. A relevância depende de evidência validada e da régua versionada da carteira.</div>` : ''}
     ${dec.score_valor === 0 && !dec.score_decisorio ? `<div class="sub">Zero preliminar: relevância ainda não demonstrada; não é descarte comprovado.</div>` : ''}
     <div class="titulo">${esc(e.titulo_fato || e.id_evento)}</div>
