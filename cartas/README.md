@@ -119,6 +119,11 @@ Os três foram ligados em 30/12/2026 com o ok da Raphaela. Para desligar: voltar
 
 `ajustes/casos-prioritarios.json` lista casos que a editora pediu para acompanhar de perto (`coletores/comum/casos_prioritarios.py`).
 Ligado, toda rodada diária confere o último ato dos processos na ANM, as audiências e decisões de licença na Semad e as pautas e
-decisões da CMI/Copam. O que não estava em `ja_conhecido` entra em apuração no topo da fila, sem nota e sem arquivamento automático.
+decisões da CMI/Copam. O que não estava em `ajustes/casos-prioritarios-retrato.json` entra em apuração no topo da fila, sem nota e sem arquivamento automático.
 Ligado em 30/12/2026 com o ok da Raphaela. Para desligar tudo: `ativo: false`; o `ativo` de cada caso liga ou desliga só ele. Ver sem gravar:
-`python coletores/comum/casos_prioritarios.py --simular`. Tribunal de Contas, Justiça e Incra não são lidos por esta rotina.
+`python coletores/comum/casos_prioritarios.py --simular`.
+
+O bloco `vigias`, do mesmo arquivo, procura os próximos casos: licenciamento minerário de classe 5 ou 6 na Semad, item da CMI/Copam
+com barragem ou classe 5/6 e notícia oficial do TCE-MG sobre mineração. Entra como "A apurar", fora do topo. Cada vigia tem o seu
+`ativo`; os dois foram ligados em 30/12/2026 com o ok da Raphaela (PR 73). `--tudo` mostra o que entraria com tudo ligado, sem gravar. O TCE-MG e o Nacab (assessoria dos
+atingidos, que noticia decisões do TJMG e do Incra) são leitura complementar: se o site recusar o acesso, a rodada avisa e segue.
