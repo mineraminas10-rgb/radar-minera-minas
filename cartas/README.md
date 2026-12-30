@@ -120,5 +120,5 @@ Os três foram ligados em 30/12/2026 com o ok da Raphaela. Para desligar: voltar
 `ajustes/casos-prioritarios.json` lista casos que a editora pediu para acompanhar de perto (`coletores/comum/casos_prioritarios.py`).
 Ligado, toda rodada diária confere o último ato dos processos na ANM, as audiências e decisões de licença na Semad e as pautas e
 decisões da CMI/Copam. O que não estava em `ja_conhecido` entra em apuração no topo da fila, sem nota e sem arquivamento automático.
-Nasceu desligado: `ativo: true` liga tudo; o `ativo` de cada caso liga ou desliga só ele. Ver sem gravar:
+Ligado em 30/12/2026 com o ok da Raphaela. Para desligar tudo: `ativo: false`; o `ativo` de cada caso liga ou desliga só ele. Ver sem gravar:
 `python coletores/comum/casos_prioritarios.py --simular`. Tribunal de Contas, Justiça e Incra não são lidos por esta rotina.

@@ -3,9 +3,9 @@
   "tipo": "ajuste-da-carta",
   "tema": "casos-prioritarios",
   "empresa": "minera-minas",
-  "status": "desligado",
-  "nota": "Casos que a Raphaela pediu para acompanhar de perto em 30/12/2026. Qualquer novidade entra em apuração no topo da fila, sem nota e sem arquivamento automático. Para ligar ou desligar tudo: `ativo`. Para um caso só: o `ativo` dele. `ja_conhecido` é o retrato do dia em que o acompanhamento foi preparado: o que está ali não vira novidade.",
-  "ativo": false,
+  "status": "ligado",
+  "nota": "Casos que a Raphaela pediu para acompanhar de perto em 30/12/2026 e ligou no mesmo dia (PR 72). Qualquer novidade entra em apuração no topo da fila, sem nota e sem arquivamento automático. Para ligar ou desligar tudo: `ativo`. Para um caso só: o `ativo` dele. `ja_conhecido` é o retrato do dia em que o acompanhamento foi preparado: o que está ali não vira novidade.",
+  "ativo": true,
   "casos": [
     {
       "id": "alteamento-minas-rio",
