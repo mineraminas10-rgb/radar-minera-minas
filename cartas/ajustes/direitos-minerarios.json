@@ -3,12 +3,12 @@
   "tipo": "ajuste-da-carta",
   "tema": "direitos-minerarios",
   "empresa": "minera-minas",
-  "status": "desligado",
-  "nota": "Ajustes pedidos pela Raphaela em 30/12/2026. Cada um só vale quando ela aprovar e o valor passar a ligado (ativo=true).",
+  "status": "ligado",
+  "nota": "Ajustes pedidos pela Raphaela em 30/12/2026 e ligados com a aprovação dela no mesmo dia (PR 71). Para desligar, voltar o valor a false.",
   "modulos": {
     "M9A": {
       "identidade_empresas": {
-        "ativo": false,
+        "ativo": true,
         "nomes": {
           "vale": {
             "nome_exato": [
@@ -24,7 +24,7 @@
       },
       "encaminhamento": {
         "lista_a_apurar": {
-          "ativo": false,
+          "ativo": true,
           "objetos": [
             "cessao"
           ],

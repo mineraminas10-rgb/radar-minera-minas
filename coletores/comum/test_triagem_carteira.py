@@ -23,9 +23,9 @@ def classificar(titular, identidade=None, **extra):
 
 
 class TestNomeVale(unittest.TestCase):
-    def test_carta_vem_desligada(self):
+    def test_ajuste_do_repositorio_esta_ligado_nos_dois_modulos(self):
         for tema, mod in (("direitos-minerarios", "M9A"), ("acidentes-ambientais", "M8")):
-            self.assertIsNone(empresas.do_modulo(tema, mod))
+            self.assertEqual(empresas.do_modulo(tema, mod), VALE)
 
     def test_desligada_a_nota_e_a_de_hoje(self):
         r = classificar(SO_O_NOME[0])
@@ -56,7 +56,7 @@ class TestNomeVale(unittest.TestCase):
                 self.assertIsNone(cartas_config.opcional("direitos-minerarios", "modulos.M9A.identidade_empresas"))
             finally:
                 del os.environ["RADAR_CARTAS_DIR"]
-        self.assertFalse(cartas_config.opcional("direitos-minerarios", "modulos.M9A.identidade_empresas")["ativo"])
+        self.assertTrue(cartas_config.opcional("direitos-minerarios", "modulos.M9A.identidade_empresas")["ativo"])
 
     def test_ligada_sem_nomes_nao_roda(self):
         velho = cartas_config.opcional
@@ -124,8 +124,8 @@ class TestListaAApurar(unittest.TestCase):
     def liga(*quais):
         def f(c):
             m = c["modulos"].get("M9A")
-            if m and "lista" in quais: m["encaminhamento"]["lista_a_apurar"]["ativo"] = True
-            if m and "nome" in quais: m["identidade_empresas"]["ativo"] = True
+            if m: m["encaminhamento"]["lista_a_apurar"]["ativo"] = "lista" in quais
+            if m: m["identidade_empresas"]["ativo"] = "nome" in quais
         return f
 
     def test_desligada_arquiva_como_hoje(self):
@@ -162,7 +162,9 @@ print(json.dumps([rodar(True, "Irrigação"), rodar(False, "Irrigação"), rodar
 
 class TestMotivoDoDescarte(unittest.TestCase):
     def test_desligado_nao_grava(self):
-        self.assertTrue(all(not x[1] for x in rodar("m6_outorgas", lambda c: None, CASO_M6)))
+        def desliga(c):
+            if "M6" in c["modulos"]: c["modulos"]["M6"]["encaminhamento"]["grava_motivo_descarte"] = False
+        self.assertTrue(all(not x[1] for x in rodar("m6_outorgas", desliga, CASO_M6)))
 
     def test_ligado_grava_so_no_descarte_novo(self):
         def liga(c):

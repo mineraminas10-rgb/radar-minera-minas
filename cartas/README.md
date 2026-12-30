@@ -115,4 +115,4 @@ mesmo bloco numa carteira o escreve na regra dela.
 | `encaminhamento.lista_a_apurar` (M9A) | Transferência aprovada pela ANM fica em apuração em vez de ser arquivada: até 30 dias, ou 2 anos entre duas empresas grandes. Não muda nota. |
 | `encaminhamento.grava_motivo_descarte` (M6) | A outorga nova descartada grava o motivo e a palavra do documento que o sustenta. |
 
-Para ligar: trocar para `true` depois do ok da Raphaela. Para desligar: voltar a `false`. Só fatos novos são afetados.
+Os três foram ligados em 30/12/2026 com o ok da Raphaela. Para desligar: voltar a `false`. Só fatos novos são afetados.
