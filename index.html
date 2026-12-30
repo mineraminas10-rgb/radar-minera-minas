@@ -3177,6 +3177,33 @@ async function adminPiloto(){
   } catch (e) { if (meu === adminState.seq) body.innerHTML = '<div class="empty">Não consegui carregar a operação assistida: ' + esc(e.message) + (e.code ? ' (' + esc(e.code) + ')' : '') + '</div>'; }
 }
 
+// M7: a pessoa lê o PDF que o coletor já ligou ao evento e copia o que ele prova. O banco confere processo, data e origem; nada vai para a IA aqui.
+async function m7ProvaAbrir(botao){
+  const id = botao.dataset.m7prova; const celula = botao.parentElement; botao.disabled = true;
+  const { data, error } = await sb.rpc('m7_documentos_do_item', { p_event_id: id });
+  if (error) { botao.disabled = false; celula.insertAdjacentHTML('beforeend', `<div class="sub">${esc(error.code === 'PGRST202' ? 'O registro de prova ainda não foi instalado no banco.' : error.message)}</div>`); return; }
+  const docs = data || [];
+  if (!docs.length) { celula.insertAdjacentHTML('beforeend', '<div class="sub">O coletor ainda não ligou a este evento nenhum parecer ou decisão do Copam. Só a pauta não prova o fato.</div>'); return; }
+  const f = document.createElement('form'); f.style.marginTop = '6px';
+  f.innerHTML = `<label class="sub">Documento<select name="doc">${docs.map((d, n) => `<option value="${esc(d.id)}">${d.tipo === 'decisao_copam' ? 'Decisão' : 'Documento do item'} ${n + 1}${d.provas ? ' (já tem prova)' : ''}</option>`).join('')}</select></label>
+    <a class="sub" name="abrir" target="_blank" rel="noopener">Abrir o PDF</a>
+    <label class="sub">O que ele prova<select name="campo"><option value="parecer_item_material">Parecer técnico sobre este item</option><option value="decisao_item_copam">Decisão do Copam sobre este item</option></select></label>
+    <label class="sub">Data do documento<input type="date" name="data" required></label>
+    <label class="sub">Página<input type="text" name="pagina" required maxlength="40"></label>
+    <label class="sub">Trecho que cita o processo<input type="text" name="ident" required maxlength="300"></label>
+    <label class="sub">Trecho literal que prova o fato<textarea name="trecho" required minlength="20" maxlength="1500" rows="3"></textarea></label>
+    <button class="smallBtn" type="submit">Salvar prova</button><div class="sub" role="status"></div>`;
+  const link = f.querySelector('a'); const atual = () => docs.find(d => d.id === f.doc.value);
+  const trocar = () => { link.href = atual().url; f.data.value = atual().data_documento || ''; }; f.doc.addEventListener('change', trocar); trocar();
+  f.addEventListener('submit', async ev => {
+    ev.preventDefault(); const aviso = f.querySelector('[role=status]'); const salvar = f.querySelector('button'); salvar.disabled = true; aviso.textContent = 'Salvando…';
+    const r = await sb.rpc('m7_prova_do_item_registrar', { p_event_id: id, p_documento_id: f.doc.value, p_campo: f.campo.value, p_data_documento: f.data.value, p_pagina: f.pagina.value, p_trecho: f.trecho.value, p_identificacao: f.ident.value });
+    if (r.error) { salvar.disabled = false; aviso.textContent = 'Não foi salvo: ' + r.error.message; return; }
+    adminPiloto();
+  });
+  celula.appendChild(f);
+}
+
 function pilotoDesenhar(){
   const body = document.getElementById('adminBody'); const d = pilotoState.dados; const cfg = d.cfg; const preco = d.preco;
   const pronta = !!(cfg && cfg.ativo && cfg.modelo_padrao && preco);
@@ -3189,7 +3216,7 @@ function pilotoDesenhar(){
       <td>${esc(rotuloModulo(e.modulo))}</td><td>${esc((e.titulo_fato || e.id_evento).slice(0, 80))}<br><span class="sub">${esc(e.id_evento)} · ${esc(e.municipio || '')}${i.extra ? ' · incluído pelo código' : ''}</span></td>
       <td>${sc ? esc(sc.score_relevancia ?? '—') + ' / ' + esc(sc.prioridade || '—') + '<br><span class="sub">' + esc(sc.estagio || '') + (sc.versao_score ? ' · ' + esc(sc.versao_score) : '') + '</span>' : '—'}</td>
       <td>${atualidadeUI(el.atualidade)}</td>
-      <td><b>${esc(estado)}</b><br><span class="sub">${porque}</span></td></tr>`;
+      <td><b>${esc(estado)}</b><br><span class="sub">${porque}</span>${(el.motivos_dispensa || []).includes('bloqueado_por_falta_de_documento') && moduloCurtoUI(e.modulo) === 'm7' ? `<br><button class="smallBtn" type="button" data-m7prova="${esc(e.id)}">Registrar prova do item</button>` : ''}</td></tr>`;
   };
   body.innerHTML = `
     <div class="card"><strong>Operação assistida — análise editorial por IA (manual)</strong>
@@ -3228,6 +3255,7 @@ function pilotoDesenhar(){
   };
   body.onclick = ev => {
     const t = ev.target;
+    if (t.dataset && t.dataset.m7prova) { m7ProvaAbrir(t); return; }
     if (t.dataset && t.dataset.pil !== undefined) {
       if (t.checked) { if (pilotoState.sel.size >= PILOTO_MAX) { t.checked = false; } else pilotoState.sel.add(t.dataset.pil); } else pilotoState.sel.delete(t.dataset.pil);
       plano();

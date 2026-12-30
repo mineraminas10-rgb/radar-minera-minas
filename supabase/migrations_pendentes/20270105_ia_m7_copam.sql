@@ -66,5 +66,9 @@ select c.empresa_id,c.id,'m7',1,
   'M7_DOCUMENTO_ITEM_V1 — proposta para homologação assistida'
 from public.carteiras c where c.id='3e5f6f8a-6a73-4404-8188-aaf21331b5aa'::uuid and c.empresa_id='4a8f5089-7662-4b38-a07b-907b76428a88'::uuid
 and not exists (select 1 from public.carteira_ia x where x.carteira_id=c.id and x.modulo='m7');
+-- Reaplicar depois do rollback religa a mesma versão; sem isto o M7 voltaria sem configuração nenhuma.
+update public.carteira_ia a set vigente=true where a.carteira_id='3e5f6f8a-6a73-4404-8188-aaf21331b5aa'::uuid and a.modulo='m7' and a.versao=1
+  and a.observacao='M7_DOCUMENTO_ITEM_V1 — proposta para homologação assistida' and not a.vigente
+  and not exists (select 1 from public.carteira_ia x where x.carteira_id=a.carteira_id and x.modulo='m7' and x.vigente);
 commit;
 

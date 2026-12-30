@@ -187,12 +187,13 @@ function errosRegraGenerica(cfg) {
     else l.forEach((c, i) => erros.push(...errosCond('recuperacao.conferir[' + i + ']', c, campos)));
     if (r.minimo_registros !== undefined && !(Number.isInteger(r.minimo_registros) && r.minimo_registros >= 1)) erros.push('recuperacao.minimo_registros: inteiro a partir de 1');
   }
-  const pon = secao('pontuacao', ['base', 'gatilhos', 'redutores', 'tetos', 'pisos']);
+  const pon = secao('pontuacao', ['base', 'gatilhos', 'redutores', 'tetos', 'pisos', 'impacto']);
   const lista = (s, bloco) => {
     if (s[bloco] === undefined || Array.isArray(s[bloco])) return s[bloco] || [];
     erros.push('pontuacao.' + bloco + ': precisa ser uma lista'); return [];
   };
   if (pon) {
+    if ('impacto' in pon) erros.push(...errosImpacto(pon.impacto, pon, campos));
     const b = pon.base === undefined ? 0 : pon.base;
     if (!num(b) || b < 0 || b > 100) erros.push('pontuacao.base: entre 0 e 100');
     [['gatilhos', 'pontos', 1], ['redutores', 'pontos', -1], ['tetos', 'maximo', 0], ['pisos', 'minimo', 0]].forEach(([bloco, valor, sinal]) => lista(pon, bloco).forEach((g, i) => {
@@ -373,7 +374,12 @@ function lerAmostra(cfg, texto) {
   let lista = Array.isArray(bruto) && caminho !== '.' ? bruto : noCaminho(bruto, caminho);
   if (obj(lista)) lista = [lista];
   if (!Array.isArray(lista)) throw new Error('não há lista em "' + caminho + '" nesta amostra');
-  return lista.map(i => Object.fromEntries(Object.entries(c.campos).map(([n, cam]) => [n, noCaminho(i, cam)])));
+  return lista.map(i => Object.fromEntries(Object.entries(c.campos).map(([n, cam]) => {
+    const v = noCaminho(i, cam), r = (c.recortes || {})[n];
+    if (!r) return [n, v];
+    const a = v === null || v === '' ? null : new RegExp(r).exec(String(v));
+    return [n, a && a[1] ? a[1].trim() : null];
+  })));
 }
 async function idEvento(cfg, campos) {
   const partes = [];
@@ -392,13 +398,69 @@ async function idEvento(cfg, campos) {
 function preencher(molde, campos) {
   return molde.replace(/\{([\p{L}\p{N}_]+)\}/gu, (_, c) => campos[c] === null || campos[c] === undefined ? 'não informado' : String(campos[c])).replace(/\s+/g, ' ').trim();
 }
+// Nota pelo impacto comprovado: a mesma conta de coletores/comum/impacto.py. Ato, porte e valor sozinhos valem zero.
+const VAZIAS = ['de', 'da', 'do', 'das', 'dos', 'e', 'em'];
+const palavras = t => String(t || '').normalize('NFKD').replace(/[^\x00-\x7f]/g, '').toLowerCase().replace(/[^\w\s]/g, ' ').split(/\s+/).filter(x => x && !VAZIAS.includes(x));
+function casa(tokens, termo) {
+  const pecas = termo.split(/\s+/).map(x => [palavras(x.replace(/\*/g, '')).join(' '), x.endsWith('*')]).filter(x => x[0]);
+  if (!pecas.length) return false;
+  for (let i = 0; i + pecas.length <= tokens.length; i++) if (pecas.every(([t, prefixo], j) => prefixo ? tokens[i + j].startsWith(t) : tokens[i + j] === t)) return true;
+  return false;
+}
+function avaliarImpacto(cfg, campos) {
+  const textos = cfg.campos.map(c => ({ origem: c, tokens: palavras(String(campos[c] || '').replace(/_/g, ' ')) })), w = cfg.janela_negacao;
+  const procurar = (tipo, termos, ressalvas) => {
+    const sim = [], talvez = [];
+    textos.forEach(({ origem, tokens }) => termos.forEach(termo => {
+      const n = palavras(termo.replace(/\*/g, '')).length; let indicio = null;
+      for (let i = 0; i < tokens.length; i++) {
+        const antes = tokens.slice(Math.max(0, i - w), i), depois = tokens.slice(i + n, i + n + w);
+        if (!casa(tokens.slice(i, i + n), termo) || cfg.negacoes.some(x => casa(antes, x))) continue;
+        const achado = { tipo, termo, origem, trecho: tokens.slice(Math.max(0, i - 8), i + n + 8).join(' ') };
+        if (!ressalvas.some(x => casa(antes, x) || casa(depois, x))) { sim.push(achado); indicio = null; break; }
+        indicio = indicio || achado;
+      }
+      if (indicio) talvez.push(indicio);
+    }));
+    return [sim, talvez];
+  };
+  const comprovados = [], indicios = [];
+  Object.entries(cfg.impactos).forEach(([tipo, faixas]) => faixas.forEach(f => {
+    const [sim, talvez] = procurar(tipo, f.termos, cfg.ressalvas);
+    sim.forEach(a => comprovados.push({ ...a, grau: f.grau })); talvez.forEach(a => indicios.push({ ...a, motivo: 'impacto_com_ressalva' }));
+  }));
+  Object.entries(cfg.causas).forEach(([tipo, termos]) => procurar(tipo, termos, [])[0].forEach(a => indicios.push({ ...a, motivo: 'causa' })));
+  const maior = comprovados.reduce((m, a) => !m || cfg.graus[a.grau] > cfg.graus[m.grau] ? a : m, null);
+  return { resultado: maior ? 'comprovado' : indicios.length ? 'a_apurar' : 'indeterminado', grau: maior && maior.grau, pontos: maior ? Number(cfg.graus[maior.grau]) : 0,
+    [maior ? 'provas' : 'indicios']: (maior ? comprovados : indicios).slice(0, 10) };
+}
+function errosImpacto(cfg, pon, campos) {
+  const onde = 'pontuacao.impacto', chaves = ['ajuste_maximo', 'campos', 'causas', 'graus', 'impactos', 'janela_negacao', 'negacoes', 'ressalvas'];
+  if (!obj(cfg) || Object.keys(cfg).sort().join() !== chaves.join()) return [onde + ': precisa ter exatamente ' + chaves.join(', ')];
+  const erros = [], textos = (v, cam) => { if (!Array.isArray(v) || !v.length || v.some(x => typeof x !== 'string' || !x.trim())) erros.push(onde + '.' + cam + ': lista de textos'); };
+  if (pon.base || (Array.isArray(pon.pisos) && pon.pisos.length)) erros.push(onde + ': com ele, base é zero e não há pisos, porque só o impacto comprovado pontua');
+  textos(cfg.campos, 'campos'); textos(cfg.negacoes, 'negacoes'); textos(cfg.ressalvas, 'ressalvas');
+  (Array.isArray(cfg.campos) ? cfg.campos : []).filter(c => !campos.includes(c)).forEach(c => erros.push(onde + '.campos: campo ' + c + ' não é lido na captura'));
+  [['janela_negacao', 20], ['ajuste_maximo', 100]].forEach(([n, topo]) => { if (!Number.isInteger(cfg[n]) || cfg[n] < 0 || cfg[n] > topo) erros.push(onde + '.' + n + ': inteiro de 0 a ' + topo); });
+  if (!obj(cfg.graus) || !Object.keys(cfg.graus).length || Object.values(cfg.graus).some(v => !num(v) || v < 1 || v > 100)) return erros.concat(onde + '.graus: nome do grau e pontos de 1 a 100');
+  const tipos = ['ambiental', 'social', 'economico'];
+  if (!obj(cfg.impactos) || !Object.keys(cfg.impactos).length || Object.keys(cfg.impactos).some(t => !tipos.includes(t))) return erros.concat(onde + '.impactos: um ou mais de ' + tipos.join(', '));
+  Object.entries(cfg.impactos).forEach(([t, faixas]) => faixas.forEach((f, i) => {
+    textos(f.termos, 'impactos.' + t + '[' + i + '].termos'); if (!(f.grau in cfg.graus)) erros.push(onde + '.impactos.' + t + '[' + i + '].grau: um de ' + Object.keys(cfg.graus).join(', '));
+  }));
+  if (!obj(cfg.causas)) return erros.concat(onde + '.causas: nome da causa e termos');
+  Object.entries(cfg.causas).forEach(([k, v]) => textos(v, 'causas.' + k));
+  return erros;
+}
 function pontuar(cfg, campos) {
   const p = cfg.pontuacao, bloco = (n, v) => Object.fromEntries((p[n] || []).filter(g => atende(g.quando, campos)).map(g => [g.nome, g[v]]));
   const gatilhos = bloco('gatilhos', 'pontos'), redutores = bloco('redutores', 'pontos'), tetos = bloco('tetos', 'maximo'), pisos = bloco('pisos', 'minimo');
   let n = (p.base || 0) + [...Object.values(gatilhos), ...Object.values(redutores)].reduce((a, b) => a + b, 0);
+  const impacto = p.impacto ? avaliarImpacto(p.impacto, campos) : null;
+  if (impacto) n = impacto.resultado === 'comprovado' ? impacto.pontos + Math.min(Number(p.impacto.ajuste_maximo), n) : 0;
   if (Object.keys(tetos).length) n = Math.min(n, ...Object.values(tetos));
   if (Object.keys(pisos).length) n = Math.max(n, ...Object.values(pisos));  // o piso prevalece sobre o teto
-  return { pontos: Math.max(0, Math.min(100, n)), gatilhos, redutores, tetos, pisos };
+  return { pontos: Math.max(0, Math.min(100, n)), gatilhos, redutores, tetos, pisos, ...(impacto ? { impacto } : {}) };
 }
 function reais(n) {
   const c = Math.floor((n + 50) / 100), v = Math.abs(c);

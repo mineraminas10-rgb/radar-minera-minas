@@ -31,7 +31,18 @@ status, coleta ou chamada de agentes faz parte da migração.
 6. Após autorização, deploy coordenado da função, migração e interface.
    Não executar automaticamente o passivo nem reabrir lote de IA.
 
-Provas de execução local: testes de operação assistida com provedor simulado
-via Node compatível com a suíte Deno (sem banco PostgreSQL ou runtime Deno no
-ambiente local). A migração e o caso positivo real seguem pendentes de
-homologação isolada.
+## Situação em 30/12/2026
+
+Feito e provado em banco Postgres temporário (`rodar_m7.sh`, 27 verificações) e nas suítes Deno (48), sem provedor
+real:
+
+- Migração 20270105 aplicada, desfeita e reaplicada. O rollback deixa o esquema idêntico. Reaplicar volta a ligar a
+  configuração do M7, o que antes não acontecia.
+- A lacuna da prova do item (passo 3) foi fechada pela 20270114. O master registra, no painel, o documento já coletado
+  do próprio evento, a data, a página e dois trechos literais. O banco recusa processo diferente, endereço de fora do
+  Copam, data futura e trecho curto. A prova pode ser retirada; tudo fica na auditoria.
+- Casos reais da 143ª reunião da CMI: parecer do processo certo libera rascunho; pauta, parecer de outro item e fato
+  antigo continuam fechados.
+
+Falta, e depende de autorização: aplicar 20270105 e 20270114, publicar a função e a tela, e conferir com um caso de
+**decisão** publicada (na amostra só havia pareceres). Nada é executado sozinho depois da instalação.
