@@ -145,7 +145,7 @@ export interface Atualidade {
 // Configuração de IA da carteira para um módulo (carteira_ia, versão vigente).
 export interface ConfigIaCarteira { versao: number; prompt: unknown }
 
-export interface DossieEvidencia { n: number; campo: string | null; tipo: string | null; trecho: string; pagina_secao: string | null }
+export interface DossieEvidencia { n: number; campo: string | null; tipo: string | null; trecho: string; pagina_secao: string | null; orgao?: string | null; data_documento?: string | null }
 export interface Dossie {
   event_id: string; empresa_id: string; carteira_id: string | null; execucao_criacao_id: string | null;
   modulo: string; id_evento: string;

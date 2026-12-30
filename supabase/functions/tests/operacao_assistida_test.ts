@@ -577,6 +577,7 @@ for (const [curto, mod] of [['m1', 'M1_licenciamento'], ['m5', 'M5_audiencias_ei
     const r = await executarIA(deps, master, pedido(id, pede));
     assertEquals(r.status, 200); assertEquals(chamadas.length, 1);
     assertEquals(m.pedidosConfig, [`${EMP}|${CART}|${curto}`]);
+    assert(Array.isArray((r.body as { regua?: unknown }).regua));        // a régua acompanha a resposta como aviso
   });
   Deno.test(`${curto}: sem prova, sem página, sem elegibilidade, sem texto da carteira ou já analisado, não chama`, async () => {
     const casos: Array<(m: Mem) => string> = [
