@@ -373,6 +373,37 @@ def gravar_ato_na_timeline(sb: Client, event_id: str, tipo_marco: str, data_marc
     }).execute()
 
 
+def _coerencia_score_preliminar(linha: dict) -> dict:
+    """Espelha a trava do banco antes de comparar nota estável.
+    Usa a decisão já registrada pela carteira, sem criar novos critérios.
+    """
+    comp = linha.get("componentes") or {}
+    eleg = comp.get("elegibilidade_fila_editorial") or {}
+    if (linha.get("estagio") != "preliminar"
+            or not linha.get("versao_score", "").startswith("SCORE-M9A-")
+            or linha.get("score_relevancia") is not None
+            or eleg.get("selecionavel") is not False
+            or eleg.get("motivo") != "ato_de_titularidade_sem_impacto_publico_explicito"):
+        return linha
+    if not ((linha.get("score_normalizado") or 0) > 0
+            or (linha.get("score_bruto") or 0) > 0
+            or linha.get("prioridade") in ("A", "B", "C")):
+        return linha
+    original = {k: linha.get(k) for k in (
+        "score_bruto", "score_normalizado", "prioridade", "componentes",
+        "gatilhos_aplicados", "redutores_aplicados", "piso_aplicado",
+        "teto_aplicado", "justificativa_score")}
+    return {**linha, "score_bruto": 0, "score_normalizado": 0, "prioridade": "D",
+            "versao_score": ("SCORE-M9A-V0.2.1" if linha["versao_score"] == "SCORE-M9A-V0.2" else linha["versao_score"]),
+            "gatilhos_aplicados": None, "redutores_aplicados": None, "piso_aplicado": None, "teto_aplicado": 0,
+            "justificativa_score": "Coerencia M9A: nota preliminar zero pela inelegibilidade registrada; apuracao permanece possivel.",
+            "componentes": {**comp, "nota_preliminar_original": original,
+                            "score_m9a": 0, "score_normalizado_carteira": 0,
+                            "prioridade_m9a": "D", "prioridade_carteira": "D", "faixa": "D",
+                            "justificativa": ["Ato de titularidade sem impacto publico explicito; nota preliminar zerada, sem concluir ausencia de impacto."],
+                            "correcao_coerencia": "M9A-COERENCIA-V1"}}
+
+
 def gravar_score(sb: Client, event_id: str, score_bruto: float, prioridade: str, componentes: dict,
                   versao_score: str = "SCORE-M9A-V0.2", empresa_id: Optional[str] = None,
                   score_normalizado: Optional[float] = None,
@@ -408,6 +439,7 @@ def gravar_score(sb: Client, event_id: str, score_bruto: float, prioridade: str,
         "confianca_evidencial": confianca_evidencial,
         "estagio": estagio,
     }
+    linha = _coerencia_score_preliminar(linha)
     if nota_estavel.ja_vigente(sb, event_id, "SCORE-M9A-%", linha):
         return "inalterado"
     # Desliga só o score desta família (SCORE-M9A-%): a criticidade (CRIT-*) e os scores editoriais/manuais do mesmo
@@ -583,3 +615,4 @@ def registrar_log_coleta(sb: Client, execucao_id: str, source_id: Optional[str],
         "empresa_id": empresa_id,
         **contagens,
     }).execute()
+

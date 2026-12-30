@@ -106,6 +106,9 @@ def _preclassificar_carteira(atos: list, config: dict, crit=None) -> dict:
     if por_contexto:    # indício a apurar tem nota zero, mas precisa entrar no lote para alguém conferir
         score = scoring.calcular_score_normalizado(por_contexto[0])
         prioridade = min(scoring.PRIORIDADES_FILA) if crit.contexto["entra_na_fila"] else "D"
+    elif signals.titularidade_sem_impacto_publico(atos):
+        # A carteira já excluiu o ato: não disputar o lote pela nota legada.
+        score, prioridade = 0, "D"
     return {"score": score, "prioridade": prioridade, "criterio_ok": criterio_ok,
             "componentes_disponiveis": not pesos_nao_aplicados,
             "pesos_nao_aplicados": pesos_externos_nao_aplicados}
@@ -208,7 +211,8 @@ def processar_caso(sb, execucao_id: str, atos: list, empresa_id=None, fonte_id=N
         "tipo_evento": "movimentacao_scm_anm",
     }
     criterio_ok, criterios_pendentes = carteira_config.criterios_atendidos(contexto_carteira, config_carteira)
-    ato_titularidade_sem_impacto = signals.titularidade_sem_impacto_publico(atos)
+    # Se a carteira avaliou causa e consequência, sua decisão prevalece sobre a busca textual legada.
+    ato_titularidade_sem_impacto = not por_contexto and signals.titularidade_sem_impacto_publico(atos)
     na_banda = prioridade_carteira in scoring.PRIORIDADES_FILA
     entra = crit.contexto["entra_na_fila"] if por_contexto else (na_banda or _entra_por_porte(crit))
     elegivel_fila = entra and criterio_ok and not pesos_nao_aplicados and not ato_titularidade_sem_impacto
@@ -328,6 +332,9 @@ def processar_caso(sb, execucao_id: str, atos: list, empresa_id=None, fonte_id=N
         piso_aplicado=memoria["piso_aplicado"],
         teto_aplicado=memoria["teto_aplicado"],
     )
+    if ato_titularidade_sem_impacto:
+        # A escrita já normalizou a nota; os retornos e a fila devem mostrar o mesmo valor.
+        score, faixa, prioridade_final = 0, "D", "D"
     # Régua de criticidade CRIT: NOVA versão de score (a linha legada acima NÃO é apagada; só deixa de
     # ser a vigente). A prioridade A-D passa a ser derivada da criticidade.
     crit_gravacao = None
@@ -798,4 +805,5 @@ if __name__ == "__main__":
         print(" -", r)
     if resultado["resumo"]["erros"] > 0:
         sys.exit(1)
+
 
