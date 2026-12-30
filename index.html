@@ -633,7 +633,7 @@ const TEXTO_MOTIVO_PRIORIDADE = {
 // (ou componentes.ineditismo === false). Sem esses sinais, o caso é tratado como inédito.
 function ineditismoDe(e, comp){
   const ja = e.status_editorial === 'publicado' || Boolean(comp && (comp.publicado_antes === true || comp.ineditismo === false));
-  return { inedito: !ja, texto: ja ? 'Já publicado' : 'Inédito' };
+  return { inedito: !ja, texto: ja ? 'Publicação registrada' : 'Sem publicação registrada' };
 }
 
 function prioridadeEditorial(item){
@@ -660,8 +660,8 @@ function prioridadeEditorial(item){
     const base = TEXTO_MOTIVO_PRIORIDADE[motivo] || motivo;
     r.texto = motivo === 'JA_PUBLICADO_SEM_NOVIDADE'
       ? [complemento, 'já publicado', 'sem atualização material recente'].filter(Boolean).join(', ')
-      : base + ((complemento && item.ineditismo.inedito) ? ' · fato antigo, mas ainda inédito' : '');
-    if(!r.aviso && complemento && item.ineditismo.inedito && ['A','B','C'].includes(codigo)) r.aviso = 'Fato antigo, mas ainda inédito';
+      : base + ((complemento && item.ineditismo.inedito) ? ' · fato antigo, sem publicação registrada' : '');
+    if(!r.aviso && complemento && item.ineditismo.inedito && ['A','B','C'].includes(codigo)) r.aviso = 'Fato antigo, sem publicação registrada';
     return r;
   };
   // --- A
@@ -1952,10 +1952,11 @@ function cardHTML(item){
   const scoreTxt = dec.score_valor == null ? 'PENDENTE_DE_SCORE' : (dec.score_decisorio ? String(dec.score_valor) : `${dec.score_valor} · Preliminar`);
   const scoreBadge = dec.score_valor == null ? '' : (dec.score_decisorio
     ? `<span class="faixa faixa-${faixa.replace(/\s/g,'').toLowerCase()}">${esc(faixa)}</span>`
-    : `<span class="badgeProv" title="Score preliminar não é decisório enquanto faltarem evidência ou classificação consolidadas">PRELIMINAR</span><span class="faixaRef" title="Faixa apenas como referência">ref.: ${esc(faixa)}</span>`);
+    : `<span class="badgeProv" title="Score preliminar não é decisório enquanto faltarem evidência ou classificação consolidadas">NÃO DECISÓRIO</span>`);
   const scoreClass = dec.score_valor == null ? 'sem' : (dec.score_decisorio ? 'dec' : 'prov');
   const scoreTitulo = dec.score_decisorio ? 'Score decisório' : (dec.score_valor == null ? 'Nenhum score registrado' : 'Score preliminar: aguardando consolidação de evidência ou classificação');
-  const atualTxt = item.atual.material.texto ? formatarDataCurta(item.atual.material.texto) : '—';
+  const dataMaterialComprovada = item.componentes?.ultima_atualizacao_material || e.ultima_atualizacao_material || e.data_evento || e.data_publicacao || null;
+  const atualTxt = dataMaterialComprovada ? formatarDataCurta(dataMaterialComprovada) : 'Sem data comprovada';
   const justResumo = item.justificativaScore ? (String(item.justificativaScore).length > 140 ? String(item.justificativaScore).slice(0,140)+'…' : String(item.justificativaScore)) : '—';
   const temPre = Boolean(e.pre_release && String(e.pre_release).trim());
   const bloqPronto = bloqueiosPublicacao(item, 'pronto_para_publicar');
@@ -1968,11 +1969,11 @@ function cardHTML(item){
       <span class="ind ind-crit ${critClass}" title="Criticidade já calculada (não é recalculada aqui)"><span class="indLbl">Criticidade</span><b>${esc(critTxt)}</b></span>
       <span class="ind ind-prio" title="Prioridade editorial (derivada de criticidade, score decisório e atualidade). Prioridade CRIT histórica: ${esc(prioCrit)}"><span class="indLbl">Prioridade editorial</span>${prio!=='—'?`<span class="prio ${prioClass}">${esc(prio)}</span>`:''}<b>${esc(pe.rotulo)}</b>${pe.aviso?`<span class="avisoPrio">${esc(pe.aviso)}</span>`:''}</span>
       <span class="ind ind-score ${scoreClass}" title="${esc(scoreTitulo)}"><span class="indLbl">Score</span><b class="score">${esc(scoreTxt)}</b>${scoreBadge}</span>
-      <span class="ind ind-atual" title="Data material do caso (última atualização material, data do evento/ato ou entrada)"><span class="indLbl">Atualidade</span><b>${esc(atualTxt)}</b>${item.atual.atualizado?'<span class="badgeAtualizado">ATUALIZADO</span>':''}</span>
+      <span class="ind ind-atual" title="Data do ato, publicação oficial ou atualização material; entrada no Radar não é novidade"><span class="indLbl">Atualidade</span><b>${esc(atualTxt)}</b>${item.atual.atualizado?'<span class="badgeAtualizado">ATUALIZADO</span>':''}</span>
       <span class="ind ind-entrada entradaTopo" title="Data e hora em que o assunto entrou no sistema"><span class="indLbl">Entrada</span><b>${esc(formatarEntradaSistema(e.created_at))}</b></span>
-      <span class="ind ind-ined" title="Ineditismo: conteúdo ainda não publicado antes"><span class="indLbl">Ineditismo</span><b class="${item.ineditismo.inedito?'ined-sim':'ined-nao'}">${esc(item.ineditismo.texto)}</b></span>
+      <span class="ind ind-ined" title="Registro de publicação no Radar; não prova exclusividade, atualidade ou ausência de cobertura externa"><span class="indLbl">Publicação</span><b class="${item.ineditismo.inedito?'ined-sim':'ined-nao'}">${esc(item.ineditismo.texto)}</b></span>
       <span class="ind"><span class="indLbl">Status</span><span class="statusTag st-${e.status_editorial}">${STATUS_LABEL[e.status_editorial]||e.status_editorial}</span></span>
-      ${iaAnalisados[e.id] ? `<span class="statusTag seloIa" title="Análise de IA concluída em ${esc(formatarEntradaSistema(iaAnalisados[e.id]))}; o estado do pré-release é independente." style="background:#eef2ff;color:#3730a3;border:1px solid #c7d2fe">${temPre ? 'IA concluída · pré-release salvo' : 'IA concluída · sem pré-release salvo'}</span>` : ''}
+      ${iaAnalisados[e.id] ? `<span class="statusTag seloIa" title="Análise de IA concluída em ${esc(formatarEntradaSistema(iaAnalisados[e.id]))}; o pré-release é independente, a relevância ainda depende da avaliação das evidências." style="background:#eef2ff;color:#3730a3;border:1px solid #c7d2fe">${temPre ? 'IA processada · pré-release salvo' : 'IA processada · sem pré-release salvo'}</span>` : ''}
       <div class="grow"></div>
       <span class="sub">${esc(e.empresa||'')}${e.municipio?' · '+esc(e.municipio):''}</span>
     </div>
@@ -1985,6 +1986,8 @@ function cardHTML(item){
     ${sit.codigo==='FORA_DA_SELECAO_MANTIDO_POR_TRAVA' ? `<div class="avisoFila pendente">Decisão editorial já registrada. O score não altera esse status.</div>` : ''}
     ${sit.codigo==='SCORE_BAIXO_COM_GATILHO_FORTE' ? `<div class="avisoFila gatilho">Score abaixo do corte prioritário; caso mantido na fila para análise.</div>` : ''}
     ${sit.codigo==='PENDENTE_DE_SCORE' ? `<div class="avisoFila pendente">PENDENTE_DE_SCORE · sem score registrado; permanece na fila aguardando análise.</div>` : ''}
+    ${iaAnalisados[e.id] && !dec.score_decisorio ? `<div class="avisoFila pendente">IA processada não homologa o score. A relevância depende de evidência validada e da régua versionada da carteira.</div>` : ''}
+    ${dec.score_valor === 0 && !dec.score_decisorio ? `<div class="sub">Zero preliminar: relevância ainda não demonstrada; não é descarte comprovado.</div>` : ''}
     <div class="titulo">${esc(e.titulo_fato || e.id_evento)}</div>
     ${(e.processo||e.tipo_evento||e.decisao||e.situacao_processual)?`<div class="sub">${[e.processo?('Processo: '+e.processo):'',e.tipo_evento?('Tipo: '+e.tipo_evento):'',e.decisao?('Decisão: '+e.decisao):'',e.situacao_processual?('Situação: '+e.situacao_processual):''].filter(Boolean).map(esc).join(' · ')}</div>`:''}
     ${e.resumo_factual?`<div class="resumo">${esc(e.resumo_factual)}</div>`:''}
