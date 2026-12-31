@@ -46,10 +46,16 @@ foto "$TMP/antes_a.sql"; $P -c "create table public.zz_cfg as select * from publ
 $P -c "drop table public.zz_cfg"; foto "$TMP/volta_a.sql"
 diff "$TMP/antes_a.sql" "$TMP/volta_a.sql" && echo "OK: 20270136 aplicada duas vezes e, depois do rollback, esquema e configuração idênticos" || { echo "FALHA: rollback de 20270136 deixou diferença"; exit 1; }
 $P -f "$A.sql"
+E="$MIG/20270138_conferencia_e_urgencia"
+foto "$TMP/antes_e.sql"; $P -f "$E.sql"; $P -f "$E.sql"; $P -f "${E}_rollback.sql"; foto "$TMP/volta_e.sql"
+diff "$TMP/antes_e.sql" "$TMP/volta_e.sql" && echo "OK: 20270138 aplicada duas vezes e, depois do rollback, esquema idêntico" || { echo "FALHA: rollback de 20270138 deixou diferença"; exit 1; }
+$P -f "$E.sql"
 python3 "$HERE/paridade_licenciamento.py" > "$TMP/regras.sql"; $P -f "$TMP/regras.sql"
-$P -o /dev/null -v ON_ERROR_STOP=0 -v lic=3bc3debb-3fb2-5ea9-a198-255acb0dcd28 -v aud=d1bbcf6e-1fcf-5d59-a396-6bb42f9ae8ba -f "$HERE/80_prova_licenciamento_testes.sql" -f "$HERE/81_prova_sugerida_testes.sql" -f "$HERE/82_cinco_situacoes_testes.sql" -f "$HERE/83_prioridade_apuracao_testes.sql" -f "$HERE/84_autuacao_sem_dano_testes.sql" -f "$HERE/85_24_trechos_testes.sql" 2> "$TMP/erros.txt" || true
+$P -o /dev/null -v ON_ERROR_STOP=0 -v lic=3bc3debb-3fb2-5ea9-a198-255acb0dcd28 -v aud=d1bbcf6e-1fcf-5d59-a396-6bb42f9ae8ba -f "$HERE/80_prova_licenciamento_testes.sql" -f "$HERE/81_prova_sugerida_testes.sql" -f "$HERE/82_cinco_situacoes_testes.sql" -f "$HERE/83_prioridade_apuracao_testes.sql" -f "$HERE/84_autuacao_sem_dano_testes.sql" -f "$HERE/85_24_trechos_testes.sql" -f "$HERE/86_conferencia_e_urgencia_testes.sql" 2> "$TMP/erros.txt" || true
 $P -At -F ' | ' -c "select case when ok then 'ok   ' else 'FALHA' end, nome, case when ok then '' else left(coalesce(detalhe,''), 700) end from t.res order by n"
 grep "ERROR" "$TMP/erros.txt" && { echo "HÁ ERRO DE SQL"; exit 1; } || true
+if $P -f "${E}_rollback.sql" 2>"$TMP/re"; then echo "FALHA: rollback de 20270138 apagou conferência"; exit 1; else grep -q rollback_recusado "$TMP/re" && echo "OK: rollback de 20270138 recusado com marcação conferida"; fi
+$P -c "update public.licenciamento_marcacoes set conferencia = null, nexo_evidencia_id = null, consequencia = null, desdobramento_evidencia_id = null"; $P -f "${E}_rollback.sql"; echo "OK: rollback de 20270138 roda sem conferência registrada"
 $P -f "${A}_rollback.sql"; echo "OK: rollback de 20270136 roda com marcações e configuração salva"
 $P -f "${U}_rollback.sql"; echo "OK: rollback de 20270137 roda com marcações registradas"
 if $P -f "${C}_rollback.sql" 2>"$TMP/rc"; then echo "FALHA: rollback de 20270134 rodou com alegação marcada"; exit 1; else grep -q rollback_recusado "$TMP/rc" && echo "OK: rollback de 20270134 recusado com alegação marcada"; fi

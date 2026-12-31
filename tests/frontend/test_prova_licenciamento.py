@@ -187,3 +187,52 @@ def test_autuacao_sem_dano_deixa_a_situacao_em_branco_com_o_motivo():
         br, pg = abrir(p); tela(pg, sugestoes=s); pg.click("details.provaLic summary"); pg.wait_for_selector(".provaLic form")
         assert "cita a autuação, mas não descreve o dano" in texto(pg) and pg.input_value(".provaLic [name=ocorrencia]") == ""
         br.close()
+
+
+CONF = {"modo": "previa", "antecedente_dias": 365, "desde": None, "evidencias": [
+    {"id": "e1", "documento_id": "d1", "pagina": "p. 133", "trecho": "Constatou-se <img src=x> a supressão em 2019", "prova_nexo": True, "data": "2019-12-31", "antigo": True},
+    {"id": "e3", "documento_id": "d2", "pagina": "p. 2", "trecho": "Licença corretiva de 2026", "prova_nexo": True, "data": "2026-12-31", "antigo": False},
+    {"id": "e4", "documento_id": "d1", "pagina": "p. 9", "trecho": "Trecho de estudo da empresa", "prova_nexo": False, "data": None, "antigo": False}]}
+
+
+def abre_com_conferencia(pg, conf=CONF, urgencia=None):
+    tela(pg, sugestoes=SUG)
+    pg.evaluate("""([c, u]) => { const r = sb.rpc; window.__marcas.push({ id: 'm1', documento_id: 'd1', evidencia_id: 'e1', pagina: 'p. 133', trecho: 'Constatou-se a supressão em 2019', ocorrencia: 'constatado', do_empreendimento: 'sim', novidade: true, tipo: 'ambiental', grau: 'relevante', conferencia: null, nexo_evidencia_id: null, consequencia: null, desdobramento_evidencia_id: null });
+      sb.rpc = async (n, a) => { if (n === 'licenciamento_prova_conferir') { window.__rpc.push({ nome: n, args: a }); if (a.p_nexo_evidencia_id === 'e3') return { data: null, error: { message: 'recusado pelo banco' } };
+          Object.assign(window.__marcas[0], { conferencia: a.p_conferencia, nexo_evidencia_id: a.p_nexo_evidencia_id, consequencia: a.p_consequencia }); return { data: { id: 'm1', nota: { gravada: false, motivo: 'a conferência está em prévia' } }, error: null }; }
+        const x = await r(n, a); if (n === 'licenciamento_prova_abrir') { const m = window.__marcas[0]; x.data.conferencia = c; x.data.urgencia = u;
+          x.data.nota.retidas = [{ marcacao: 'm1', motivos: [...(m.conferencia === 'conferida' ? [] : ['conferencia_pendente']), ...(m.nexo_evidencia_id ? [] : ['sem_nexo']), 'antecedente'] }]; } return x; }; }""", [conf, urgencia])
+    pg.click("details.provaLic summary"); pg.wait_for_selector("form[data-conferir]", state="attached")
+
+
+def test_conferencia_mostra_o_que_falta_e_envia_a_resposta():
+    with sync_playwright() as p:
+        br, pg = abrir(p); abre_com_conferencia(pg); t = texto(pg)
+        assert "Conferência pendente" in t and "Na prévia, a nota não muda" in t and "falta o documento que liga o fato ao empreendimento" in t and "é um antecedente" in t and "65 pontos" in t
+        assert pg.locator("[name=nexo] option").count() == 3 and pg.locator("[name=desdobramento] option").count() == 3 and pg.locator(".provaLic img").count() == 0   # estudo não prova o responsável; trecho antigo não prova desdobramento
+        pg.click("form[data-conferir] >> xpath=.. >> summary"); pg.select_option("[name=conferencia]", "conferida"); pg.select_option("[name=nexo]", "e3"); pg.click("form[data-conferir] button")
+        pg.wait_for_function("document.querySelector('.provaLicAviso').textContent.includes('recusado pelo banco')")
+        pg.select_option("[name=nexo]", "e1"); pg.select_option("[name=consequencia]", "nao_comprovada"); pg.click("form[data-conferir] button")
+        pg.wait_for_function("document.querySelector('.provaLicBody').textContent.includes('Documento conferido · consequência: ainda não comprovada')")
+        env = pg.evaluate("window.__rpc.filter(x => x.nome === 'licenciamento_prova_conferir').at(-1).args")
+        assert env == {"p_marcacao_id": "m1", "p_conferencia": "conferida", "p_nexo_evidencia_id": "e1", "p_consequencia": "nao_comprovada", "p_desdobramento_evidencia_id": None} and "falta o documento que liga" not in texto(pg)
+        abre_com_conferencia(pg, {**CONF, "modo": "ligada"}); assert "Não pontua: o documento ainda não foi conferido" in texto(pg)
+        br.close()
+
+
+def test_prazo_da_audiencia_aparece_como_urgencia_e_nao_como_nota():
+    with sync_playwright() as p:
+        br, pg = abrir(p)
+        for u, frase in (({"data": "2027-01-01", "dias": 1, "proximo": True}, "Prazo próximo: O pedido de audiência pública vai até 01/01/2027 (falta 1 dia)."), ({"data": "2027-02-12", "dias": 43, "proximo": False}, "vai até 12/02/2027 (faltam 43 dias)"),
+                         ({"data": "2026-12-31", "dias": 0, "proximo": True}, "termina hoje"), ({"data": "2026-12-01", "dias": -30, "proximo": False}, "terminou em 01/12/2026")):
+            abre_com_conferencia(pg, urgencia=u); t = pg.text_content(".provaLicUrg"); assert frase in t and "Data publicada pela Semad. Não muda a nota." in t
+        if os.environ.get("FOTO_CONF"):
+            abre_com_conferencia(pg, urgencia={"data": "2027-01-01", "dias": 1, "proximo": True}); pg.click("form[data-conferir] >> xpath=.. >> summary"); pg.locator("details.provaLic").screenshot(path=os.environ["FOTO_CONF"])
+        br.close()
+
+
+def test_sem_a_conferencia_no_banco_a_tela_fica_como_hoje():
+    with sync_playwright() as p:
+        br, pg = abrir(p); tela(pg, sugestoes=SUG); pg.click("details.provaLic summary"); pg.wait_for_selector(".provaLic form")
+        assert pg.locator("form[data-conferir], .provaLicUrg").count() == 0 and "Conferência" not in texto(pg)
+        br.close()
