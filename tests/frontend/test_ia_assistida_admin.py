@@ -83,14 +83,16 @@ def test_admin_ve_status_e_analise_sem_modelo_custo_prompt():
 
 def test_admin_usa_a_funcao_do_servidor_e_nunca_consulta_api_execucoes_direto():
     o = rodar('admin')
-    assert o['rpcs'] == [{'nome': 'ia_assistida_evento', 'args': {'p_event_id': 'ev-1'}}]
+    # a tela também lê o rascunho do pré-release, pela função do servidor
+    assert sorted(r['nome'] for r in o['rpcs']) == ['fila_rascunho_pre_release', 'ia_assistida_evento']
+    assert all(r['args'] == {'p_event_id': 'ev-1'} for r in o['rpcs'])
     assert o['consultas'] == []
 
-def test_master_continua_com_a_visao_completa_e_sem_rpc():
+def test_master_continua_com_a_visao_completa_e_sem_a_rpc_do_admin():
     o = rodar('master')
     t = o['texto']
     assert 'Modelo: MODELO-SECRETO' in t and 'Prompt: PROMPT-V9' in t and 'Custo' in t and 'Fato do parecer' in t
-    assert o['consultas'] == ['api_execucoes'] and o['rpcs'] == []
+    assert o['consultas'] == ['api_execucoes'] and [r['nome'] for r in o['rpcs']] == ['fila_rascunho_pre_release']
 
 def test_perfil_sem_permissao_nao_consulta_nada():
     o = rodar('cliente')
