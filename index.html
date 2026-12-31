@@ -3333,8 +3333,8 @@ async function adminPiloto(){
 const PROVA_LIC = {
   documento: { parecer_tecnico: 'Parecer', folha_de_decisao: 'Decisão', certificado_de_licenca: 'Certificado', oficio: 'Ofício', publicacao_diario_oficial: 'Diário Oficial', edital_audiencia_publica: 'Edital',
     relatorio_de_impacto_ambiental: 'RIMA', estudo_de_impacto_ambiental: 'EIA', noticia_oficial: 'Notícia oficial', outro_documento: 'Outro documento' },
-  ocorrencia: { constatado: 'Impacto comprovado', risco: 'Risco identificado ou alegação sem prova', previsao: 'Previsão de impacto', autorizado: 'Autorizado para o futuro' },
-  semSugestao: { sem_sinal: 'o trecho não traz sinal claro de impacto comprovado, risco ou previsão', sinais_em_conflito: 'o trecho traz mais de uma situação', negacao: 'o trecho nega o fato', estudo_da_empresa: 'estudo da empresa não comprova impacto' },
+  ocorrencia: { constatado: 'Impacto ocorrido', risco: 'Risco fundamentado', previsao: 'Previsão de impacto', autorizado: 'Autorização formal', alegacao: 'Alegação sem comprovação' },
+  semSugestao: { sem_sinal: 'o trecho não traz sinal claro de impacto comprovado, risco ou previsão', sinais_em_conflito: 'o trecho traz mais de uma situação', negacao: 'o trecho nega o fato', estudo_da_empresa: 'estudo da empresa não comprova impacto nem fundamenta risco sozinho' },
   empreendimento: { sim: 'Sim', nao: 'Não', nao_sei: 'Não dá para saber' },
   novidade: { sim: 'Sim', nao: 'Não' },
   tipo: { ambiental: 'Ambiental', social: 'Social', economico: 'Econômico' },
@@ -3342,8 +3342,9 @@ const PROVA_LIC = {
 function ehLicenciamento(e){ return ['M1_licenciamento','M5_audiencias_eia_rima'].includes(e.modulo) || ['licenca_ambiental_mineracao','licenca_pilha','audiencia_publica_licenciamento'].includes(e.tipo_evento); }
 function provaLicNota(n){
   if (!n || n.situacao === 'sem_regra') return 'Este caso não está ligado a uma régua que pontua por impacto. A marcação fica guardada, sem nota.';
-  const conta = n.situacao === 'comprovado' ? `${n.pontos} pontos, prioridade ${n.prioridade} (${n.pontos_do_grau} pelo impacto${Number(n.ajuste) ? ` e ${n.ajuste} de ajuste por classe e atividade` : ''})` : 'zero, a apurar: nenhuma marcação comprova impacto';
-  return `Nota: ${conta}.${n.regra_homologada ? '' : ' É uma prévia: a régua ainda não foi homologada, e nada foi gravado.'}`;
+  const outras = n.situacao === 'comprovado' ? '' : ' A régua atual só pontua impacto ocorrido; risco, previsão, autorização e alegação ficam registrados e podem ter relevância jornalística.';
+  const conta = n.situacao === 'comprovado' ? `${n.pontos} pontos, prioridade ${n.prioridade} (${n.pontos_do_grau} pelo impacto${Number(n.ajuste) ? ` e ${n.ajuste} de ajuste por classe e atividade` : ''})` : 'zero, a apurar: nenhuma marcação comprova impacto ocorrido';
+  return `Nota: ${conta}.${n.regra_homologada ? '' : ' É uma prévia: a régua ainda não foi homologada, e nada foi gravado.'}${outras}`;
 }
 async function provaLicAbrir(det){
   const id = det.dataset.provaLic; const box = det.querySelector('.provaLicBody'); det.dataset.carregado = '1'; box.textContent = 'Carregando…';
@@ -3363,7 +3364,7 @@ async function provaLicAbrir(det){
     <a class="sub" target="_blank" rel="noopener">Abrir o documento</a>
     <label class="sub">Página<input type="text" name="pagina" required maxlength="40"></label>
     <label class="sub">Trecho literal<textarea name="trecho" required minlength="20" maxlength="1500" rows="3"></textarea></label>
-    <label class="sub">O fato aconteceu?<select name="ocorrencia" required>${opcoes(data.sugestoes ? P.ocorrencia : (({ previsao, ...antes }) => antes)(P.ocorrencia))}</select></label>
+    <label class="sub">O fato aconteceu?<select name="ocorrencia" required>${opcoes(Object.fromEntries(Object.entries(P.ocorrencia).filter(([k]) => (data.situacoes || ['constatado', 'autorizado', 'risco', ...(data.sugestoes ? ['previsao'] : [])]).includes(k))))}</select></label>
     <label class="sub">É deste empreendimento?<select name="empreendimento" required>${opcoes(P.empreendimento)}</select></label>
     <label class="sub">É atual ou traz novidade?<select name="novidade" required>${opcoes(P.novidade)}</select></label>
     <label class="sub">Qual o tipo?<select name="tipo" required>${opcoes(P.tipo)}</select></label>
@@ -3414,6 +3415,12 @@ function apurResumo(d){
     ['Prioridade', p.atual === p.com_a_regra ? `${p.atual}, sem mudança.` : `hoje ${p.atual}; com a regra ligada seria ${p.com_a_regra}.`], ['Situação atual', sit + (s.motivos.length ? ` Prazo menor por ${[...new Set(s.motivos)].join(' e ')}.` : '')]]
     .map(([t, x]) => `<li><strong>${t}:</strong> ${esc(x)}</li>`).join('') + (previa ? '<li>É uma prévia: nada disso muda a fila nem impede a aprovação.</li>' : '');
 }
+// Processo da ANM: busca oficial da Imprensa Nacional pelo número e pelo dia do ato. É um endereço de busca, não a prova: ato que não sai no Diário (juntada, protocolo) não aparece.
+function douAnm(a){
+  if (a.url_origem !== 'fonte' || !/^\d{3}\.\d{3}\/\d{4}$/.test(a.processo || '') || !/^\d{4}-\d{2}-\d{2}$/.test(a.data || '')) return '';
+  const dia = a.data.split('-').reverse().join('-');
+  return 'https://www.in.gov.br/consulta/-/buscar/dou?' + new URLSearchParams({ q: `"${a.processo}"`, s: 'todos', exactDate: 'personalizado', sortType: '0', publishFrom: dia, publishTo: dia });
+}
 async function apurAbrir(det, pronto){
   const id = det.dataset.apur, box = det.querySelector('.apurEdBody'); det.dataset.carregado = '1'; if (!pronto) box.textContent = 'Carregando…';
   const { data, error } = pronto ? { data: pronto } : await sb.rpc('apuracao_editorial_abrir', { p_event_id: id });
@@ -3423,9 +3430,9 @@ async function apurAbrir(det, pronto){
   const inp = (nome, rot, extra = '') => `<label class="sub">${rot}<input name="${nome}" ${extra}></label>`;
   const andamentos = data.andamentos ? data.andamentos.processos : [], anotado = data.andamentos ? data.andamentos.anotado : {};
   const textoAnd = a => (a.andamento || APUR.marco[a.tipo] || a.tipo).slice(0, 500);
-  const blocoAnd = () => andamentos.length || Object.keys(anotado).length ? `<div class="apurAnd"><strong>O que o Radar já guardou</strong><ul class="srcList">${andamentos.map((a, n) => `<li>${esc(a.processo || (a.varios_processos ? 'O caso cita mais de um processo; veja a qual pertence' : 'Processo não informado'))} · andamento de ${dataBR(a.data)}: ${esc(textoAnd(a))}${/^https?:\/\//.test(a.url || '') ? ` <a href="${esc(a.url)}" target="_blank" rel="noopener">${esc(APUR.origem[a.url_origem])}</a>` : ''}
-      <div class="sub">${esc([{ sem_conferencia: 'Ainda não conferido.', andamento_novo: 'Mais novo que a última conferência: conferir de novo.', ja_conferido: 'Já conferido.' }[a.conferencia], a.prazo ? `Prazo em ${dataBR(a.prazo)}.` : '', a.so_sinaliza ? 'Veio de notícia: só sinaliza.' : ''].filter(Boolean).join(' '))}</div>
-      ${a.conferencia === 'ja_conferido' ? '' : `<button class="smallBtn" type="button" data-usar="${n}">Usar no formulário</button>`}</li>`).join('')}
+  const blocoAnd = () => andamentos.length || Object.keys(anotado).length ? `<div class="apurAnd"><strong>O que o Radar já guardou</strong><ul class="srcList">${andamentos.map((a, n) => `${n === 5 ? `</ul><details><summary>Mais ${plural(andamentos.length - 5, 'processo', 'processos')}</summary><ul class="srcList">` : ''}<li>${esc(a.atribuicao === 'nao_confirmada' ? 'Processo não confirmado' + (a.processo ? ` (o ato cita ${a.processo})` : '') : a.processo || (a.varios_processos ? 'Processo não confirmado' : 'Processo não informado'))} · andamento de ${dataBR(a.data)}: ${esc(textoAnd(a))}${/^https?:\/\//.test(a.url || '') ? ` <a href="${esc(a.url)}" target="_blank" rel="noopener">${esc(APUR.origem[a.url_origem])}</a>` : ''}${douAnm(a) ? ` <a href="${esc(douAnm(a))}" target="_blank" rel="noopener">Buscar no Diário Oficial da União</a>` : ''}
+      <div class="sub">${esc([{ sem_conferencia: 'Ainda não conferido.', andamento_novo: 'Mais novo que a última conferência: conferir de novo.', ja_conferido: 'Já conferido.' }[a.conferencia], a.prazo ? `Prazo em ${dataBR(a.prazo)}.` : '', a.so_sinaliza ? 'Veio de notícia: só sinaliza.' : '', a.fora_da_lista ? 'O número do ato não está na lista de processos do caso.' : a.conflito ? 'O texto do ato e a planilha da fonte apontam processos diferentes.' : a.varios_processos ? 'O caso cita mais de um processo, e nada guardado diz a qual deles o ato pertence.' : ''].filter(Boolean).join(' '))}</div>
+      ${a.conferencia === 'ja_conferido' ? '' : `<button class="smallBtn" type="button" data-usar="${n}">Usar no formulário</button>`}</li>`).join('')}${andamentos.length > 5 ? '</ul></details><ul class="srcList">' : ''}
       ${[['situacao', 'Situação anotada no caso'], ['proximo_marco', 'Próximo marco anotado'], ['prazo', 'Prazo anotado']].filter(([k]) => anotado[k]).map(([k, r]) => `<li>${r}: ${esc(anotado[k])}</li>`).join('')}</ul>
       <div class="sub">Andamento mostra que o processo andou. Não confirma que a decisão está em vigor nem que produziu efeito.</div></div>` : '';
   const url = r => /^https?:\/\//.test(r.url || '') ? ` <a href="${esc(r.url)}" target="_blank" rel="noopener">Abrir a fonte</a>` : '';
@@ -3446,8 +3453,8 @@ async function apurAbrir(det, pronto){
     diferencial: () => Object.keys(provas).length ? sel('classe', 'Tipo de diferencial', APUR.classe) + sel('evidencia', 'Prova deste caso', provas) + inp('descricao', 'O que temos que os outros não têm', 'required minlength="5" maxlength="500"') : '<div>Este caso ainda não tem prova guardada para sustentar um diferencial.</div>' };
   const montar = () => { campos.innerHTML = FORM[f.tipo.value](); f.querySelector('button').disabled = f.tipo.value === 'diferencial' && !Object.keys(provas).length; }; f.tipo.addEventListener('change', montar); montar();
   // leva o andamento guardado para o formulário; fonte consultada, situação comprovada, provisória e mudou ficam em branco: quem responde é quem conferiu
-  const usar = a => { f.tipo.value = 'situacao'; montar(); f.elements.processo.value = a.processo || ''; f.elements.url.value = a.url_origem === 'fonte' ? '' : a.url || ''; f.elements.data.value = a.data; f.elements.descricao.value = textoAnd(a); f.elements.prazo.value = a.prazo || '';
-    aviso.textContent = 'Preenchido com o andamento guardado. Confira no processo e responda o que ficou em branco.'; };
+  const usar = a => { f.tipo.value = 'situacao'; montar(); f.elements.processo.value = a.atribuicao === 'nao_confirmada' ? '' : a.processo || ''; f.elements.url.value = a.url_origem === 'fonte' ? '' : a.url || ''; f.elements.data.value = a.data; f.elements.descricao.value = textoAnd(a); f.elements.prazo.value = a.prazo || '';
+    aviso.textContent = 'Preenchido com o andamento guardado. Confira no processo e responda o que ficou em branco.' + (douAnm(a) ? ' O link da consulta é o do ato que você abrir.' : ''); };
   box.querySelectorAll('[data-usar]').forEach(b => b.addEventListener('click', () => usar(andamentos[b.dataset.usar])));
   const pendentes = andamentos.filter(a => a.conferencia !== 'ja_conferido'); if (pendentes.length === 1) usar(pendentes[0]);
   const chamar = async (botao, nome, corpo) => { botao.disabled = true; aviso.textContent = 'Salvando…'; const r = await sb.rpc(nome, corpo);
