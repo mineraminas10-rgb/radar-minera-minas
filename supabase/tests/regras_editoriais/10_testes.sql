@@ -1,4 +1,4 @@
--- Exclusividade e situação atual. Ids, datas e veículos são de teste.
+-- Ineditismo e situação atual. Ids, datas e veículos são de teste.
 create function t.id(p text) returns uuid language sql stable as $$ select id from public.events where id_evento = p $$;
 create function t.eu(p_editor text, p_master text) returns void language sql as $$ select set_config('t.uid', '00000000-0000-4000-8000-0000000000aa', false), set_config('t.editor', p_editor, false), set_config('t.master', p_master, false) $$;
 create function t.modo(p text) returns void language sql as $$ select public.regras_editoriais_salvar('914bc570-d828-49f2-88c6-8ac116275c8e', p, (select config from public.regras_editoriais_carteira where carteira_id = '914bc570-d828-49f2-88c6-8ac116275c8e' and vigente)) $$;
