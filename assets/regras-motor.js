@@ -6,6 +6,8 @@
 const STATUS_INICIAIS = ['novo', 'em_apuracao', 'rascunho'], IA_ACEITA = ['nunca', 'clique_humano'];
 const CAMPOS_EVENTO = ['titulo_fato', 'resumo_factual', 'empresa', 'cnpj', 'municipio', 'atividade', 'decisao', 'modalidade', 'classe',
   'processo', 'data_evento', 'data_publicacao', 'situacao_processual', 'instrumento', 'empreendimento', 'estrutura', 'palavras_chave'];
+const CAMPOS_DIARIO_MG = ['chave_norma', 'tipo', 'numero', 'ano', 'titulo', 'ementa', 'orgao', 'data_ato', 'data_publicacao', 'edicao', 'extra', 'pagina',
+  'contexto', 'causas', 'consequencias', 'contexto_termos', 'causas_termos', 'consequencias_termos'];
 const CAMPOS_ALMG = ['chave_ato', 'proposicao', 'rotulo', 'tipo_proposicao', 'numero', 'ano', 'tipo_ato', 'data', 'pagina', 'trecho', 'vinculo', 'arquivo', 'errata', 'url_pdf'];
 const DIAS = ['seg', 'ter', 'qua', 'qui', 'sex', 'sab', 'dom'], FORMAS = ['termos', 'igual', 'minimo', 'maximo', 'preenchido'];
 const QUANTIDADE = 'quantidade';   // criado pelo agrupamento
@@ -81,6 +83,7 @@ function errosCond(onde, c, campos) {
 }
 function camposLidos(cfg) {
   if (cfg.adaptador === 'almg-diario') return CAMPOS_ALMG;
+  if (cfg.adaptador === 'diario-executivo-mg') return CAMPOS_DIARIO_MG;
   const c = cfg.captura || {}, d = obj(c.expandir) && obj(c.expandir.campos) ? c.expandir.campos : {};
   return Object.keys(obj(c.campos) ? c.campos : {}).concat(Object.keys(d));
 }
@@ -373,7 +376,7 @@ function lerAmostra(cfg, texto) {
     return linhas.slice(1).map(l => { const v = partir(l); return Object.fromEntries(Object.entries(c.campos).map(([n, col]) => [n, cab.includes(col) ? v[cab.indexOf(col)] ?? null : null])); });
   }
   const bruto = JSON.parse(texto), caminho = cfg.adaptador === 'ckan-datastore' ? 'result.records' : (c.lista || '.');
-  if (['almg-diario', 'html-lista'].includes(cfg.adaptador)) { if (!Array.isArray(bruto)) throw new Error('cole uma lista de registros já lidos, em JSON'); return bruto; }
+  if (['almg-diario', 'html-lista', 'diario-executivo-mg'].includes(cfg.adaptador)) { if (!Array.isArray(bruto)) throw new Error('cole uma lista de registros já lidos, em JSON'); return bruto; }
   let lista = Array.isArray(bruto) && caminho !== '.' ? bruto : noCaminho(bruto, caminho);
   if (obj(lista)) lista = [lista];
   if (!Array.isArray(lista)) throw new Error('não há lista em "' + caminho + '" nesta amostra');

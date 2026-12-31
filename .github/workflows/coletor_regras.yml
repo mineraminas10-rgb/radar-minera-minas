@@ -99,11 +99,17 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ${{ matrix.adaptador == 'M6' && 'libreoffice-writer' || 'tesseract-ocr tesseract-ocr-por poppler-utils' }}
       - run: |
           pip install -r coletores/m6_outorgas/requirements.txt -r coletores/m8_acidentes/requirements.txt -r coletores/m9a_movimentacoes/requirements.txt
-          for extra in m7_copam m11_legislativo_almg; do [ ! -f "coletores/$extra/requirements.txt" ] || pip install -r "coletores/$extra/requirements.txt"; done
+          for extra in m7_copam m11_legislativo_almg m12_diario_executivo_mg; do [ ! -f "coletores/$extra/requirements.txt" ] || pip install -r "coletores/$extra/requirements.txt"; done
       - name: Certificado da ANM (só M9A)
         if: ${{ matrix.adaptador == 'M9A' }}
         continue-on-error: true
         run: bash coletores/m9a_movimentacoes/cadeia_tls.sh
+      - name: Certificado do Jornal Minas Gerais (só o Diário do Executivo)
+        if: ${{ matrix.adaptador == 'diario-executivo-mg' }}
+        continue-on-error: true
+        run: |
+          bash coletores/m9a_movimentacoes/cadeia_tls.sh www.jornalminasgerais.mg.gov.br
+          [ ! -f .scm_dump/certs/bundle.pem ] || echo "REQUESTS_CA_BUNDLE=$PWD/.scm_dump/certs/bundle.pem" >> "$GITHUB_ENV"
       # Sem RADAR_ORIGINAIS_DIR de propósito: o repositório é público e o original pode trazer dado pessoal. Aqui a
       # retomada registra a etapa e consulta a fonte de novo (comum/recuperacao.py).
       - name: Rodar a captura e as regras que a usam

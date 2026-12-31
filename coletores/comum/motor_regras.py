@@ -145,6 +145,9 @@ def campos_lidos(config: dict) -> set:
     if config.get("adaptador") == "almg-diario":
         return {"chave_ato", "proposicao", "rotulo", "tipo_proposicao", "numero", "ano", "tipo_ato", "data", "pagina",
                 "trecho", "vinculo", "arquivo", "errata", "url_pdf"}
+    if config.get("adaptador") == "diario-executivo-mg":
+        return {"chave_norma", "tipo", "numero", "ano", "titulo", "ementa", "orgao", "data_ato", "data_publicacao", "edicao", "extra", "pagina",
+                "contexto", "causas", "consequencias", "contexto_termos", "causas_termos", "consequencias_termos"}
     captura = config.get("captura")
     campos = captura.get("campos") if isinstance(captura, dict) else None
     detalhe = (captura.get("expandir") or {}) if isinstance(captura, dict) else {}

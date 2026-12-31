@@ -1,0 +1,2 @@
+# Módulo 12 — Diário do Executivo de Minas Gerais (normas estaduais)
+pdfplumber==0.11.4      # texto nativo do PDF do Diário

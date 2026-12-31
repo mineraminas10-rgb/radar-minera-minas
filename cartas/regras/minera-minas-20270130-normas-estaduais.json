@@ -1,0 +1,781 @@
+{
+ "schema": "radar-sementes-regras/1",
+ "empresa": "minera-minas",
+ "lote": "20270130",
+ "sufixo": "normas_estaduais",
+ "cadastro": "20261231",
+ "nota": "FI-20261231-01 (RAD-110): normas estaduais pelo Diário do Executivo de Minas Gerais. A descoberta é pela data da edição. As duas regras usam a mesma leitura e a mesma identidade: a norma vira um evento só em Direitos e regulação, e Fiscalização e justiça recebe o vínculo. Termos e pontos são proposta a validar. Rascunho: cadastrar e ativar dependem de autorização.",
+ "fontes_novas": {
+  "diario_mg": {
+   "nome": "Jornal Minas Gerais: Diário do Executivo",
+   "url_base": "https://www.jornalminasgerais.mg.gov.br/edicao-do-dia",
+   "metodo_captura": "GET · JSON com PDF",
+   "categoria": "Diário oficial · edição do dia",
+   "escopo": "Leis, decretos, resoluções, deliberações, portarias e instruções do Estado, pela data da edição"
+  }
+ },
+ "lacunas": [
+  "Desde 29/12/2026 o calendário oficial lista as edições, mas a consulta pública pela data responde sem o arquivo. Enquanto isso durar, a leitura sai como falha de disponibilidade, nunca como 'nenhuma norma'.",
+  "Anexo em quadro largo pode sair com células misturadas; a norma é reconhecida pelo título e pelos dispositivos."
+ ],
+ "regras": [
+  {
+   "carteira": "3 · Direitos e regulação",
+   "fonte_nova": "diario_mg",
+   "nome": "Normas estaduais que tocam a mineração",
+   "tipo_evento": "norma_estadual_mineracao",
+   "versao": 1,
+   "config": {
+    "schema": "radar-regra/1",
+    "chave": "normas-estaduais-mineracao",
+    "adaptador": "diario-executivo-mg",
+    "descricao": "Lei, decreto, resolução, deliberação, portaria ou instrução do Estado que trata de assunto a que a mineração está sujeita, mesmo sem citar mineração na ementa.",
+    "temas": [
+     "normas-minerarias"
+    ],
+    "execucao": {
+     "dias_semana": [
+      "seg",
+      "ter",
+      "qua",
+      "qui",
+      "sex",
+      "sab"
+     ],
+     "timeout_minutos": 30,
+     "ordem": 14,
+     "intervalo_maximo_horas": 72
+    },
+    "captura": {
+     "janela_dias": 4,
+     "tipos": [
+      "Lei",
+      "Lei Complementar",
+      "Lei Delegada",
+      "Decreto",
+      "Decreto NE",
+      "Resolução",
+      "Resolução Conjunta",
+      "Deliberação",
+      "Deliberação Normativa",
+      "Portaria",
+      "Portaria Conjunta",
+      "Instrução Normativa",
+      "Instrução de Serviço"
+     ],
+     "contexto": [
+      "mineração",
+      "minerári",
+      "atividade mineral",
+      "extração mineral",
+      "garimp",
+      "barragem",
+      "barragens",
+      "rejeito",
+      "licenciamento ambiental",
+      "fiscalização ambiental",
+      "infrações ambientais",
+      "infração ambiental",
+      "proteção ao meio ambiente",
+      "intervenção ambiental",
+      "recursos hídricos",
+      "tfrm",
+      "cfem"
+     ],
+     "causas": [
+      "segurança de barrage",
+      "rompimento",
+      "descaracterização",
+      "disposição de rejeito",
+      "pilha de estéril",
+      "extração mineral",
+      "fiscalização ambiental",
+      "poder de polícia ambiental",
+      "infrações às normas",
+      "infrações ambientais",
+      "licenciamento ambiental",
+      "licença ambiental",
+      "supressão de vegetação",
+      "intervenção ambiental",
+      "outorga de direito de uso",
+      "sem outorga",
+      "captação de água",
+      "compensação ambiental",
+      "compensação minerária",
+      "reserva legal",
+      "área de preservação permanente",
+      "taxa de fiscalização"
+     ],
+     "consequencias": [
+      "multa",
+      "penalidade",
+      "embargo",
+      "interdição",
+      "suspensão da atividade",
+      "suspensão de atividade",
+      "suspensão total",
+      "suspensão parcial",
+      "paralisação",
+      "demolição",
+      "apreensão",
+      "fica proibid",
+      "ficam proibid",
+      "é vedad",
+      "fica vedad",
+      "fica obrigad",
+      "ficam obrigad",
+      "deverá apresentar",
+      "deverão apresentar",
+      "deixar de apresentar",
+      "plano de ação de emergência",
+      "novo prazo",
+      "entra em vigor",
+      "revogad"
+     ]
+    },
+    "identidade": {
+     "prefixo": "mg-norma-",
+     "campos": [
+      "chave_norma"
+     ]
+    },
+    "filtros": {
+     "incluir": [
+      {
+       "nome": "contexto",
+       "campo": "contexto_termos",
+       "minimo": 1
+      },
+      {
+       "nome": "causa",
+       "campo": "causas_termos",
+       "minimo": 1
+      }
+     ],
+     "excluir": [
+      {
+       "nome": "orcamento_sem_nexo",
+       "campos": [
+        "ementa"
+       ],
+       "termos": [
+        "crédito suplementar",
+        "crédito especial",
+        "crédito extraordinário",
+        "remaneja valores"
+       ]
+      },
+      {
+       "nome": "ato_de_pessoal",
+       "campos": [
+        "ementa"
+       ],
+       "termos": [
+        "promoção por escolaridade",
+        "progressão",
+        "concede matrícula",
+        "designa ",
+        "nomeia",
+        "exonera",
+        "aposentadoria",
+        "tomada de contas"
+       ]
+      }
+     ],
+     "janela": {
+      "campo": "data_publicacao",
+      "dias_atras": 7,
+      "incluir_futuro": false,
+      "sem_data": "pendencia"
+     }
+    },
+    "novidade": {
+     "vigiar": [
+      "data_publicacao",
+      "ementa"
+     ]
+    },
+    "evento": {
+     "tipo_evento": "norma_estadual_mineracao",
+     "titulo": "{titulo}",
+     "mapa": {
+      "data_publicacao": "data_publicacao",
+      "data_evento": "data_publicacao",
+      "instrumento": "tipo",
+      "resumo_factual": "ementa"
+     },
+     "fixos": {},
+     "url": "https://www.jornalminasgerais.mg.gov.br/edicao-do-dia?dados=%7B%22dataPublicacaoSelecionada%22%3A%22{data_publicacao}T06%3A00%3A00.000Z%22%7D"
+    },
+    "pontuacao": {
+     "base": 0,
+     "gatilhos": [
+      {
+       "nome": "lei_ou_decreto",
+       "quando": {
+        "campo": "tipo",
+        "igual": [
+         "Lei",
+         "Lei Complementar",
+         "Lei Delegada",
+         "Decreto"
+        ]
+       },
+       "pontos": 10
+      },
+      {
+       "nome": "cita_o_setor_mineral",
+       "quando": {
+        "campos": [
+         "contexto",
+         "causas",
+         "consequencias"
+        ],
+        "termos": [
+         "mineração",
+         "minerári",
+         "extração mineral",
+         "barragem",
+         "barragens",
+         "rejeito",
+         "garimp"
+        ]
+       },
+       "pontos": 10
+      }
+     ],
+     "redutores": [],
+     "tetos": [],
+     "pisos": [],
+     "impacto": {
+      "campos": [
+       "ementa",
+       "consequencias",
+       "causas"
+      ],
+      "graus": {
+       "grave": 80,
+       "relevante": 65,
+       "moderado": 50
+      },
+      "impactos": {
+       "ambiental": [
+        {
+         "grau": "relevante",
+         "termos": [
+          "descaracterizacao barrage*",
+          "suspende licenciamento",
+          "proibe supressao",
+          "dispensa* licenciamento ambiental"
+         ]
+        }
+       ],
+       "social": [
+        {
+         "grau": "relevante",
+         "termos": [
+          "zona* autossalvamento",
+          "obriga* remocao",
+          "reassentamento*",
+          "plano acao emergencia"
+         ]
+        }
+       ],
+       "economico": [
+        {
+         "grau": "relevante",
+         "termos": [
+          "multa* diaria*",
+          "multa* simples",
+          "suspensao atividade*",
+          "suspensao total",
+          "embargo obra*",
+          "embargo atividade*",
+          "nova taxa",
+          "altera aliquota*",
+          "altera a aliquota*"
+         ]
+        },
+        {
+         "grau": "moderado",
+         "termos": [
+          "aplicacao penalidade*",
+          "fica* proibid*",
+          "fica* vedad*",
+          "fica* obrigad*",
+          "novo prazo"
+         ]
+        }
+       ]
+      },
+      "causas": {
+       "ambiental": [
+        "unidade* conservacao",
+        "snuc",
+        "area* preservacao",
+        "area* protegida*",
+        "mata atlantica",
+        "dano* ambienta*",
+        "licenca* ambienta*",
+        "licenciamento ambiental",
+        "supressao vegetacao",
+        "recurso* hidrico*",
+        "nascente*",
+        "cavidade*",
+        "contamina*",
+        "polui*"
+       ],
+       "seguranca_operacional": [
+        "barrage*",
+        "rompimento*",
+        "instabilidade*",
+        "risco iminente",
+        "risco geotecnico",
+        "talude*",
+        "seguranca operacional",
+        "acidente*"
+       ],
+       "conflito_territorial": [
+        "terra* indigena*",
+        "quilombol*",
+        "povo* tradiciona*",
+        "comunidade* tradiciona*",
+        "consulta previa",
+        "conflito fundiario",
+        "conflito territorial",
+        "superficiario*",
+        "desapropria*"
+       ],
+       "muda_obrigacao": [
+        "fica* obrigad*",
+        "passa* exigir",
+        "novo prazo",
+        "seguranca barrage*",
+        "altera* resolucao"
+       ]
+      },
+      "negacoes": [
+       "sem",
+       "nao",
+       "nem",
+       "inexist*",
+       "ausencia",
+       "nenhum*"
+      ],
+      "ressalvas": [
+       "risco*",
+       "possivel",
+       "possiveis",
+       "possibilidade",
+       "potencial*",
+       "eventual*",
+       "hipotese",
+       "suspeita",
+       "supost*",
+       "sugere*",
+       "recomenda*",
+       "estudo*"
+      ],
+      "janela_negacao": 4,
+      "ajuste_maximo": 20
+     }
+    },
+    "encaminhamento": {
+     "status_inicial": "em_apuracao",
+     "revisao_inicial": "Pendente",
+     "prioridades_fila": [
+      "A",
+      "B"
+     ],
+     "ia": "clique_humano"
+    }
+   }
+  },
+  {
+   "carteira": "5 · Fiscalização e justiça",
+   "fonte_nova": "diario_mg",
+   "nome": "Normas estaduais que mudam fiscalização e penalidades",
+   "tipo_evento": "norma_estadual_mineracao",
+   "versao": 1,
+   "config": {
+    "schema": "radar-regra/1",
+    "chave": "normas-estaduais-penalidades",
+    "adaptador": "diario-executivo-mg",
+    "descricao": "Sinal da mesma norma quando ela trata de fiscalização, infração ou penalidade. Usa a mesma leitura e a mesma identidade: não cria segunda ficha.",
+    "temas": [
+     "autos-de-infracao"
+    ],
+    "execucao": {
+     "dias_semana": [
+      "seg",
+      "ter",
+      "qua",
+      "qui",
+      "sex",
+      "sab"
+     ],
+     "timeout_minutos": 30,
+     "ordem": 15,
+     "intervalo_maximo_horas": 72
+    },
+    "captura": {
+     "janela_dias": 4,
+     "tipos": [
+      "Lei",
+      "Lei Complementar",
+      "Lei Delegada",
+      "Decreto",
+      "Decreto NE",
+      "Resolução",
+      "Resolução Conjunta",
+      "Deliberação",
+      "Deliberação Normativa",
+      "Portaria",
+      "Portaria Conjunta",
+      "Instrução Normativa",
+      "Instrução de Serviço"
+     ],
+     "contexto": [
+      "mineração",
+      "minerári",
+      "atividade mineral",
+      "extração mineral",
+      "garimp",
+      "barragem",
+      "barragens",
+      "rejeito",
+      "licenciamento ambiental",
+      "fiscalização ambiental",
+      "infrações ambientais",
+      "infração ambiental",
+      "proteção ao meio ambiente",
+      "intervenção ambiental",
+      "recursos hídricos",
+      "tfrm",
+      "cfem"
+     ],
+     "causas": [
+      "segurança de barrage",
+      "rompimento",
+      "descaracterização",
+      "disposição de rejeito",
+      "pilha de estéril",
+      "extração mineral",
+      "fiscalização ambiental",
+      "poder de polícia ambiental",
+      "infrações às normas",
+      "infrações ambientais",
+      "licenciamento ambiental",
+      "licença ambiental",
+      "supressão de vegetação",
+      "intervenção ambiental",
+      "outorga de direito de uso",
+      "sem outorga",
+      "captação de água",
+      "compensação ambiental",
+      "compensação minerária",
+      "reserva legal",
+      "área de preservação permanente",
+      "taxa de fiscalização"
+     ],
+     "consequencias": [
+      "multa",
+      "penalidade",
+      "embargo",
+      "interdição",
+      "suspensão da atividade",
+      "suspensão de atividade",
+      "suspensão total",
+      "suspensão parcial",
+      "paralisação",
+      "demolição",
+      "apreensão",
+      "fica proibid",
+      "ficam proibid",
+      "é vedad",
+      "fica vedad",
+      "fica obrigad",
+      "ficam obrigad",
+      "deverá apresentar",
+      "deverão apresentar",
+      "deixar de apresentar",
+      "plano de ação de emergência",
+      "novo prazo",
+      "entra em vigor",
+      "revogad"
+     ]
+    },
+    "identidade": {
+     "prefixo": "mg-norma-",
+     "campos": [
+      "chave_norma"
+     ]
+    },
+    "filtros": {
+     "incluir": [
+      {
+       "nome": "contexto",
+       "campo": "contexto_termos",
+       "minimo": 1
+      },
+      {
+       "nome": "causa",
+       "campo": "causas_termos",
+       "minimo": 1
+      },
+      {
+       "nome": "fiscalizacao_ou_penalidade",
+       "campos": [
+        "ementa",
+        "consequencias"
+       ],
+       "termos": [
+        "penalidade",
+        "multa",
+        "embargo",
+        "interdição",
+        "infraç"
+       ]
+      }
+     ],
+     "excluir": [
+      {
+       "nome": "orcamento_sem_nexo",
+       "campos": [
+        "ementa"
+       ],
+       "termos": [
+        "crédito suplementar",
+        "crédito especial",
+        "crédito extraordinário",
+        "remaneja valores"
+       ]
+      },
+      {
+       "nome": "ato_de_pessoal",
+       "campos": [
+        "ementa"
+       ],
+       "termos": [
+        "promoção por escolaridade",
+        "progressão",
+        "concede matrícula",
+        "designa ",
+        "nomeia",
+        "exonera",
+        "aposentadoria",
+        "tomada de contas"
+       ]
+      }
+     ],
+     "janela": {
+      "campo": "data_publicacao",
+      "dias_atras": 7,
+      "incluir_futuro": false,
+      "sem_data": "pendencia"
+     }
+    },
+    "novidade": {
+     "vigiar": [
+      "data_publicacao",
+      "ementa"
+     ]
+    },
+    "evento": {
+     "tipo_evento": "norma_estadual_mineracao",
+     "titulo": "{titulo}",
+     "mapa": {
+      "data_publicacao": "data_publicacao",
+      "data_evento": "data_publicacao",
+      "instrumento": "tipo",
+      "resumo_factual": "ementa"
+     },
+     "fixos": {},
+     "url": "https://www.jornalminasgerais.mg.gov.br/edicao-do-dia?dados=%7B%22dataPublicacaoSelecionada%22%3A%22{data_publicacao}T06%3A00%3A00.000Z%22%7D"
+    },
+    "pontuacao": {
+     "base": 0,
+     "gatilhos": [
+      {
+       "nome": "lei_ou_decreto",
+       "quando": {
+        "campo": "tipo",
+        "igual": [
+         "Lei",
+         "Lei Complementar",
+         "Lei Delegada",
+         "Decreto"
+        ]
+       },
+       "pontos": 10
+      },
+      {
+       "nome": "cita_o_setor_mineral",
+       "quando": {
+        "campos": [
+         "contexto",
+         "causas",
+         "consequencias"
+        ],
+        "termos": [
+         "mineração",
+         "minerári",
+         "extração mineral",
+         "barragem",
+         "barragens",
+         "rejeito",
+         "garimp"
+        ]
+       },
+       "pontos": 10
+      }
+     ],
+     "redutores": [],
+     "tetos": [],
+     "pisos": [],
+     "impacto": {
+      "campos": [
+       "ementa",
+       "consequencias",
+       "causas"
+      ],
+      "graus": {
+       "grave": 80,
+       "relevante": 65,
+       "moderado": 50
+      },
+      "impactos": {
+       "ambiental": [
+        {
+         "grau": "relevante",
+         "termos": [
+          "descaracterizacao barrage*",
+          "suspende licenciamento",
+          "proibe supressao",
+          "dispensa* licenciamento ambiental"
+         ]
+        }
+       ],
+       "social": [
+        {
+         "grau": "relevante",
+         "termos": [
+          "zona* autossalvamento",
+          "obriga* remocao",
+          "reassentamento*",
+          "plano acao emergencia"
+         ]
+        }
+       ],
+       "economico": [
+        {
+         "grau": "relevante",
+         "termos": [
+          "multa* diaria*",
+          "multa* simples",
+          "suspensao atividade*",
+          "suspensao total",
+          "embargo obra*",
+          "embargo atividade*",
+          "nova taxa",
+          "altera aliquota*",
+          "altera a aliquota*"
+         ]
+        },
+        {
+         "grau": "moderado",
+         "termos": [
+          "aplicacao penalidade*",
+          "fica* proibid*",
+          "fica* vedad*",
+          "fica* obrigad*",
+          "novo prazo"
+         ]
+        }
+       ]
+      },
+      "causas": {
+       "ambiental": [
+        "unidade* conservacao",
+        "snuc",
+        "area* preservacao",
+        "area* protegida*",
+        "mata atlantica",
+        "dano* ambienta*",
+        "licenca* ambienta*",
+        "licenciamento ambiental",
+        "supressao vegetacao",
+        "recurso* hidrico*",
+        "nascente*",
+        "cavidade*",
+        "contamina*",
+        "polui*"
+       ],
+       "seguranca_operacional": [
+        "barrage*",
+        "rompimento*",
+        "instabilidade*",
+        "risco iminente",
+        "risco geotecnico",
+        "talude*",
+        "seguranca operacional",
+        "acidente*"
+       ],
+       "conflito_territorial": [
+        "terra* indigena*",
+        "quilombol*",
+        "povo* tradiciona*",
+        "comunidade* tradiciona*",
+        "consulta previa",
+        "conflito fundiario",
+        "conflito territorial",
+        "superficiario*",
+        "desapropria*"
+       ],
+       "muda_obrigacao": [
+        "fica* obrigad*",
+        "passa* exigir",
+        "novo prazo",
+        "seguranca barrage*",
+        "altera* resolucao"
+       ]
+      },
+      "negacoes": [
+       "sem",
+       "nao",
+       "nem",
+       "inexist*",
+       "ausencia",
+       "nenhum*"
+      ],
+      "ressalvas": [
+       "risco*",
+       "possivel",
+       "possiveis",
+       "possibilidade",
+       "potencial*",
+       "eventual*",
+       "hipotese",
+       "suspeita",
+       "supost*",
+       "sugere*",
+       "recomenda*",
+       "estudo*"
+      ],
+      "janela_negacao": 4,
+      "ajuste_maximo": 20
+     }
+    },
+    "encaminhamento": {
+     "status_inicial": "em_apuracao",
+     "revisao_inicial": "Pendente",
+     "prioridades_fila": [
+      "A",
+      "B"
+     ],
+     "ia": "clique_humano"
+    }
+   }
+  }
+ ]
+}
