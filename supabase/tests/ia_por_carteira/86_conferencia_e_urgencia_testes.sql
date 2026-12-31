@@ -41,6 +41,8 @@ select t.chk('o próprio trecho, trecho antigo ou de outro caso não prova desdo
 select t.evi('t24-24','parecer_tecnico','Em 19/11/2026 a licença corretiva regularizou a supressão feita sem autorização','p. 17');
 insert into t.m86 select 'c24', t.conf(24, 'conferida', t.e(24), 'nao_comprovada', t.e(24, '%corretiva regularizou%'));
 select t.chk('trecho 24: com documento, vínculo e desdobramento, volta a pontuar; consequência não muda a conta', t.pts(t.ab(24)) = 65 and t.ab(24) #> '{nota,retidas}' = '[]', t.ab(24)::text);
+select t.evi('t24-3','parecer_tecnico','Há risco de contaminação da nascente que abastece a comunidade','p. 9');
+select t.chk('antiguidade não apaga a relevância: o fato antigo fica registrado e a prioridade de apuração do caso não muda', t.ab(3) #>> '{marcacoes,0,ocorrencia}' = 'constatado' and t.ab(3) #>> '{prioridade_apuracao,nivel}' = 'alta', t.ab(3)::text);
 select t.liga('ligada', '9999');
 select t.chk('o prazo do antecedente é da carteira', t.ret(3) = '["sem_nexo"]', t.ret(3)::text);
 select t.liga('ligada');

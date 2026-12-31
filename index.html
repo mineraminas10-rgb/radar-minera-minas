@@ -3347,7 +3347,7 @@ const PROVA_LIC = {
   novidade: { sim: 'Sim', nao: 'Não, é antecedente' },
   conferencia: { conferida: 'Documento conferido', pendente: 'Conferência pendente', fonte_inacessivel: 'Fonte inacessível' },
   consequencia: { comprovada: 'Comprovada no documento', nao_comprovada: 'Ainda não comprovada' },
-  retencao: { conferencia_pendente: 'o documento ainda não foi conferido', fonte_inacessivel: 'a fonte está inacessível', sem_nexo: 'falta o documento que liga o fato ao empreendimento', antecedente: 'é um antecedente: falta comprovar um desdobramento atual' },
+  retencao: { conferencia_pendente: 'o documento ainda não foi conferido', fonte_inacessivel: 'a fonte está inacessível', sem_nexo: 'falta o documento que liga o fato ao empreendimento', antecedente: 'é um antecedente, falta comprovar um desdobramento atual (isso não quer dizer que o fato é irrelevante)' },
   tipo: { ambiental: 'Ambiental', social: 'Social', economico: 'Econômico' },
   grau: { grave: 'Grave: morte, remoção de comunidade, rompimento, água contaminada', relevante: 'Relevante: supressão irregular, evacuação, vazamento, produção parada', moderado: 'Moderado: assoreamento, rachaduras em casas, demissões' } };
 function ehLicenciamento(e){ return ['M1_licenciamento','M5_audiencias_eia_rima'].includes(e.modulo) || ['licenca_ambiental_mineracao','licenca_pilha','audiencia_publica_licenciamento'].includes(e.tipo_evento); }
@@ -3438,7 +3438,7 @@ async function provaLicAbrir(det){
   const usar = () => { const s = sugestoes[f.sugestao.value], l = s ? s.leitura : {}; if (s) f.doc.value = s.documento_id; trocar();
     f.pagina.value = s ? s.pagina : ''; f.trecho.value = s ? s.trecho : ''; f.ocorrencia.value = l.ocorrencia || ''; f.tipo.value = l.tipo || ''; f.empreendimento.value = f.novidade.value = f.grau.value = '';
     box.querySelector('.provaLicOrigem').textContent = !s ? '' : ['Documento, página e trecho vieram da evidência guardada.', l.ocorrencia ? `Situação sugerida por regra: ${P.ocorrencia[l.ocorrencia].toLowerCase()}. Confira antes de salvar.` : `Situação em branco: ${P.semSugestao[l.sem_sugestao]}.`,
-      l.medidas.length ? `Números no trecho: ${l.medidas.join('; ')}.` : '', l.datas.length ? `Datas no trecho: ${l.datas.join('; ')}.` : '', ((data.conferencia || {}).evidencias || []).some(x => x.id === s.evidencia_id && x.antigo) ? 'A data mais recente do trecho é antiga: pode ser um antecedente.' : '', s.retirada_antes ? 'Uma marcação deste trecho já foi retirada.' : ''].filter(Boolean).join(' '); };
+      l.medidas.length ? `Números no trecho: ${l.medidas.join('; ')}.` : '', l.datas.length ? `Datas no trecho: ${l.datas.join('; ')}.` : '', ((data.conferencia || {}).evidencias || []).some(x => x.id === s.evidencia_id && x.antigo) ? 'A data mais recente do trecho é antiga: pode ser um antecedente, e um antecedente ainda pode ser relevante.' : '', s.retirada_antes ? 'Uma marcação deste trecho já foi retirada.' : ''].filter(Boolean).join(' '); };
   if (f.sugestao) { f.sugestao.addEventListener('change', usar); f.sugestao.value = '0'; usar(); }
   f.addEventListener('submit', ev => { ev.preventDefault();
     chamar(f.querySelector('button[type=submit]'), 'licenciamento_prova_registrar', { p_event_id: id, p_documento_id: f.doc.value, p_pagina: f.pagina.value, p_trecho: f.trecho.value, p_ocorrencia: f.ocorrencia.value,

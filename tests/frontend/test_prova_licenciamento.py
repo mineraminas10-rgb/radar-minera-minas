@@ -208,7 +208,7 @@ def abre_com_conferencia(pg, conf=CONF, urgencia=None):
 def test_conferencia_mostra_o_que_falta_e_envia_a_resposta():
     with sync_playwright() as p:
         br, pg = abrir(p); abre_com_conferencia(pg); t = texto(pg)
-        assert "Conferência pendente" in t and "Na prévia, a nota não muda" in t and "falta o documento que liga o fato ao empreendimento" in t and "é um antecedente" in t and "65 pontos" in t
+        assert "Conferência pendente" in t and "Na prévia, a nota não muda" in t and "falta o documento que liga o fato ao empreendimento" in t and "é um antecedente" in t and "não quer dizer que o fato é irrelevante" in t and "65 pontos" in t
         assert pg.locator("[name=nexo] option").count() == 3 and pg.locator("[name=desdobramento] option").count() == 3 and pg.locator(".provaLic img").count() == 0   # estudo não prova o responsável; trecho antigo não prova desdobramento
         pg.click("form[data-conferir] >> xpath=.. >> summary"); pg.select_option("[name=conferencia]", "conferida"); pg.select_option("[name=nexo]", "e3"); pg.click("form[data-conferir] button")
         pg.wait_for_function("document.querySelector('.provaLicAviso').textContent.includes('recusado pelo banco')")

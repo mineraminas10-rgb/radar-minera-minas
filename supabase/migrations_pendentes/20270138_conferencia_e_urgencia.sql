@@ -4,6 +4,7 @@
 --   Conferência   a pessoa abriu o documento? conferida, pendente ou fonte_inacessivel.
 --   Nexo          qual evidência liga o fato ao empreendimento. Notícia oficial e estudo da empresa provam o fato, não o responsável.
 --   Antecedente   quando a data mais recente do trecho passa de `antecedente_dias`, falta mostrar um desdobramento atual.
+--                 Antiguidade não é irrelevância: só segura o ponto de impacto novo. O fato, os sinais de apuração e o prazo continuam aparecendo.
 --   Consequência  se está comprovada. É informativa: não muda a nota.
 --   Urgência      prazo da audiência publicado pela Semad (events.data_evento). Nunca é calculado como 45 dias e fica fora da nota.
 -- Liga pela carteira, em regras_editoriais_carteira.config.prova_impacto = {"modo": "desligada" | "previa" | "ligada", "antecedente_dias": 365}.
