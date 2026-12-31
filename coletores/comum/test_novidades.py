@@ -68,6 +68,13 @@ class TestRegras(unittest.TestCase):
         self.assertEqual([len(b.linhas(t)) for t in ("evidencias", "timeline_processual", "documentos")], [1, 1, 1])
         self.assertEqual(b.alteradas, [])
 
+    def test_guarda_de_qual_processo_e_o_ato_sem_mudar_a_impressao(self):
+        b = Banco(events=[evento("e")])
+        com, sem = (nv.Fato("ato", "Exigência publicada", "2026-12-20", processo=p) for p in ("830.125/2020", None))
+        nv.registrar(b, EMP, evento("e"), [com])
+        self.assertEqual(b.linhas("evidencias")[0]["resumo_extraido"], "Processo 830.125/2020")
+        self.assertEqual(nv.registrar(b, EMP, evento("e"), [sem]), [])                       # o mesmo ato, lido sem o número, continua repetido
+
     def test_mesmo_processo_so_relaciona_dentro_da_empresa(self):
         b = Banco(events=[evento("a", processo="1/2020"), {**evento("b", processo="1/2020"), "id": "ev-2"},
                           {**evento("c", processo="1/2020"), "id": "ev-3", "empresa_id": "outra"}])

@@ -90,3 +90,19 @@ def test_varios_andamentos_pagina_geral_e_ja_conferido():
         br.close()
         br, pg = abrir(p); tela(pg, andamentos={"processos": [andamento(conferencia="ja_conferido")], "anotado": {}})
         assert pg.locator("[data-usar]").count() == 0 and pg.input_value(".apurEd [name=processo]") == ""; br.close()
+
+
+def test_um_andamento_por_processo_e_busca_no_diario_oficial():
+    with sync_playwright() as p:
+        br, pg = abrir(p)
+        muitos = [andamento(processo=f"830.12{i}/2020", url="https://dados.anm.gov.br/", url_origem="fonte", fora_da_lista=i == 1) for i in range(7)]
+        tela(pg, andamentos={"processos": muitos, "anotado": {}})
+        assert pg.locator(".apurAnd [data-usar]").count() == 7 and "Mais 2 processos" in corpo(pg) and corpo(pg).count("não na lista de processos do caso") == 1
+        dou = pg.locator(".apurAnd a", has_text="Buscar no Diário Oficial da União")
+        assert dou.count() == 7 and dou.first.get_attribute("href") == "https://www.in.gov.br/consulta/-/buscar/dou?q=%22830.120%2F2020%22&s=todos&exactDate=personalizado&sortType=0&publishFrom=20-12-2026&publishTo=20-12-2026"
+        pg.click("[data-usar='2']"); assert pg.input_value(".apurEd [name=processo]") == "830.122/2020" and pg.input_value(".apurEd [name=url]") == ""      # endereço de busca não vira link da consulta
+        if os.environ.get("FOTO_VAR"):
+            pg.locator("details.apurEd").screenshot(path=os.environ["FOTO_VAR"])
+        br.close()
+        br, pg = abrir(p); tela(pg, andamentos={"processos": [andamento(processo="1.217.836", url="https://tce.mg.gov.br/", url_origem="fonte")], "anotado": {}})
+        assert "Diário Oficial da União" not in corpo(pg); br.close()                              # só processo da ANM

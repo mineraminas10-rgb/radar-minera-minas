@@ -37,6 +37,7 @@ class Fato:
     orgao: Optional[str] = None
     tipo_oficial: Optional[str] = None     # nome do ato no dicionário da fonte; separa atos com o mesmo texto e a mesma data
     identidade: Optional[str] = None       # quando a fonte prova que é outro documento (hash); dispensa comparar o texto
+    processo: Optional[str] = None         # número do processo do ato; num caso com vários, diz a qual deles o andamento pertence
 
 
 def _normal(texto: Optional[str]) -> str:
@@ -153,6 +154,7 @@ def registrar(sb, empresa_id: str, evento: dict, fatos: List[Fato]) -> List[dict
             "event_id": evento["id"], "documento_id": _documento(sb, evento, f, empresa_id),
             "trecho_literal": sem_cpf(f.trecho)[:MAX_TRECHO], "campo_sustentado": CAMPO, "hash_evidencia": impressao(evento["id"], f),
             "tipo_afirmacao": "fato", "metodo_extracao": "nativo", "confianca": None, "empresa_id": empresa_id,
+            **({"resumo_extraido": f"Processo {f.processo}"} if f.processo else {}),
         }).execute().data[0]["id"]
         sb.table("timeline_processual").insert({
             "event_id": evento["id"], "tipo_marco": f.tipo_marco, "data_marco": f.data, "trecho_literal": sem_cpf(f.trecho)[:MAX_TRECHO],

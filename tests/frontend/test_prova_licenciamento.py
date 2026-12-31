@@ -88,7 +88,7 @@ def test_chega_preenchida_com_o_trecho_guardado_e_deixa_o_julgamento_em_branco()
         v = lambda n: pg.input_value(f".provaLic [name={n}]")
         assert (v("doc"), v("pagina"), v("trecho"), v("ocorrencia"), v("tipo")) == ("d1", "p. 133", SUG[0]["trecho"], "constatado", "ambiental")
         assert v("empreendimento") == v("novidade") == v("grau") == ""
-        assert "Situação sugerida por regra: impacto comprovado" in texto(pg) and "Números no trecho: 0,9901ha" in texto(pg) and pg.locator(".provaLic form b").count() == 0
+        assert "Situação sugerida por regra: impacto ocorrido" in texto(pg) and "Números no trecho: 0,9901ha" in texto(pg) and pg.locator(".provaLic form b").count() == 0
         pg.click(".provaLic form button[type=submit]")                                       # faltando o julgamento, não envia
         assert [r["nome"] for r in pg.evaluate("window.__rpc")] == ["licenciamento_prova_abrir"]
         if os.environ.get("FOTO_SUG"):
@@ -113,4 +113,17 @@ def test_sem_trecho_guardado_nao_diz_que_falta_impacto():
         # antes da migração o banco não manda sugestões: a tela segue como era, sem oferecer o que ele recusaria
         tela(pg); pg.click("details.provaLic summary"); pg.wait_for_selector(".provaLic form")
         assert "Falta de trecho" not in texto(pg) and pg.locator(".provaLic [name=ocorrencia] option[value=previsao]").count() == 0
+        assert pg.locator(".provaLic [name=ocorrencia] option").count() == 4                    # escolha + as três de antes
+        assert "podem ter relevância jornalística" in texto(pg)
+        br.close()
+
+
+def test_cinco_situacoes_quando_o_banco_aceita():
+    with sync_playwright() as p:
+        br, pg = abrir(p); tela(pg, sugestoes=SUG)
+        pg.evaluate("""() => { const r = sb.rpc; sb.rpc = async (n, a) => { const x = await r(n, a); if (n === 'licenciamento_prova_abrir') x.data.situacoes = ['constatado', 'risco', 'previsao', 'autorizado', 'alegacao']; return x; }; }""")
+        pg.click("details.provaLic summary"); pg.wait_for_selector(".provaLic form")
+        assert pg.locator(".provaLic [name=ocorrencia] option").all_text_contents() == ["Escolha", "Impacto ocorrido", "Risco fundamentado", "Previsão de impacto", "Autorização formal", "Alegação sem comprovação"]
+        preencher(pg, "Moradores alegam contaminação do córrego", "alegacao"); pg.wait_for_selector("[data-retirar]")
+        assert "Alegação sem comprovação" in texto(pg) and "zero, a apurar" in texto(pg)
         br.close()

@@ -415,7 +415,7 @@ def _fatos(atos: list) -> list:
     return [novidades.Fato(
         tipo="ato_anm", trecho=ato.texto_narrativo or ato.descricao, data=str(ato.data_evento or "")[:10] or None,
         tipo_marco=db_writer.mapear_tipo_marco(ato.descricao, ato.id_tipo_evento), orgao="ANM",
-        tipo_oficial=ato.descricao) for ato in atos]
+        tipo_oficial=ato.descricao, processo=ato.processo) for ato in atos]
 
 
 def _acrescentar_novidades(sb, evento: dict, atos: list, empresa_id: str) -> list:
