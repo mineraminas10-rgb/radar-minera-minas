@@ -17,6 +17,7 @@ from datetime import datetime, timezone
 from typing import Dict, List, Optional
 
 NOMES = {"direitos-minerarios": "ANM (direitos minerários)", "outorgas-agua": "Semad/Igam (outorgas de água)", "acidentes-ambientais": "Semad (acidentes ambientais)",
+         "pautas-copam": "Copam (pautas da CMI)",
          "casos-prioritarios": "Casos prioritários e buscas (ANM, Semad e Copam)", "complementares": "Leituras complementares dos casos prioritários",
          "processos-acompanhados": "Processos acompanhados (Diário de Justiça)", "preparo": "Preparo da rodada (nenhuma fonte foi lida)"}
 FALHOU = {"failure", "timed_out", "cancelled", "startup_failure"}

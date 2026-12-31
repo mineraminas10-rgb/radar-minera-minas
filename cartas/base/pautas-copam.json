@@ -5,14 +5,14 @@
   "alimenta_modulos": [
     "M7"
   ],
-  "versao": "base-2026-12-26.1",
+  "versao": "base-2026-12-31.1",
   "status": "rascunho",
   "fonte_dos_valores": "Constantes do código do M7 em main 847f811 (26/12/2026), copiadas sem alteração. Regras de gravação aprovadas pela Raphaela em 26/12/2026.",
   "cartas_em_texto": [],
-  "nota": "Carta do M7 (pauta da CMI/Copam). `ativa` = false: a rodada diária não aciona o M7 enquanto a regra não for homologada.",
+  "nota": "Carta do M7 (pauta da CMI/Copam). Coleta regular ligada em 31/12/2026 com autorização da Raphaela: de segunda a sexta, na rodada diária, sem IA e sem nota; todo item nasce em apuração, com revisão humana pendente.",
   "execucao": {
     "modulo": "M7",
-    "ativa": false,
+    "ativa": true,
     "dias_semana": [
       "seg",
       "ter",
