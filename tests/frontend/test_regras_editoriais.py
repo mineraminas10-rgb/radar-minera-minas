@@ -32,13 +32,16 @@ def test_registra_conferencia_e_materia_e_retira():
         br, pg = abrir(p); tela(pg)
         assert "conferir a situação atual do processo" in corpo(pg) and "É uma prévia" in corpo(pg)
         pg.fill(".apurEd [name=processo]", "2865143-21"); pg.fill(".apurEd [name=url]", "https://consulta.tjmg.jus.br/x"); pg.fill(".apurEd [name=data]", "2026-12-28")
-        pg.fill(".apurEd [name=descricao]", "Intimação <b>confirmada</b>"); pg.select_option(".apurEd [name=provisoria]", "sim"); pg.click(".apurEd form button[type=submit]")
+        pg.fill(".apurEd [name=descricao]", "Intimação <b>confirmada</b>"); assert pg.input_value(".apurEd [name=vigencia]") == ""        # nada vem presumido como vigente
+        for campo, valor in (("fonte", "autos"), ("vigencia", "vigente"), ("provisoria", "sim"), ("mudou", "nao")):
+            pg.select_option(f".apurEd [name={campo}]", valor)
+        pg.click(".apurEd form button[type=submit]")
         pg.wait_for_function("document.querySelector('.apurEdBody').textContent.includes('vale até')")
         a = pg.evaluate("window.__rpc.at(-1).a")
         assert a["p_tipo"] == "situacao" and a["p_dados"] == {"processo": "2865143-21", "fonte": "autos", "vigencia": "vigente", "provisoria": True, "mudou": False} and a["p_evidencia_id"] is None
         assert "<b>confirmada</b>" in corpo(pg) and "Prazo menor por decisão provisória" in corpo(pg)
         pg.select_option(".apurEd [name=tipo]", "cobertura"); pg.fill(".apurEd [name=veiculo]", "Jornal A"); pg.fill(".apurEd [name=url]", "https://a.br/1"); pg.fill(".apurEd [name=data]", "2026-12-18")
-        pg.fill(".apurEd [name=descricao]", "Título da matéria"); pg.click(".apurEd form button[type=submit]")
+        pg.fill(".apurEd [name=descricao]", "Título da matéria"); pg.select_option(".apurEd [name=natureza]", "propria"); pg.click(".apurEd form button[type=submit]")
         pg.wait_for_function("document.querySelector('.apurEdBody').textContent.includes('seria C')")
         assert "nota 60. A publicação por outros veículos não muda a nota" in corpo(pg) and "1 veículo independente" in corpo(pg)
         if os.environ.get("FOTO"):

@@ -3406,7 +3406,7 @@ async function apurAbrir(det, pronto){
   const { data, error } = pronto ? { data: pronto } : await sb.rpc('apuracao_editorial_abrir', { p_event_id: id });
   if (error) { det.dataset.carregado = ''; box.textContent = error.code === 'PGRST202' ? 'Estas regras ainda não foram instaladas no banco.' : error.message; return; }
   if (data.modo === 'desligada') { box.textContent = 'A carteira deste caso não usa estas regras.'; return; }
-  const sel = (nome, rot, m) => `<label class="sub">${rot}<select name="${nome}" required>${Object.entries(m).map(([v, r]) => `<option value="${v}">${esc(r)}</option>`).join('')}</select></label>`;
+  const sel = (nome, rot, m) => `<label class="sub">${rot}<select name="${nome}" required>${nome === 'tipo' ? '' : '<option value="">Escolha</option>'}${Object.entries(m).map(([v, r]) => `<option value="${v}">${esc(r)}</option>`).join('')}</select></label>`;
   const inp = (nome, rot, extra = '') => `<label class="sub">${rot}<input name="${nome}" ${extra}></label>`;
   const url = r => /^https?:\/\//.test(r.url || '') ? ` <a href="${esc(r.url)}" target="_blank" rel="noopener">Abrir a fonte</a>` : '';
   const detalhe = r => ({ situacao: `${r.dados.processo} · ${APUR.fonte[r.dados.fonte]} · ${APUR.vigencia[r.dados.vigencia]} · andamento de ${dataBR(r.data_ref)}${r.dados.prazo ? ' · prazo em ' + dataBR(r.dados.prazo) : ''}`,
