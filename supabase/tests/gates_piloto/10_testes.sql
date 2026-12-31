@@ -77,6 +77,23 @@ select t.robo(); create table t.p1 as select t.plan() j; create table t.p2 as se
 select t.chk('duas rodadas no mesmo dia são um dia só, com a conta das rodadas', (select count(*) = 1 and max(rodadas) = 2 from public.producao_rodadas where carteira_id = :A1), (select jsonb_agg(z)::text from public.producao_rodadas z));
 insert into public.producao_rodadas (carteira_id, dia, modo, empresa_id) select :A1, t.hoje() - i, 'simulacao', :A from generate_series(1, 2) i;
 select t.sou('00000000-0000-0000-0000-00000000000a');
+-- leitura(dias atrás, hora, coletor, resultado) da carteira A1
+create function t.leu(d int, h int, c text, s text) returns void language sql as $$ insert into public.execucoes (id_execucao, inicio, ambiente, versao_coletor, status_final, empresa_id, carteira_id)
+  select gen_random_uuid()::text, ((t.hoje() - d) + make_time(h, 0, 0)) at time zone 'America/Sao_Paulo', 'piloto', c, s, 'a0000000-0000-0000-0000-000000000000', 'a1000000-0000-0000-0000-000000000000' $$;
+create function t.vale(d int) returns boolean language sql as $$ select app_private.producao_dia_valido('a1000000-0000-0000-0000-000000000000', t.hoje() - d) $$;
+delete from public.execucoes where carteira_id = :A1;
+select t.chk('três dias de rodada sem nenhuma leitura não valem', not (t.item(4) ->> 'ok')::boolean and t.item(4) ->> 'detalhe' like '%0 dias valem, de 3%', t.item(4)::text);
+select t.leu(0, 6, 'm8-x', 'concluída'), t.leu(1, 6, 'm8-x', 'concluída'), t.leu(2, 6, 'm8-x', 'falha');
+select t.chk('dia em que a fonte falhou não conta', t.vale(0) and t.vale(1) and not t.vale(2) and not (t.item(4) ->> 'ok')::boolean, t.item(4)::text);
+select t.leu(2, 8, 'casos-prioritarios-v1', 'concluída'), t.leu(2, 9, 'gravacao-assistida-v1', 'concluída');
+select t.chk('busca de casos e trabalho de uma pessoa não provam a leitura da fonte', not t.vale(2));
+select t.leu(2, 10, 'm8-x', 'parcial');
+select t.chk('leitura parcial não conta', not t.vale(2));
+select t.leu(2, 15, 'm8-x', 'concluída');
+select t.chk('a reserva da tarde que leu bem recupera o dia', t.vale(2));
+select t.leu(2, 6, 'm6-y', 'falha');
+select t.chk('um coletor que ficou sem leitura derruba o dia, mesmo com outro bom', not t.vale(2));
+select t.leu(2, 16, 'm6-y', 'concluída');
 select t.chk('três dias de simulação valem mesmo sem fato novo', (t.item(4) ->> 'ok')::boolean, t.item(4)::text);
 insert into public.operacao_incidentes (empresa_id, carteira_id, tipo, alvo, gravidade, resumo) values (:A, :A1, 'estoque_baixo', 'x', 'alta', 'estoque 0 de 10');
 select t.chk('estoque baixo é mostrado, mas não impede', (t.item(7) ->> 'ok')::boolean and t.item(7) ->> 'detalhe' like '%estoque 0 de 10%', t.item(7)::text);
