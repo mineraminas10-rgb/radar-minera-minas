@@ -138,6 +138,34 @@ jobs:
           AMBIENTE: ${{ inputs.ambiente || 'piloto' }}
         run: python coletores/comum/casos_prioritarios.py
 
+  documentos_licenca:
+    # Guarda o endereço do parecer, da decisão e do edital dos fatos de licenciamento em aberto, para a pessoa marcar a prova do impacto.
+    # DESLIGADO até a variável RADAR_DOCUMENTOS_LICENCA = ligada. Sem IA; não lê o conteúdo, não dá nota e não altera fato.
+    needs: [validar_cartas, coletar]
+    if: ${{ always() && vars.RADAR_DOCUMENTOS_LICENCA == 'ligada' && needs.validar_cartas.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        empresa: [MINERAMINAS]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install -r coletores/m8_acidentes/requirements.txt
+      - name: Testes dos documentos
+        working-directory: coletores/comum
+        run: python -m unittest test_documentos_licenca -v
+      - name: Guardar documentos
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          RADAR_EMPRESA_ID: ${{ vars[format('RADAR_EMPRESA_ID_{0}', matrix.empresa)] }}
+          RADAR_DOCUMENTOS_LICENCA: ${{ vars.RADAR_DOCUMENTOS_LICENCA }}
+        run: python coletores/comum/documentos_licenca.py
+
   avisar_falhas:
     # Leitura que falhou vira aviso no alto da fila; a leitura boa seguinte fecha o aviso. Sem IA; não toca em fato nem nota.
     needs: [conferir_dia, validar_cartas, planejar, coletar, casos_prioritarios]
