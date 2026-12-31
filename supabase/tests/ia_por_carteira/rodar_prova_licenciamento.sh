@@ -32,10 +32,15 @@ C="$MIG/20270134_cinco_situacoes_do_impacto"
 foto "$TMP/antes_c.sql"; $P -f "$C.sql"; $P -f "$C.sql"; $P -f "${C}_rollback.sql"; foto "$TMP/volta_c.sql"
 diff "$TMP/antes_c.sql" "$TMP/volta_c.sql" && echo "OK: 20270134 aplicada duas vezes e, depois do rollback, esquema idêntico" || { echo "FALHA: rollback de 20270134 deixou diferença"; exit 1; }
 $P -f "$C.sql"
+U="$MIG/20270137_autuacao_sem_dano"
+foto "$TMP/antes_u.sql"; $P -f "$U.sql"; $P -f "$U.sql"; $P -f "${U}_rollback.sql"; foto "$TMP/volta_u.sql"
+diff "$TMP/antes_u.sql" "$TMP/volta_u.sql" && echo "OK: 20270137 aplicada duas vezes e, depois do rollback, esquema idêntico" || { echo "FALHA: rollback de 20270137 deixou diferença"; exit 1; }
+$P -f "$U.sql"
 python3 "$HERE/paridade_licenciamento.py" > "$TMP/regras.sql"; $P -f "$TMP/regras.sql"
-$P -o /dev/null -v ON_ERROR_STOP=0 -v lic=3bc3debb-3fb2-5ea9-a198-255acb0dcd28 -v aud=d1bbcf6e-1fcf-5d59-a396-6bb42f9ae8ba -f "$HERE/80_prova_licenciamento_testes.sql" -f "$HERE/81_prova_sugerida_testes.sql" -f "$HERE/82_cinco_situacoes_testes.sql" 2> "$TMP/erros.txt" || true
+$P -o /dev/null -v ON_ERROR_STOP=0 -v lic=3bc3debb-3fb2-5ea9-a198-255acb0dcd28 -v aud=d1bbcf6e-1fcf-5d59-a396-6bb42f9ae8ba -f "$HERE/80_prova_licenciamento_testes.sql" -f "$HERE/81_prova_sugerida_testes.sql" -f "$HERE/82_cinco_situacoes_testes.sql" -f "$HERE/84_autuacao_sem_dano_testes.sql" 2> "$TMP/erros.txt" || true
 $P -At -F ' | ' -c "select case when ok then 'ok   ' else 'FALHA' end, nome, case when ok then '' else left(coalesce(detalhe,''), 700) end from t.res order by n"
 grep "ERROR" "$TMP/erros.txt" && { echo "HÁ ERRO DE SQL"; exit 1; } || true
+$P -f "${U}_rollback.sql"; echo "OK: rollback de 20270137 roda com marcações registradas"
 if $P -f "${C}_rollback.sql" 2>"$TMP/rc"; then echo "FALHA: rollback de 20270134 rodou com alegação marcada"; exit 1; else grep -q rollback_recusado "$TMP/rc" && echo "OK: rollback de 20270134 recusado com alegação marcada"; fi
 if $P -f "${S}_rollback.sql" 2>"$TMP/rs"; then echo "FALHA: rollback de 20270131 rodou com previsão marcada"; exit 1; else grep -q rollback_recusado "$TMP/rs" && echo "OK: rollback de 20270131 recusado com previsão marcada"; fi
 if $P -f "${NOVA}_rollback.sql" 2>"$TMP/rb"; then echo "FALHA: rollback apagou marcação"; exit 1; else grep -q rollback_recusado "$TMP/rb" && echo "OK: rollback recusado com marcação registrada"; fi

@@ -127,3 +127,11 @@ def test_cinco_situacoes_quando_o_banco_aceita():
         preencher(pg, "Moradores alegam contaminação do córrego", "alegacao"); pg.wait_for_selector("[data-retirar]")
         assert "Alegação sem comprovação" in texto(pg) and "zero, a apurar" in texto(pg)
         br.close()
+
+
+def test_autuacao_sem_dano_deixa_a_situacao_em_branco_com_o_motivo():
+    s = [{**SUG[1], "leitura": {**SUG[1]["leitura"], "sem_sugestao": "autuacao_sem_dano"}}]
+    with sync_playwright() as p:
+        br, pg = abrir(p); tela(pg, sugestoes=s); pg.click("details.provaLic summary"); pg.wait_for_selector(".provaLic form")
+        assert "cita a autuação, mas não descreve o dano" in texto(pg) and pg.input_value(".provaLic [name=ocorrencia]") == ""
+        br.close()
