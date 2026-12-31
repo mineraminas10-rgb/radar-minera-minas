@@ -257,6 +257,7 @@ async function executarIAInterno(
   let consultaId: string | null = null;
   let eventoRef: string | null = null;
   const exigeEscopo = !opCfg.texto_livre;
+  let coletaDeOutraCarteira = false;
   for (const [campo, valor] of [['carteira_id', input.carteira_id], ['event_id', input.event_id], ['execucao_id', input.execucao_id]] as const) {
     const informado = valor !== undefined && valor !== null && valor !== '';
     if (!informado && exigeEscopo) throw new HttpError(400, `${campo}_obrigatorio`, `Informe ${campo}: toda chamada de IA carrega empresa_id, carteira_id, event_id e execucao_id.`);
@@ -278,7 +279,9 @@ async function executarIAInterno(
     consultaId = String(input.execucao_id).toLowerCase();
     const ex = await deps.repo.getConsulta(consultaId);
     if (!ex || ex.empresa_id !== empresaId) await negarEscopo('execucao_de_outra_empresa', 'execucao', consultaId);
-    if (ex && ex.carteira_id && carteiraId && ex.carteira_id !== carteiraId) await negarEscopo('execucao_de_outra_carteira', 'execucao', consultaId);
+    coletaDeOutraCarteira = !!(ex && ex.carteira_id && carteiraId && ex.carteira_id !== carteiraId);
+    // a coleta de uma carteira pode criar o evento em outra da mesma empresa: nas operações com dossiê, isso é conferido abaixo contra o evento
+    if (coletaDeOutraCarteira && !(porDossie && eventId)) await negarEscopo('execucao_de_outra_carteira', 'execucao', consultaId);
   }
   // --- OPERAÇÃO ASSISTIDA: elegibilidade pré-IA e dossiê vêm do BANCO (nunca do navegador) ---
   let elegibilidade: Elegibilidade | null = null;
@@ -298,6 +301,7 @@ async function executarIAInterno(
       throw new HttpError(409, `${modEv}_somente_assistida`, `${modEv.toUpperCase()} exige seleção e liberação humanas no piloto.`);
     }
     if (promptReg && promptReg.modulo !== modEv) throw new HttpError(400, 'prompt_incompativel', 'O prompt não pertence ao módulo do evento.');
+    if (coletaDeOutraCarteira && consultaId !== elig.execucao_criacao_id) await negarEscopo('execucao_de_outra_carteira', 'execucao', consultaId);
     if (elig.execucao_criacao_id && consultaId !== elig.execucao_criacao_id) {
       throw new HttpError(400, 'execucao_nao_e_a_do_evento', 'execucao_id deve ser a execução que criou o evento.');
     }
@@ -599,7 +603,7 @@ async function executarIAInterno(
 // Os mesmos campos são exigidos pelo banco em ia_elegibilidade_evento_para_ia.
 const CAMPOS_PROVA_DOCUMENTAL: Record<string, string[] | undefined> = {
   m7: ['parecer_item_material', 'decisao_item_copam'],
-  m1: ['parecer_licenca_ambiental', 'decisao_licenca_ambiental'],
+  m1: ['parecer_licenca_ambiental', 'decisao_licenca_ambiental', 'decisao_tribunal_de_contas'],
   m5: ['edital_audiencia_publica'],
 };
 
