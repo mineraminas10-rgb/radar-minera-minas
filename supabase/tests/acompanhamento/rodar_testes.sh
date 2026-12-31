@@ -22,7 +22,11 @@ $P -c "create table t.fila_antes as select id, public.fila_item(id) as j from pu
 foto "$TMP/antes.sql"; $P -o /dev/null -f "$N.sql"; $P -o /dev/null -f "$N.sql"; $P -f "${N}_rollback.sql"; foto "$TMP/volta.sql"
 diff "$TMP/antes.sql" "$TMP/volta.sql" && echo "OK: aplicada duas vezes e, depois do rollback, esquema idêntico" || { echo "FALHA: rollback deixou diferença"; exit 1; }
 $P -o /dev/null -f "$N.sql"
-$P -o /dev/null -v ON_ERROR_STOP=0 -f "$HERE/10_testes.sql" 2> "$TMP/erros.txt" || true
+S="$MIG/20270132_situacao_sugerida"; $P -f "$HERE/20_base_situacao_sugerida.sql"
+foto "$TMP/antes_s.sql"; $P -f "$S.sql"; $P -f "$S.sql"; $P -f "${S}_rollback.sql"; foto "$TMP/volta_s.sql"
+diff "$TMP/antes_s.sql" "$TMP/volta_s.sql" && echo "OK: 20270132 aplicada duas vezes e, depois do rollback, esquema idêntico" || { echo "FALHA: rollback de 20270132 deixou diferença"; exit 1; }
+$P -f "$S.sql"
+$P -o /dev/null -v ON_ERROR_STOP=0 -f "$HERE/10_testes.sql" -f "$HERE/21_situacao_sugerida_testes.sql" 2> "$TMP/erros.txt" || true
 $P -At -F ' | ' -c "select case when ok then 'ok   ' else 'FALHA' end, nome, case when ok then '' else left(coalesce(detalhe,''), 600) end from t.res order by n"
 grep "ERROR" "$TMP/erros.txt" && { echo "HÁ ERRO DE SQL"; exit 1; } || true
 if $P -f "${N}_rollback.sql" 2>"$TMP/rb"; then echo "FALHA: rollback rodou com registros"; exit 1; else grep -q rollback_recusado "$TMP/rb" && echo "OK: rollback recusa quando há registros"; fi

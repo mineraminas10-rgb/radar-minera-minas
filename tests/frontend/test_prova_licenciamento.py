@@ -5,7 +5,11 @@ from test_fila_editorial import FINAL, abrir, carregar
 
 DOCS = [{"id": "d1", "url": "https://sistemas.meioambiente.mg.gov.br/licenciamento/uploads/a.pdf", "tipo": "parecer_tecnico", "data_documento": "2026-11-19"},
         {"id": "d2", "url": "https://sistemas.meioambiente.mg.gov.br/licenciamento/uploads/b.pdf", "tipo": "certificado_de_licenca", "data_documento": None}]
-RPC = """([docs, homologada]) => {
+SUG = [{"evidencia_id": "e1", "documento_id": "d1", "pagina": "p. 133", "trecho": "Constatou-se a supressão de 0,9901ha sem autorização <b>prévia</b>", "retirada_antes": False,
+        "leitura": {"ocorrencia": "constatado", "sem_sugestao": None, "tipo": "ambiental", "sinais": ["constatado"], "medidas": ["0,9901ha"], "datas": []}},
+       {"evidencia_id": "e2", "documento_id": "d2", "pagina": "p. 2", "trecho": "Não foi constatada contaminação no córrego", "retirada_antes": True,
+        "leitura": {"ocorrencia": None, "sem_sugestao": "negacao", "tipo": None, "sinais": ["constatado"], "medidas": [], "datas": []}}]
+RPC = """([docs, homologada, sugestoes]) => {
   window.__rpc = []; window.__marcas = [];
   const nota = () => { const m = window.__marcas.some(x => x.ocorrencia === 'constatado');
     return { situacao: m ? 'comprovado' : 'a_apurar', pontos: m ? 65 : 0, prioridade: m ? 'B' : 'D', pontos_do_grau: m ? 65 : 0, ajuste: 0, regra_homologada: homologada, gravada: m && homologada, motivo: homologada ? undefined : 'prévia: a regra desta carteira ainda não foi homologada' }; };
@@ -15,14 +19,14 @@ RPC = """([docs, homologada]) => {
       window.__marcas.push({ id: 'm1', documento_id: args.p_documento_id, pagina: args.p_pagina, trecho: args.p_trecho, ocorrencia: args.p_ocorrencia, do_empreendimento: args.p_do_empreendimento, novidade: args.p_novidade, tipo: args.p_tipo, grau: args.p_grau }); return { data: { id: 'm1', nota: nota() }, error: null }; }
     if (nome === 'licenciamento_prova_retirar') { window.__marcas = []; return { data: { nota: nota() }, error: null }; }
     if (nome === 'licenciamento_nota_aplicar') return { data: nota(), error: null };
-    return { data: { documentos: docs, marcacoes: window.__marcas, nota: nota() }, error: null }; };
+    return { data: { documentos: docs, marcacoes: window.__marcas, sugestoes: sugestoes && sugestoes.filter(s => !window.__marcas.some(m => m.trecho === s.trecho)), nota: nota() }, error: null }; };
 }"""
 
 
-def tela(pg, docs=DOCS, homologada=False, master=True, tipo="licenca_ambiental_mineracao"):
+def tela(pg, docs=DOCS, homologada=False, master=True, tipo="licenca_ambiental_mineracao", sugestoes=None):
     carregar(pg, [dict(k=1, titulo='Anex', score=FINAL(70)), dict(k=2, titulo='Outro', score=FINAL(60))], master=master)
     pg.evaluate("t => { filaData.find(x => x.event.titulo_fato === 'Anex').event.tipo_evento = t; renderFila(); }", tipo)
-    pg.evaluate(RPC, [docs, homologada])
+    pg.evaluate(RPC, [docs, homologada, sugestoes])
     pg.set_default_timeout(4000)
     # a tela de entrada fica por cima quando não há sessão: aqui só interessa a fila
     pg.evaluate("for (let x = document.getElementById('filaWrap'); x && x !== document.body; x = x.parentElement) { x.hidden = false; if (getComputedStyle(x).display === 'none') x.style.display = 'block'; }")
@@ -75,4 +79,38 @@ def test_quem_nao_e_master_nao_ve_e_sem_instalacao_diz_o_motivo():
         tela(pg, docs=None); pg.click("details.provaLic summary"); pg.wait_for_function("document.querySelector('.provaLicBody').textContent.includes('ainda não foi instalada')")
         tela(pg, docs=[]); pg.click("details.provaLic summary"); pg.wait_for_function("document.querySelector('.provaLicBody').textContent.includes('ainda não guardou nenhum documento')")
         tela(pg, tipo="acidente"); assert pg.locator("details.provaLic").count() == 0
+        br.close()
+
+
+def test_chega_preenchida_com_o_trecho_guardado_e_deixa_o_julgamento_em_branco():
+    with sync_playwright() as p:
+        br, pg = abrir(p); tela(pg, sugestoes=SUG); pg.click("details.provaLic summary"); pg.wait_for_selector(".provaLic form")
+        v = lambda n: pg.input_value(f".provaLic [name={n}]")
+        assert (v("doc"), v("pagina"), v("trecho"), v("ocorrencia"), v("tipo")) == ("d1", "p. 133", SUG[0]["trecho"], "constatado", "ambiental")
+        assert v("empreendimento") == v("novidade") == v("grau") == ""
+        assert "Situação sugerida por regra: impacto comprovado" in texto(pg) and "Números no trecho: 0,9901ha" in texto(pg) and pg.locator(".provaLic form b").count() == 0
+        pg.click(".provaLic form button[type=submit]")                                       # faltando o julgamento, não envia
+        assert [r["nome"] for r in pg.evaluate("window.__rpc")] == ["licenciamento_prova_abrir"]
+        if os.environ.get("FOTO_SUG"):
+            pg.locator("details.provaLic").screenshot(path=os.environ["FOTO_SUG"])
+        pg.select_option(".provaLic [name=sugestao]", "1")
+        assert v("doc") == "d2" and v("ocorrencia") == "" and "o trecho nega o fato" in texto(pg) and "já foi retirada" in texto(pg) and pg.get_attribute(".provaLic form a", "href") == DOCS[1]["url"]
+        pg.select_option(".provaLic [name=sugestao]", ""); assert v("trecho") == v("pagina") == "" and v("ocorrencia") == ""
+        pg.select_option(".provaLic [name=sugestao]", "0")
+        for campo, valor in (("empreendimento", "sim"), ("novidade", "sim"), ("grau", "relevante")):
+            pg.select_option(f".provaLic [name={campo}]", valor)
+        pg.click(".provaLic form button[type=submit]"); pg.wait_for_selector("[data-retirar]")
+        a = pg.evaluate("window.__rpc.find(r => r.nome === 'licenciamento_prova_registrar').args")
+        assert a["p_trecho"] == SUG[0]["trecho"] and a["p_pagina"] == "p. 133" and a["p_ocorrencia"] == "constatado"
+        assert pg.locator(".provaLic [name=sugestao] option").count() == 2                      # o trecho respondido saiu da lista
+        br.close()
+
+
+def test_sem_trecho_guardado_nao_diz_que_falta_impacto():
+    with sync_playwright() as p:
+        br, pg = abrir(p); tela(pg, sugestoes=[]); pg.click("details.provaLic summary"); pg.wait_for_selector(".provaLic form")
+        assert "Falta de trecho não quer dizer falta de impacto" in texto(pg) and pg.locator(".provaLic [name=sugestao]").count() == 0
+        # antes da migração o banco não manda sugestões: a tela segue como era, sem oferecer o que ele recusaria
+        tela(pg); pg.click("details.provaLic summary"); pg.wait_for_selector(".provaLic form")
+        assert "Falta de trecho" not in texto(pg) and pg.locator(".provaLic [name=ocorrencia] option[value=previsao]").count() == 0
         br.close()

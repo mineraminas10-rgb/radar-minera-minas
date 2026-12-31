@@ -24,10 +24,15 @@ $P -f "$NOVA.sql"; $P -f "$NOVA.sql"; echo "OK: migração aplicada duas vezes"
 $P -f "${NOVA}_rollback.sql"; foto "$TMP/volta.sql"
 diff "$TMP/antes.sql" "$TMP/volta.sql" && echo "OK: depois do rollback o esquema é idêntico" || { echo "FALHA: rollback deixou diferença"; exit 1; }
 $P -f "$NOVA.sql"
+S="$MIG/20270131_prova_sugerida"
+foto "$TMP/antes_s.sql"; $P -f "$S.sql"; $P -f "$S.sql"; $P -f "${S}_rollback.sql"; foto "$TMP/volta_s.sql"
+diff "$TMP/antes_s.sql" "$TMP/volta_s.sql" && echo "OK: 20270131 aplicada duas vezes e, depois do rollback, esquema idêntico" || { echo "FALHA: rollback de 20270131 deixou diferença"; exit 1; }
+$P -f "$S.sql"
 python3 "$HERE/paridade_licenciamento.py" > "$TMP/regras.sql"; $P -f "$TMP/regras.sql"
-$P -o /dev/null -v ON_ERROR_STOP=0 -v lic=3bc3debb-3fb2-5ea9-a198-255acb0dcd28 -v aud=d1bbcf6e-1fcf-5d59-a396-6bb42f9ae8ba -f "$HERE/80_prova_licenciamento_testes.sql" 2> "$TMP/erros.txt" || true
+$P -o /dev/null -v ON_ERROR_STOP=0 -v lic=3bc3debb-3fb2-5ea9-a198-255acb0dcd28 -v aud=d1bbcf6e-1fcf-5d59-a396-6bb42f9ae8ba -f "$HERE/80_prova_licenciamento_testes.sql" -f "$HERE/81_prova_sugerida_testes.sql" 2> "$TMP/erros.txt" || true
 $P -At -F ' | ' -c "select case when ok then 'ok   ' else 'FALHA' end, nome, case when ok then '' else left(coalesce(detalhe,''), 700) end from t.res order by n"
 grep "ERROR" "$TMP/erros.txt" && { echo "HÁ ERRO DE SQL"; exit 1; } || true
+if $P -f "${S}_rollback.sql" 2>"$TMP/rs"; then echo "FALHA: rollback de 20270131 rodou com previsão marcada"; exit 1; else grep -q rollback_recusado "$TMP/rs" && echo "OK: rollback de 20270131 recusado com previsão marcada"; fi
 if $P -f "${NOVA}_rollback.sql" 2>"$TMP/rb"; then echo "FALHA: rollback apagou marcação"; exit 1; else grep -q rollback_recusado "$TMP/rb" && echo "OK: rollback recusado com marcação registrada"; fi
 echo "== $($P -At -c "select count(*) from t.res") testes, $($P -At -c "select count(*) from t.res where not ok") falhas"
 [ "$($P -At -c "select count(*) from t.res where not ok")" = 0 ]

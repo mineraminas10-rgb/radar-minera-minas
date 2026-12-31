@@ -2157,7 +2157,7 @@ function cardHTML(item){
       <span class="ind ind-score ${scoreClass}" title="${esc(scoreTitulo)}"><span class="indLbl">Score</span><b class="score">${esc(scoreTxt)}</b>${scoreBadge}</span>
       <span class="ind ind-atual" title="Data do ato, publicação oficial ou atualização material; entrada no Radar não é novidade"><span class="indLbl">Atualidade</span><b>${esc(atualTxt)}</b>${item.atual.atualizado?'<span class="badgeAtualizado">ATUALIZADO</span>':''}</span>
       <span class="ind ind-entrada entradaTopo" title="Data e hora em que o assunto entrou no sistema"><span class="indLbl">Entrada</span><b>${esc(formatarEntradaSistema(e.created_at))}</b></span>
-      <span class="ind ind-ined" title="Registro de publicação no Radar; não prova exclusividade, atualidade ou ausência de cobertura externa"><span class="indLbl">Publicação</span><b class="${item.ineditismo.inedito?'ined-sim':'ined-nao'}">${esc(item.ineditismo.texto)}</b></span>
+      <span class="ind ind-ined" title="Registro de publicação no Radar; não prova ineditismo, atualidade ou ausência de cobertura externa"><span class="indLbl">Publicação</span><b class="${item.ineditismo.inedito?'ined-sim':'ined-nao'}">${esc(item.ineditismo.texto)}</b></span>
       <span class="ind"><span class="indLbl">Status</span><span class="statusTag st-${e.status_editorial}">${STATUS_LABEL[e.status_editorial]||e.status_editorial}</span></span>
       ${iaAnalisados[e.id] ? `<span class="statusTag seloIa" title="Análise de IA concluída em ${esc(formatarEntradaSistema(iaAnalisados[e.id]))}; o pré-release é independente, a relevância ainda depende da avaliação das evidências." style="background:#eef2ff;color:#3730a3;border:1px solid #c7d2fe">${temPre ? 'IA assistida concluída · pré-release salvo' : 'IA assistida concluída · sem pré-release salvo'}</span>` : ''}
       <div class="grow"></div>
@@ -2205,7 +2205,7 @@ function cardHTML(item){
       <div class="provaLicBody sub" style="margin-top:6px">Abra para carregar…</div>
     </details>` : ''}
     ${podeOperar ? `<details class="apurEd" data-apur="${esc(e.id)}">
-      <summary>Exclusividade e situação atual</summary>
+      <summary>Ineditismo e situação atual</summary>
       <div class="apurEdBody sub" style="margin-top:6px">Abra para carregar…</div>
     </details>` : ''}
     <details>
@@ -3333,7 +3333,8 @@ async function adminPiloto(){
 const PROVA_LIC = {
   documento: { parecer_tecnico: 'Parecer', folha_de_decisao: 'Decisão', certificado_de_licenca: 'Certificado', oficio: 'Ofício', publicacao_diario_oficial: 'Diário Oficial', edital_audiencia_publica: 'Edital',
     relatorio_de_impacto_ambiental: 'RIMA', estudo_de_impacto_ambiental: 'EIA', noticia_oficial: 'Notícia oficial', outro_documento: 'Outro documento' },
-  ocorrencia: { constatado: 'Constatado', autorizado: 'Autorizado para o futuro', risco: 'Só risco ou alegação' },
+  ocorrencia: { constatado: 'Impacto comprovado', risco: 'Risco identificado ou alegação sem prova', previsao: 'Previsão de impacto', autorizado: 'Autorizado para o futuro' },
+  semSugestao: { sem_sinal: 'o trecho não traz sinal claro de impacto comprovado, risco ou previsão', sinais_em_conflito: 'o trecho traz mais de uma situação', negacao: 'o trecho nega o fato', estudo_da_empresa: 'estudo da empresa não comprova impacto' },
   empreendimento: { sim: 'Sim', nao: 'Não', nao_sei: 'Não dá para saber' },
   novidade: { sim: 'Sim', nao: 'Não' },
   tipo: { ambiental: 'Ambiental', social: 'Social', economico: 'Econômico' },
@@ -3348,7 +3349,7 @@ async function provaLicAbrir(det){
   const id = det.dataset.provaLic; const box = det.querySelector('.provaLicBody'); det.dataset.carregado = '1'; box.textContent = 'Carregando…';
   const { data, error } = await sb.rpc('licenciamento_prova_abrir', { p_event_id: id });
   if (error) { det.dataset.carregado = ''; box.textContent = error.code === 'PGRST202' ? 'A marcação de prova ainda não foi instalada no banco.' : error.message; return; }
-  const docs = data.documentos || [], marcas = data.marcacoes || [], P = PROVA_LIC;
+  const docs = data.documentos || [], marcas = data.marcacoes || [], sugestoes = data.sugestoes || [], P = PROVA_LIC;
   const opcoes = m => '<option value="">Escolha</option>' + Object.entries(m).map(([v, r]) => `<option value="${v}">${esc(r)}</option>`).join('');
   const nomeDoc = d => (P.documento[d.tipo] || d.tipo) + (d.data_documento ? ' de ' + d.data_documento.split('-').reverse().join('/') : '');
   box.innerHTML = `<p role="status" class="provaLicNota"><strong>${esc(provaLicNota(data.nota))}</strong></p>
@@ -3356,11 +3357,13 @@ async function provaLicAbrir(det){
       <button class="smallBtn" type="button" data-retirar="${esc(m.id)}">Retirar</button></li>`; }).join('')}</ul>` : ''}
     ${data.nota && data.nota.situacao === 'comprovado' && data.nota.regra_homologada ? '<button class="smallBtn" type="button" data-aplicar>Aplicar a nota</button>' : ''}
     ${docs.length ? `<form>
+    ${sugestoes.length ? `<label class="sub">Trechos que o Radar já guardou (${sugestoes.length} sem resposta)<select name="sugestao"><option value="">Escrever outro trecho</option>${sugestoes.map((s, n) => { const d = docs.find(x => x.id === s.documento_id); return `<option value="${n}">${esc((d ? nomeDoc(d) : 'Documento') + ', ' + s.pagina + ': ' + s.trecho.slice(0, 90))}</option>`; }).join('')}</select></label><div class="sub provaLicOrigem" role="status" style="grid-column:1/-1"></div>`
+      : !data.sugestoes ? '' : `<div>${marcas.length ? 'Não há outro trecho guardado para este caso.' : 'O Radar tem o documento, mas ainda não guardou trecho dele com página.'} Falta de trecho não quer dizer falta de impacto.</div>`}
     <label class="sub">Documento<select name="doc">${docs.map(d => `<option value="${esc(d.id)}">${esc(nomeDoc(d))}</option>`).join('')}</select></label>
     <a class="sub" target="_blank" rel="noopener">Abrir o documento</a>
     <label class="sub">Página<input type="text" name="pagina" required maxlength="40"></label>
     <label class="sub">Trecho literal<textarea name="trecho" required minlength="20" maxlength="1500" rows="3"></textarea></label>
-    <label class="sub">O fato aconteceu?<select name="ocorrencia" required>${opcoes(P.ocorrencia)}</select></label>
+    <label class="sub">O fato aconteceu?<select name="ocorrencia" required>${opcoes(data.sugestoes ? P.ocorrencia : (({ previsao, ...antes }) => antes)(P.ocorrencia))}</select></label>
     <label class="sub">É deste empreendimento?<select name="empreendimento" required>${opcoes(P.empreendimento)}</select></label>
     <label class="sub">É atual ou traz novidade?<select name="novidade" required>${opcoes(P.novidade)}</select></label>
     <label class="sub">Qual o tipo?<select name="tipo" required>${opcoes(P.tipo)}</select></label>
@@ -3380,13 +3383,21 @@ async function provaLicAbrir(det){
   box.querySelector('[data-aplicar]')?.addEventListener('click', ev => chamar(ev.currentTarget, 'licenciamento_nota_aplicar', { p_event_id: id }));
   const f = box.querySelector('form'); if (!f) return;
   const link = f.querySelector('a'); const trocar = () => { link.href = docs.find(d => d.id === f.doc.value).url; }; f.doc.addEventListener('change', trocar); trocar();
+  // preenche com o que já está guardado; empreendimento, novidade e grau ficam sempre em branco para a pessoa responder
+  const usar = () => { const s = sugestoes[f.sugestao.value], l = s ? s.leitura : {}; if (s) f.doc.value = s.documento_id; trocar();
+    f.pagina.value = s ? s.pagina : ''; f.trecho.value = s ? s.trecho : ''; f.ocorrencia.value = l.ocorrencia || ''; f.tipo.value = l.tipo || ''; f.empreendimento.value = f.novidade.value = f.grau.value = '';
+    box.querySelector('.provaLicOrigem').textContent = !s ? '' : ['Documento, página e trecho vieram da evidência guardada.', l.ocorrencia ? `Situação sugerida por regra: ${P.ocorrencia[l.ocorrencia].toLowerCase()}. Confira antes de salvar.` : `Situação em branco: ${P.semSugestao[l.sem_sugestao]}.`,
+      l.medidas.length ? `Números no trecho: ${l.medidas.join('; ')}.` : '', l.datas.length ? `Datas no trecho: ${l.datas.join('; ')}.` : '', s.retirada_antes ? 'Uma marcação deste trecho já foi retirada.' : ''].filter(Boolean).join(' '); };
+  if (f.sugestao) { f.sugestao.addEventListener('change', usar); f.sugestao.value = '0'; usar(); }
   f.addEventListener('submit', ev => { ev.preventDefault();
-    chamar(f.querySelector('button'), 'licenciamento_prova_registrar', { p_event_id: id, p_documento_id: f.doc.value, p_pagina: f.pagina.value, p_trecho: f.trecho.value, p_ocorrencia: f.ocorrencia.value,
+    chamar(f.querySelector('button[type=submit]'), 'licenciamento_prova_registrar', { p_event_id: id, p_documento_id: f.doc.value, p_pagina: f.pagina.value, p_trecho: f.trecho.value, p_ocorrencia: f.ocorrencia.value,
       p_do_empreendimento: f.empreendimento.value, p_novidade: f.novidade.value === 'sim', p_tipo: f.tipo.value, p_grau: f.grau.value }); });
 }
 
-// Exclusividade e situação atual: a pessoa registra a busca, o que já saiu, o que temos de próprio e a conferência do processo. As contas são do banco.
+// Ineditismo e situação atual (na configuração a chave continua `exclusividade`): a pessoa registra a busca, o que já saiu, o que temos de próprio e a conferência do processo. As contas são do banco.
 const APUR = {
+  marco: { requerimento: 'Requerimento', documento: 'Documento', assinatura: 'Assinatura', decisao: 'Decisão', publicacao: 'Publicação', ciencia: 'Ciência', recurso: 'Recurso', julgamento: 'Julgamento', inicio_efeitos: 'Início dos efeitos' },
+  origem: { ato: 'Abrir o ato', documento: 'Abrir o documento', caso: 'Abrir a página do caso', fonte: 'Abrir a página geral da fonte' },
   tipo: { situacao: 'Conferência do processo', busca_cobertura: 'Busca de publicações', cobertura: 'Matéria já publicada', diferencial: 'Diferencial nosso' },
   natureza: { propria: 'Apuração própria do veículo', republicacao: 'Republicação de outro veículo', release: 'Release ou nota de empresa ou órgão' },
   classe: { informacao_inedita: 'Informação inédita', angulo_proprio: 'Ângulo próprio', desdobramento: 'Desdobramento', consequencia_relevante: 'Consequência relevante' },
@@ -3410,10 +3421,17 @@ async function apurAbrir(det, pronto){
   if (data.modo === 'desligada') { box.textContent = 'A carteira deste caso não usa estas regras.'; return; }
   const sel = (nome, rot, m) => `<label class="sub">${rot}<select name="${nome}" required>${nome === 'tipo' ? '' : '<option value="">Escolha</option>'}${Object.entries(m).map(([v, r]) => `<option value="${v}">${esc(r)}</option>`).join('')}</select></label>`;
   const inp = (nome, rot, extra = '') => `<label class="sub">${rot}<input name="${nome}" ${extra}></label>`;
+  const andamentos = data.andamentos ? data.andamentos.processos : [], anotado = data.andamentos ? data.andamentos.anotado : {};
+  const textoAnd = a => (a.andamento || APUR.marco[a.tipo] || a.tipo).slice(0, 500);
+  const blocoAnd = () => andamentos.length || Object.keys(anotado).length ? `<div class="apurAnd"><strong>O que o Radar já guardou</strong><ul class="srcList">${andamentos.map((a, n) => `<li>${esc(a.processo || (a.varios_processos ? 'O caso cita mais de um processo; veja a qual pertence' : 'Processo não informado'))} · andamento de ${dataBR(a.data)}: ${esc(textoAnd(a))}${/^https?:\/\//.test(a.url || '') ? ` <a href="${esc(a.url)}" target="_blank" rel="noopener">${esc(APUR.origem[a.url_origem])}</a>` : ''}
+      <div class="sub">${esc([{ sem_conferencia: 'Ainda não conferido.', andamento_novo: 'Mais novo que a última conferência: conferir de novo.', ja_conferido: 'Já conferido.' }[a.conferencia], a.prazo ? `Prazo em ${dataBR(a.prazo)}.` : '', a.so_sinaliza ? 'Veio de notícia: só sinaliza.' : ''].filter(Boolean).join(' '))}</div>
+      ${a.conferencia === 'ja_conferido' ? '' : `<button class="smallBtn" type="button" data-usar="${n}">Usar no formulário</button>`}</li>`).join('')}
+      ${[['situacao', 'Situação anotada no caso'], ['proximo_marco', 'Próximo marco anotado'], ['prazo', 'Prazo anotado']].filter(([k]) => anotado[k]).map(([k, r]) => `<li>${r}: ${esc(anotado[k])}</li>`).join('')}</ul>
+      <div class="sub">Andamento mostra que o processo andou. Não confirma que a decisão está em vigor nem que produziu efeito.</div></div>` : '';
   const url = r => /^https?:\/\//.test(r.url || '') ? ` <a href="${esc(r.url)}" target="_blank" rel="noopener">Abrir a fonte</a>` : '';
   const detalhe = r => ({ situacao: `${r.dados.processo} · ${APUR.fonte[r.dados.fonte]} · ${APUR.vigencia[r.dados.vigencia]} · andamento de ${dataBR(r.data_ref)}${r.dados.prazo ? ' · prazo em ' + dataBR(r.dados.prazo) : ''}`,
     cobertura: `${r.dados.veiculo} · ${APUR.natureza[r.dados.natureza]} · ${dataBR(r.data_ref)}`, diferencial: APUR.classe[r.dados.classe] })[r.tipo] || '';
-  box.innerHTML = `<ul role="status" class="srcList apurResumo">${apurResumo(data)}</ul>
+  box.innerHTML = `<ul role="status" class="srcList apurResumo">${apurResumo(data)}</ul>${blocoAnd()}
     ${data.registros.length ? `<ul class="srcList">${data.registros.map(r => `<li><strong>${esc(APUR.tipo[r.tipo])}</strong>, em ${dataBR(new Date(r.criada_em).toLocaleDateString('sv-SE', { timeZone: 'America/Sao_Paulo' }))}: ${esc(r.descricao)}${url(r)}<div class="sub">${esc(detalhe(r))}</div>
       <button class="smallBtn" type="button" data-retirar="${esc(r.id)}">Retirar</button></li>`).join('')}</ul>` : ''}
     <form>${sel('tipo', 'O que registrar', APUR.tipo)}<div class="apurCampos" style="display:contents"></div><button class="smallBtn" type="submit">Salvar registro</button></form>
@@ -3427,6 +3445,11 @@ async function apurAbrir(det, pronto){
     cobertura: () => inp('veiculo', 'Veículo', 'required maxlength="120"') + inp('url', 'Link', 'type="url" required') + inp('data', 'Data da publicação', `type="date" max="${hoje}" required`) + sel('natureza', 'Como o veículo publicou', APUR.natureza) + inp('descricao', 'Título ou resumo', 'required minlength="5" maxlength="500"'),
     diferencial: () => Object.keys(provas).length ? sel('classe', 'Tipo de diferencial', APUR.classe) + sel('evidencia', 'Prova deste caso', provas) + inp('descricao', 'O que temos que os outros não têm', 'required minlength="5" maxlength="500"') : '<div>Este caso ainda não tem prova guardada para sustentar um diferencial.</div>' };
   const montar = () => { campos.innerHTML = FORM[f.tipo.value](); f.querySelector('button').disabled = f.tipo.value === 'diferencial' && !Object.keys(provas).length; }; f.tipo.addEventListener('change', montar); montar();
+  // leva o andamento guardado para o formulário; fonte consultada, situação comprovada, provisória e mudou ficam em branco: quem responde é quem conferiu
+  const usar = a => { f.tipo.value = 'situacao'; montar(); f.elements.processo.value = a.processo || ''; f.elements.url.value = a.url_origem === 'fonte' ? '' : a.url || ''; f.elements.data.value = a.data; f.elements.descricao.value = textoAnd(a); f.elements.prazo.value = a.prazo || '';
+    aviso.textContent = 'Preenchido com o andamento guardado. Confira no processo e responda o que ficou em branco.'; };
+  box.querySelectorAll('[data-usar]').forEach(b => b.addEventListener('click', () => usar(andamentos[b.dataset.usar])));
+  const pendentes = andamentos.filter(a => a.conferencia !== 'ja_conferido'); if (pendentes.length === 1) usar(pendentes[0]);
   const chamar = async (botao, nome, corpo) => { botao.disabled = true; aviso.textContent = 'Salvando…'; const r = await sb.rpc(nome, corpo);
     if (r.error) { botao.disabled = false; aviso.textContent = 'Não foi salvo: ' + r.error.message; return; } await apurAbrir(det, r.data); };
   box.querySelectorAll('[data-retirar]').forEach(b => b.addEventListener('click', () => chamar(b, 'apuracao_editorial_retirar', { p_id: b.dataset.retirar })));
