@@ -315,8 +315,8 @@ async function executarIAInterno(
     // A evidência que liberou o caso precisa estar também no dossiê efetivamente enviado (limite de 12).
     // O marcador só vem de prova documental específica do item, nunca de uma agenda genérica.
     if (camposProva && !dos.evidencias.some(e => camposProva.includes(e.campo ?? '') && !!e.pagina_secao?.trim() && !!e.trecho?.trim())) srv.bloqueado_por_falta_de_documento = true;
-    // Não interprete um falso sem motivo conhecido como permissão de chamada nesses módulos.
-    if (camposProva && elig.elegivel !== true && !CAMPOS_PRE_IA.some(k => srv[k] === true)) srv.fora_de_escopo = true;
+    // "Não elegível" com motivo que esta versão da função não conhece também barra: nunca é permissão de chamada.
+    if (elig.elegivel !== true && !CAMPOS_PRE_IA.some(k => srv[k] === true)) srv.fora_de_escopo = true;
     preIa = { ...preIa, ...srv } as PreIa;
   }
   // --- PROMPT DA CARTEIRA: o texto editorial é o da versão vigente em carteira_ia; sem ele, a chamada é recusada ---

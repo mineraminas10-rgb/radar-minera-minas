@@ -54,3 +54,14 @@ Ordem: migrações, depois a função, depois o merge. A função nova funciona 
 A IA já cobre o módulo de acidentes quando há vínculo com a mineração. Os 6 acidentes de grau C que a simulação de 30/12/2026 mandou para uma pessoa são de estrada (carvão vegetal, combustível ou sem produto informado) e a própria coleta os marcou como sem vínculo (`faixa_vinculo = descartado`).
 
 Com a migração, eles ficam fora da fila, com o motivo `sem_vinculo_minerario`. Nada muda nos fatos nem nas notas. Cada carteira pode aceitar esses casos com `aceita_sem_vinculo`.
+
+## Travas antes do primeiro piloto (20270126 a 20270128)
+
+Nada aqui liga produção, regra ou IA. As três migrações nascem sem nenhuma carteira ligada.
+
+- **Fragmento de documento não vai para a IA paga (20270126).** Ato do Diário sem titular e sem número de processo é barrado em todas as entradas (lista, lote, API e fila), com o motivo `fragmento_de_documento`. Uma carteira só aceita fragmento se `atualidade.aceita_fragmento` for `true` na configuração dela. A função `executar-ai` passa a parar sempre que o banco disser que o evento não é elegível, mesmo com um motivo que ela não conheça.
+- **Reavaliação da nota por carteira e só daqui para a frente (20270127).** Além da variável `RADAR_REAVALIACAO_POS_IA`, cada carteira tem a própria chave (`reavaliacao_carteira_salvar`, só master). Tarefas criadas antes de ligar nunca são reservadas; continuam guardadas. Um desdobramento de processo acompanhado, com a chave desligada, abre só a reavaliação editorial; com ela ligada, cria tarefa própria e não reaproveita as antigas.
+- **Prontidão medida por dia rodado (20270128).** Cada rodada fica registrada em `producao_rodadas`, mesmo sem fatos. Estoque baixo aparece no detalhe, mas não impede sozinho a liberação. M1, M5 e M7 vão para uma pessoa.
+
+Reverter: rodar os `_rollback.sql` na ordem 128, 127, 126. Os de 127 e 128 se recusam a rodar se já houver uso registrado, para não apagar histórico.
+Testes: `bash supabase/tests/gates_piloto/rodar_testes.sh`.
