@@ -5,7 +5,7 @@ evento, como evidência e marco da linha do tempo (novidades.registrar). Título
 O DJEN é documento oficial, mas incompleto: em 31/12/2026 ele mostrava só a distribuição dos mandados de segurança das terras raras, dez dias
 depois das liminares. Por isso leitura sem novidade NUNCA conta como conferência da situação atual: quem confirma são os autos.
 Publicação anterior ao início do acompanhamento não entra. Barreira de acesso (inclusive a países) é registrada e não é contornada.
-Desligado enquanto nenhuma carteira tiver acompanhamento.ativo; sem a migração 20270125 instalada, sai sem fazer nada.
+Desligado enquanto nenhuma carteira tiver acompanhamento.ativo; ligada sem a migração 20270125 ou sem a empresa cadastrada, falha para virar aviso (avisar_falhas.py).
 
     python acompanhar_processos.py                       rotina: sugere, lê e grava (RADAR_EMPRESA_ID)
     python acompanhar_processos.py --ver TJMG 2865143-21.2026.8.13.0000     mostra o que o DJEN tem, sem banco
@@ -121,16 +121,16 @@ def main(argv=None) -> int:
             print(f"{f.data} [{f.tipo_marco}] {f.trecho[:300]}\n  {f.url}")
         return 0
     if not os.environ.get("RADAR_EMPRESA_ID"):
-        print("::warning::Acompanhamento de processos: empresa sem RADAR_EMPRESA_ID cadastrado; nada foi lido.")
-        return 0
+        print("::error::Acompanhamento de processos: empresa sem RADAR_EMPRESA_ID cadastrado; nada foi lido.")
+        return 1        # ligada e sem ler nada é falha: vira aviso no Radar
     from supabase import create_client
     sb = create_client(os.environ["SUPABASE_URL"], os.environ["SUPABASE_SERVICE_ROLE_KEY"])
     try:
         t = rodar(sb, os.environ["RADAR_EMPRESA_ID"], ler, os.environ.get("AMBIENTE") or "piloto")
     except Exception as e:  # noqa: BLE001
         if "PGRST202" in str(e):
-            print("Acompanhamento de processos: ainda não instalado no banco.")
-            return 0
+            print("::error::Acompanhamento de processos: rotina ligada, mas a migração 20270125 não está no banco.")
+            return 1
         raise
     print(f"Acompanhamento de processos: {t['lidos']} lido(s), {t['novos']} publicação(ões) nova(s), {t['erros']} falha(s). Avaliação: {json.dumps(t['avaliacao'], ensure_ascii=False)}")
     for f in t["falhas"]:

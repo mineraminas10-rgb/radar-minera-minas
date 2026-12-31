@@ -53,6 +53,18 @@ class TestAvisos(unittest.TestCase):
         self.assertEqual((i["resumo"], i["gravidade"]), ("Leituras complementares dos casos prioritários: TCE-MG", "aviso"))
         self.assertEqual(af.registrar(sb, E1, {}, rodada(2), [])["encerrados"], ["complementares"])
 
+    def test_processo_acompanhado_que_nao_foi_lido(self):
+        job = [{"name": "acompanhar_processos (MINERAMINAS)", "conclusion": "success"}]
+        self.assertEqual(af.resultados(job, "MINERAMINAS"), {"processos-acompanhados": True})
+        self.assertEqual(af.resultados([{**job[0], "conclusion": "skipped"}], "MINERAMINAS"), {})      # desligada: nem consulta o banco nem avisa
+        p = {"empresa_id": E1, "orgao": "TJMG", "processo": "1", "estado": "acompanhando", "falha": "BarreiraDeAcesso"}
+        sb = Banco(processos_acompanhados=[p, {**p, "processo": "2", "falha": None}, {**p, "processo": "3", "estado": "encerrado"}, {**p, "processo": "4", "empresa_id": "empresa-2"}])
+        self.assertEqual(af.processos_com_falha(sb, E1), ["TJMG 1"])
+        self.assertEqual(af.registrar(sb, E1, {"processos-acompanhados": True}, rodada(1), None, ["TJMG 1"])["abertos"], ["processos-acompanhados"])
+        i = sb.linhas("operacao_incidentes")[0]
+        self.assertEqual((i["resumo"], i["gravidade"]), ("Processos acompanhados (Diário de Justiça): TJMG 1", "alta"))
+        self.assertEqual(af.registrar(sb, E1, {"processos-acompanhados": True}, rodada(2), None, [])["encerrados"], ["processos-acompanhados"])
+
 
 if __name__ == "__main__":
     unittest.main()

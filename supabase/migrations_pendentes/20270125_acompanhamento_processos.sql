@@ -72,6 +72,7 @@ alter table public.processos_acompanhados enable row level security;
 alter table public.atos_acompanhados enable row level security;
 alter table public.reavaliacoes_acompanhamento enable row level security;
 revoke all on public.processos_acompanhados, public.atos_acompanhados, public.reavaliacoes_acompanhamento from public, anon, authenticated;
+grant select on public.processos_acompanhados to service_role;   -- avisar_falhas.py lê a falha da última leitura
 
 create or replace function app_private.acompanhamento_config_erro(a jsonb) returns text language plpgsql immutable set search_path = pg_catalog as $f$
 declare x text;
