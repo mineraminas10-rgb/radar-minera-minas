@@ -36,11 +36,27 @@ select t.chk('ato que pode mudar sem número: vira pendência, não acompanhamen
 select t.ev('banal', 70, null, null); select t.chk('sem processo nem ato que possa mudar, nota alta não pede acompanhamento', not (public.acompanhamento_abrir(t.id('banal')) #>> '{avaliacao,precisa}')::boolean);
 -- 1. a nota não é critério exclusivo
 create function t.motivos(p text) returns text language sql stable as $$ select (x ->> 'precisa') || ':' || coalesce((select string_agg(m ->> 'tipo', ',') from jsonb_array_elements(x -> 'motivos') m), '') from (select public.acompanhamento_abrir(t.id(p)) -> 'avaliacao' as x) z $$;
-select t.ev('m-critico', 15, 'CRITICO', '832.301/2007'), t.ev('m-potencial', 10, 'POTENCIAL_ALTA_PENDENTE_EVIDENCIA', '832.302/2007'), t.ev('m-risco', 5, null, '832.303/2007'), t.ev('m-so-nota', 75, null, '832.304/2007'), t.ev('m-prioridade', 85, null, '832.305/2007'), t.ev('m-sem-nota', null, null, '832.306/2007');
+select t.ev('m-critico', 15, 'CRITICO', '832.301/2007'), t.ev('m-potencial', 10, 'POTENCIAL_ALTA_PENDENTE_EVIDENCIA', '832.302/2007'), t.ev('m-risco', 5, null, '832.303/2007'), t.ev('m-so-nota', 75, null, '832.304/2007'), t.ev('m-prioridade', 20, null, '832.305/2007'), t.ev('m-nota-altissima', 98, null, '832.307/2007'), t.ev('m-prior-baixa', 98, null, '832.308/2007'), t.ev('m-resposta-ruim', 98, null, '832.309/2007'), t.ev('m-sem-nota', null, null, '832.306/2007');
 update public.evidencias set trecho_literal = 'Há sinais de contaminação do córrego.' where event_id in (t.id('m-risco'), t.id('m-sem-nota'));
+create table t.ia as with n as (insert into public.api_execucoes (event_id, operacao, status, data_inicio, resposta_texto)
+  select t.id(x.e), 'analise_editorial', x.s, now() - x.ha, x.r from (values
+    ('m-prioridade', 'sucesso', interval '2 days', '{"avaliacao_editorial":{"texto":"Prioridade de apuração: baixa. Análise antiga."}}'),
+    ('m-prioridade', 'sucesso', interval '1 day', '{"avaliacao_editorial":{"texto":"Prioridade de apuração: alta. Há prazo curto e pessoas afetadas."}}'),
+    ('m-prior-baixa', 'sucesso', interval '1 day', '{"avaliacao_editorial":{"texto":"Prioridade de apuração: baixa. Fato já esclarecido, sem prioridade de apuração: alta."}}'),
+    ('m-prior-baixa', 'erro', interval '1 hour', '{"avaliacao_editorial":{"texto":"Prioridade de apuração: alta. Chamada que falhou."}}'),
+    ('m-resposta-ruim', 'sucesso', interval '1 day', 'Prioridade de apuração: alta. Resposta que não é a estrutura esperada')) x(e, s, ha, r) returning id) select id from n;
 select t.chk('nota baixa ou ausente não impede: criticidade, relevância potencial, risco e prioridade pedem acompanhamento', (select string_agg(t.motivos(x), ' ' order by x) from unnest(array['m-critico','m-potencial','m-risco','m-sem-nota']) x) = 'true:criticidade true:relevancia_potencial true:risco true:risco'
-  and t.motivos('m-prioridade') = 'true:prioridade_de_apuracao,nota', (select string_agg(t.motivos(x), ' ' order by x) from unnest(array['m-critico','m-potencial','m-risco','m-sem-nota','m-prioridade']) x));
+  and t.motivos('m-prioridade') = 'true:prioridade_de_apuracao', (select string_agg(t.motivos(x), ' ' order by x) from unnest(array['m-critico','m-potencial','m-risco','m-sem-nota','m-prioridade']) x));
 select t.chk('nota alta sozinha só reforça, não põe o processo na lista', t.motivos('m-so-nota') = 'false:nota', t.motivos('m-so-nota'));
+-- 2. a prioridade editorial A vem da nota; ela não pode virar prioridade de apuração por tabela
+select t.chk('nota 98, prioridade editorial A, com processo e nenhum outro sinal: não pede acompanhamento', public.fila_item(t.id('m-nota-altissima')) #>> '{prioridade_editorial,codigo}' = 'A' and t.motivos('m-nota-altissima') = 'false:nota',
+  (public.fila_item(t.id('m-nota-altissima')) #>> '{prioridade_editorial,codigo}') || ' ' || t.motivos('m-nota-altissima'));
+update public.events set created_at = now() + interval '1 second' where id_evento in ('m-nota-altissima', 'm-critico');
+select public.acompanhamento_sugerir('4a8f5089-7662-4b38-a07b-907b76428a88');
+select t.chk('a rotina passa pelos dois casos: nota 98 não gera nem sugestão, criticidade com nota 15 gera sugestão', not exists (select 1 from public.processos_acompanhados where event_id = t.id('m-nota-altissima'))
+  and (select string_agg(estado, ',') = 'sugerido' from public.processos_acompanhados where event_id = t.id('m-critico')));
+select t.chk('nota 98 com prioridade de apuração baixa, chamada com erro ou resposta ilegível: também não pede', t.motivos('m-prior-baixa') || ' ' || t.motivos('m-resposta-ruim') = 'false:nota false:nota', t.motivos('m-prior-baixa') || ' ' || t.motivos('m-resposta-ruim'));
+select t.chk('a configuração recusa a prioridade editorial como critério', t.falha($q$select t.cfg('criterios,prioridades', '["A"]')$q$) like '%vem da nota%');
 select t.cfg('criterios,riscos', '["dano ao córrego"]'); select t.chk('os critérios são da carteira', t.motivos('m-risco') = 'false:'); select t.cfg('criterios,riscos', '["contamina"]');
 select t.chk('durante o piloto, inclusão automática é recusada', t.falha($q$select t.cfg('iniciar', '"automatico"')$q$) like '%uma pessoa aprova%');
 
@@ -147,4 +163,4 @@ select t.chk('encerrar exige motivo', t.falha($q$select public.acompanhamento_de
 select t.eu('nao', 'nao'); select t.chk('quem não edita o caso não lê nem grava', t.falha($q$select public.acompanhamento_abrir(t.id('tr'))$q$) like '%sem permissão%' and t.falha($q$select public.acompanhamento_decidir(t.proc('tr', '1.217.836'), 'recusado', 'motivo qualquer')$q$) like '%sem permissão%');
 select t.chk('tabelas e rotina fechadas; só o serviço roda a rotina', not has_table_privilege('authenticated', 'public.atos_acompanhados', 'select') and not has_function_privilege('authenticated', 'public.acompanhamento_sugerir(uuid,int)', 'execute') and has_function_privilege('service_role', 'public.acompanhamento_sugerir(uuid,int)', 'execute') and not has_function_privilege('anon', 'public.acompanhamento_abrir(uuid)', 'execute'));
 select set_config('radar.agora', '', false);
-select t.chk('nenhuma nota, status ou prioridade mudou e nenhuma IA foi chamada', (select bool_and(public.fila_item(id) = j) from t.fila_antes) and not exists (select 1 from public.events where status_editorial <> 'em_apuracao') and not exists (select 1 from public.api_execucoes));
+select t.chk('nenhuma nota, status ou prioridade mudou e nenhuma IA foi chamada', (select bool_and(public.fila_item(id) = j) from t.fila_antes) and not exists (select 1 from public.events where status_editorial <> 'em_apuracao') and not exists (select 1 from public.api_execucoes where id not in (select id from t.ia)));

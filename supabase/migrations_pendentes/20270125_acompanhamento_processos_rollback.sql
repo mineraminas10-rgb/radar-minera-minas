@@ -10,7 +10,7 @@ do $do$ declare v record; begin   -- a versão que só acrescentou o acompanhame
     update public.regras_editoriais_carteira set vigente = true where carteira_id = v.carteira_id and versao = v.versao - 1;
   end loop;
 end $do$;
-drop function public.acompanhamento_abrir(uuid), public.acompanhamento_incluir(uuid, text, text, text), public.acompanhamento_decidir(uuid, text, text), public.acompanhamento_ato(uuid, jsonb), public.acompanhamento_ato_retirar(uuid, text),
+drop function app_private.prioridade_de_apuracao(uuid), public.acompanhamento_abrir(uuid), public.acompanhamento_incluir(uuid, text, text, text), public.acompanhamento_decidir(uuid, text, text), public.acompanhamento_ato(uuid, jsonb), public.acompanhamento_ato_retirar(uuid, text),
   public.acompanhamento_agenda(uuid), public.acompanhamento_sugerir(uuid, int), public.acompanhamento_a_ler(uuid), public.acompanhamento_lido(uuid, text),
   public.acompanhamento_reavaliar(uuid, text), app_private.acompanhamento_pedir_reavaliacao(uuid, uuid), app_private.acompanhamento_movimento(uuid, jsonb), app_private.marcos_a_classificar(uuid),
   app_private.ato_relevancia(text, text, boolean), app_private.termos_no_texto(text, jsonb), app_private.acompanhamento_linha(uuid), app_private.acompanhamento_agenda_evento(uuid), app_private.ato_vigencia(uuid), app_private.acompanhamento_avaliar(uuid, jsonb), app_private.acompanhamento_exige_ativo(uuid),

@@ -86,6 +86,8 @@ begin
     if jsonb_typeof(a -> 'criterios' -> x) is distinct from 'array' or exists (select 1 from jsonb_array_elements(a -> 'criterios' -> x) s where jsonb_typeof(s) <> 'string' or btrim(s #>> '{}') = '') then
       return 'acompanhamento.criterios.' || x || ' deve ser uma lista de termos'; end if;
   end loop;
+  if exists (select 1 from jsonb_array_elements_text(a -> 'criterios' -> 'prioridades') s where s not in ('alta','media','baixa')) then
+    return 'acompanhamento.criterios.prioridades: use a prioridade de apuração (alta, media ou baixa); a prioridade editorial (A a D) vem da nota e não serve de critério'; end if;
   if jsonb_typeof(a -> 'sinais') is distinct from 'array' or jsonb_array_length(a -> 'sinais') = 0
      or exists (select 1 from jsonb_array_elements(a -> 'sinais') s where jsonb_typeof(s) <> 'string' or length(btrim(s #>> '{}')) < 3) then return 'acompanhamento.sinais deve ser uma lista de termos com 3 letras ou mais'; end if;
   foreach x in array array['criterios,nota','leitura_dias','intervalo_dias,nota_a','intervalo_dias,nota_b','intervalo_dias,demais','movimentacao,janela_dias','movimentacao,alta','movimentacao,media','rever_sem_movimento_dias'] loop
@@ -123,12 +125,23 @@ create or replace function app_private.termos_no_texto(p_texto text, p_termos js
   select coalesce(array_agg(s order by s), '{}') from jsonb_array_elements_text(p_termos) s
    where app_private.texto_simples(p_texto) ~ ('(^|[^a-z0-9])' || regexp_replace(app_private.texto_simples(btrim(s)), '([.*+?^${}()|\[\]\\])', '\\\1', 'g')) $f$;
 
+-- Prioridade de apuração (o que investigar primeiro): alta, media ou baixa, como a última análise editorial já guardada a declarou. Só lê; não
+-- chama IA. Não é a prioridade editorial (A a D) de fila_item, que sai da nota. Sem análise, ou sem a declaração, é nula.
+create or replace function app_private.prioridade_de_apuracao(p_event uuid) returns text language plpgsql stable security definer set search_path = pg_catalog, public as $f$
+declare v text;
+begin
+  select x.resposta_texto into v from public.api_execucoes x where x.event_id = p_event and x.operacao = 'analise_editorial' and x.status = 'sucesso' and x.resposta_texto is not null order by x.data_inicio desc nulls last limit 1;
+  begin v := v::jsonb #>> '{avaliacao_editorial,texto}'; exception when others then return null; end;
+  return substring(app_private.texto_simples(v) from '^\s*prioridade de apuracao: (alta|media|baixa)\.');
+end $f$;
+
 -- O fato pede acompanhamento? Basta um destes, havendo processo: ato que pode mudar, criticidade (comprovada ou potencial), prioridade de
--- apuração ou risco citado. A nota só reforça: nota baixa ou ausente não tira ninguém, e nota alta sozinha não põe.
+-- apuração ou risco citado. A nota só reforça: nota baixa ou ausente não tira ninguém, e nota alta sozinha não põe, nem pela prioridade
+-- editorial A, que deriva dela.
 -- Só leitura: funciona também com a regra desligada, para ensaio.
 create or replace function app_private.acompanhamento_avaliar(p_event uuid, p_cfg jsonb) returns jsonb
 language plpgsql stable security definer set search_path = pg_catalog, public as $f$
-declare e record; c jsonb := p_cfg -> 'criterios'; f jsonb; v_texto text; v_sinais text[]; v_riscos text[]; v_nota numeric; v_procs jsonb; v_motivos jsonb := '[]'; v_pede boolean;
+declare e record; c jsonb := p_cfg -> 'criterios'; f jsonb; v_prior text; v_texto text; v_sinais text[]; v_riscos text[]; v_nota numeric; v_procs jsonb; v_motivos jsonb := '[]'; v_pede boolean;
 begin
   select processo, concat_ws(E'\n', processo, titulo_fato, url_oficial) as base into e from public.events where id = p_event;
   if not found or p_cfg is null then return jsonb_build_object('precisa', false, 'motivos', '[]'::jsonb, 'processos', '[]'::jsonb); end if;
@@ -138,7 +151,8 @@ begin
   select coalesce(jsonb_agg(jsonb_build_object('processo', x.processo, 'chave', x.chave, 'orgao', x.orgao, 'leitura', x.leitura) order by x.orgao, x.processo), '[]') into v_procs from app_private.processos_no_texto(v_texto) x;
   if cardinality(v_sinais) > 0 then v_motivos := v_motivos || jsonb_build_object('tipo', 'ato_que_pode_mudar', 'termos', to_jsonb(v_sinais)); end if;
   if c -> 'criticidades' ? (f ->> 'criticidade') then v_motivos := v_motivos || jsonb_build_object('tipo', case when f ->> 'criticidade' like 'POTENCIAL%' then 'relevancia_potencial' else 'criticidade' end, 'nivel', f ->> 'criticidade'); end if;
-  if c -> 'prioridades' ? (f #>> '{prioridade_editorial,codigo}') then v_motivos := v_motivos || jsonb_build_object('tipo', 'prioridade_de_apuracao', 'codigo', f #>> '{prioridade_editorial,codigo}'); end if;
+  v_prior := app_private.prioridade_de_apuracao(p_event);
+  if c -> 'prioridades' ? v_prior then v_motivos := v_motivos || jsonb_build_object('tipo', 'prioridade_de_apuracao', 'nivel', v_prior); end if;
   if cardinality(v_riscos) > 0 then v_motivos := v_motivos || jsonb_build_object('tipo', 'risco', 'termos', to_jsonb(v_riscos)); end if;
   v_pede := v_motivos <> '[]'; v_nota := (f #>> '{decisao,score_valor}')::numeric;
   if v_nota >= (c ->> 'nota')::numeric then v_motivos := v_motivos || jsonb_build_object('tipo', 'nota', 'nota', v_nota, 'provisoria', not (f #>> '{decisao,score_decisorio}')::boolean); end if;
@@ -481,7 +495,7 @@ begin
     update public.regras_editoriais_carteira set vigente = false where id = a.id;
     insert into public.regras_editoriais_carteira (empresa_id, carteira_id, versao, modo, config, observacao)
     values (a.empresa_id, a.carteira_id, a.versao + 1, a.modo, a.config || jsonb_build_object('acompanhamento', jsonb_build_object('ativo', false, 'iniciar', 'sugerir', 'sinais', to_jsonb(c.sinais), 'piloto', true, 'leitura_dias', 1,
-      'criterios', jsonb_build_object('criticidades', jsonb_build_array('CRITICO','ALTA','POTENCIAL_CRITICO_PENDENTE_EVIDENCIA','POTENCIAL_ALTA_PENDENTE_EVIDENCIA'), 'prioridades', jsonb_build_array('A'), 'riscos', to_jsonb(c.riscos), 'nota', 60),
+      'criterios', jsonb_build_object('criticidades', jsonb_build_array('CRITICO','ALTA','POTENCIAL_CRITICO_PENDENTE_EVIDENCIA','POTENCIAL_ALTA_PENDENTE_EVIDENCIA'), 'prioridades', jsonb_build_array('alta'), 'riscos', to_jsonb(c.riscos), 'nota', 60),
       'intervalo_dias', jsonb_build_object('nota_a', c.nota_a, 'nota_b', c.nota_b, 'demais', c.demais), 'movimentacao', jsonb_build_object('janela_dias', 30, 'alta', 1, 'media', 3), 'rever_sem_movimento_dias', c.rever)),
       'ACOMPANHAMENTO_V1: desligado, para homologação');
   end loop;
@@ -489,7 +503,7 @@ end $do$;
 
 do $do$ declare f text; begin
   foreach f in array array['app_private.acompanhamento_config_erro(jsonb)','app_private.acompanhamento_confere_config()','app_private.acompanhamento_config(uuid)','app_private.processo_chave(text)','app_private.processos_no_texto(text)',
-    'app_private.acompanhamento_avaliar(uuid,jsonb)','app_private.termos_no_texto(text,jsonb)','app_private.ato_relevancia(text,text,boolean)','app_private.marcos_a_classificar(uuid)','app_private.acompanhamento_movimento(uuid,jsonb)',
+    'app_private.acompanhamento_avaliar(uuid,jsonb)','app_private.prioridade_de_apuracao(uuid)','app_private.termos_no_texto(text,jsonb)','app_private.ato_relevancia(text,text,boolean)','app_private.marcos_a_classificar(uuid)','app_private.acompanhamento_movimento(uuid,jsonb)',
     'app_private.acompanhamento_pedir_reavaliacao(uuid,uuid)','public.acompanhamento_reavaliar(uuid,text)','app_private.ato_vigencia(uuid)','app_private.acompanhamento_agenda_evento(uuid)','app_private.acompanhamento_linha(uuid)','app_private.acompanhamento_exige_ativo(uuid)','app_private.acompanhamento_audita(text,uuid,uuid,jsonb)',
     'public.acompanhamento_abrir(uuid)','public.acompanhamento_incluir(uuid,text,text,text)','public.acompanhamento_decidir(uuid,text,text)','public.acompanhamento_ato(uuid,jsonb)','public.acompanhamento_ato_retirar(uuid,text)','public.acompanhamento_agenda(uuid)',
     'public.acompanhamento_sugerir(uuid,int)','public.acompanhamento_a_ler(uuid)','public.acompanhamento_lido(uuid,text)'] loop

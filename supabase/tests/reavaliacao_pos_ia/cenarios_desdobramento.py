@@ -31,7 +31,7 @@ psql(os.path.join(PEND, "20270124_regras_editoriais.sql"), os.path.join(PEND, "2
 conferir("instalar não cria tarefa nem muda as que já existiam", sb.rodar("select api_execucao_id, situacao, score_resultante_id from public.reavaliacoes_pos_ia order by 1") == antes_tarefas)
 sb.rodar("select set_config('t.uid', %s, false)", (EDITOR,))
 CFG = {"exclusividade": {"sem_diferencial": "so_avisar", "busca_vale_dias": 7}, "situacao": {"dias": 7, "movimentacao_recente_dias": 15, "prazo_relevante_dias": 30, "dias_sensivel": {"CRITICO": 1, "ALTA": 2, "demais": 3}},
-       "acompanhamento": {"ativo": True, "piloto": True, "iniciar": "sugerir", "sinais": ["liminar"], "criterios": {"criticidades": ["CRITICO"], "prioridades": ["A"], "riscos": ["contamina"], "nota": 60}, "leitura_dias": 1,
+       "acompanhamento": {"ativo": True, "piloto": True, "iniciar": "sugerir", "sinais": ["liminar"], "criterios": {"criticidades": ["CRITICO"], "prioridades": ["alta"], "riscos": ["contamina"], "nota": 60}, "leitura_dias": 1,
                           "intervalo_dias": {"nota_a": 1, "nota_b": 2, "demais": 5}, "movimentacao": {"janela_dias": 30, "alta": 1, "media": 3}, "rever_sem_movimento_dias": 180}}
 sb.rodar("insert into public.regras_editoriais_carteira (empresa_id, carteira_id, versao, modo, config) values (%s, %s, 1, 'previa', %s)", (EMP, CART, CFG))
 
