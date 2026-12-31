@@ -15,10 +15,12 @@ SETUP = """
      documentos:[], evidencias:c.evid||[], checklist_editorial:[]});
   window.__consultas = []; window.__updates = [];
   const rows = { events: n.casos.map(mk), sources: [], api_execucoes: [] };
-  const b = (t) => { const q = { select(){return q}, eq(){return q}, in(){return q}, not(){return q}, order(){return q}, limit(){return q},
+  const b = (t) => { const q = { select(){return q}, eq(){return q}, in(){return q}, not(){return q}, is(){return q}, or(){return q}, order(){return q}, limit(){return q},
      update(v){ window.__updates.push({t, v}); return q; },
      then(res, rej){ window.__consultas.push(t); return Promise.resolve({data: rows[t]||[], error:null}).then(res, rej); } }; return q; };
-  sb = { from: b, auth:{getSession:async()=>({data:{session:null}})}, functions:{invoke:async()=>({data:null,error:{message:'x'}})} };
+  // sem as regras do banco (função ainda não instalada), a tela usa a classificação local, que é o que estes testes conferem
+  const rpc = () => Promise.resolve({data:null, error:{code:'PGRST202', message:'função não instalada'}});
+  sb = { from: b, rpc, auth:{getSession:async()=>({data:{session:null}})}, functions:{invoke:async()=>({data:null,error:{message:'x'}})} };
   agoraMs = () => Date.parse('2026-10-20T00:00:00Z');
   window.pode = (a) => n.master || a === 'editorial';
   clienteSelecionado = '@@EMP@@'; clientesCache = [{id:'@@EMP@@', nome:'Empresa T'}];
@@ -48,19 +50,17 @@ def mostrar_todos(pg, v):
 FINAL = lambda v: dict(estagio='final', score_normalizado=v)
 PRELIM = lambda v: dict(estagio='preliminar', score_normalizado=v)
 
-# ---- 1) final 35 + MEDIA -> fora da seleção, sem apagar nada ------------------------------------------------------
-def test_01_final_35_media_sai_da_fila_padrao_e_aparece_em_mostrar_todos():
+# ---- 1) final 35 + MEDIA -> continua na fila, com prioridade baixa (commit 9400822: nota baixa não exclui) ------------------------------------------------------
+def test_01_final_35_media_continua_na_fila_com_prioridade_baixa():
     with sync_playwright() as p:
         br, pg = abrir(p)
         carregar(pg, [dict(k=1, titulo='Baixo', score=FINAL(35), comp=dict(criticidade='MEDIA')),
                       dict(k=2, titulo='Bom', score=FINAL(70), comp=dict(criticidade='MEDIA'))])
-        assert titulos(pg) == ['Bom']
-        assert 'fora da seleção (score < 40) oculto' in pg.inner_text('#filterSummary')
-        mostrar_todos(pg, True)
-        assert set(titulos(pg)) == {'Baixo', 'Bom'}
+        assert titulos(pg) == ['Bom', 'Baixo']
         c = card(pg, 'Baixo')
-        assert c['sit'] == 'FORA_DA_SELECAO'
-        assert 'DESCARTADO_POR_SCORE' in c['txt'] and 'SCORE_MENOR_40' in c['txt'] and 'versão v-teste' in c['txt'] and 'estágio final' in c['txt']
+        assert c['sit'] == 'NA_SELECAO'
+        assert pg.evaluate("filaData.find(i=>i.event.titulo_fato==='Baixo').prioridadeEditorial.codigo") == 'D'
+        assert 'DESCARTADO_POR_SCORE' not in c['txt']
         # decisão é derivada na leitura: nenhuma escrita
         assert pg.evaluate("window.__updates.length") == 0
         br.close()
@@ -84,7 +84,7 @@ def test_03_preliminar_35_mostra_provisorio_e_nao_descarta():
         assert titulos(pg) == ['Prelim']
         c = card(pg, 'Prelim')
         assert c['sit'] == 'SCORE_PROVISORIO'
-        assert '35 · Provisório' in c['txt'] and 'PROVISÓRIO' in c['txt']
+        assert '35 · Preliminar' in c['txt'] and 'NÃO DECISÓRIO' in c['txt']
         assert 'FORA DA SELEÇÃO' not in c['txt'].upper().replace('REF.: FORA DA SELEÇÃO', '')
         br.close()
 
@@ -108,7 +108,7 @@ def test_05_faixas_do_score_decisorio():
         assert 'Forte' in card(pg, 'B')['txt'] and 'Muito forte' not in card(pg, 'B')['txt']
         assert 'Avaliar' in card(pg, 'C')['txt']
         assert 'Forte' in card(pg, 'D')['txt']       # score_relevancia é decisório (regra 1), mesmo em estágio preliminar
-        assert pg.evaluate("[decisaoScore({score_relevancia:79, estagio:'preliminar', score_normalizado:10}).score_valor, faixaScore(39.9), faixaScore(80)]") == [79, 'Fora da seleção', 'Muito forte']
+        assert pg.evaluate("[decisaoScore({score_relevancia:79, estagio:'preliminar', score_normalizado:10}).score_valor, faixaScore(39.9), faixaScore(80)]") == [79, 'Prioridade baixa', 'Muito forte']
         br.close()
 
 # ---- 6) sem pré-release -> botão bloqueado, com motivo ---------------------------------------------------------------
@@ -147,14 +147,12 @@ def test_07b_revisao_humana_pendente_bloqueia_publicar():
         assert card(pg, 'Rev pendente')['pub']['dis'] is True
         br.close()
 
-def test_07c_score_pendente_so_bloqueia_quando_a_regra_editorial_exigir():
+def test_07c_score_pendente_nao_bloqueia_mas_a_revisao_humana_sim():
     with sync_playwright() as p:
         br, pg = abrir(p)
         carregar(pg, [dict(k=1, titulo='Sem score com pre', pre='Texto')])
-        assert card(pg, 'Sem score com pre')['pronto']['dis'] is False        # EXIGE_SCORE_PARA_PUBLICAR = false hoje
-        pg.evaluate("EXIGE_SCORE_PARA_PUBLICAR = true; renderFila()")
         c = card(pg, 'Sem score com pre')
-        assert c['pronto']['dis'] is True and 'PENDENTE_DE_SCORE' in c['pronto']['txt']
+        assert c['pronto']['dis'] is False and c['pub']['dis'] is True        # falta de nota não trava; publicar continua exigindo aprovação e revisão
         br.close()
 
 # ---- 8) ATUALIZADO primeiro ------------------------------------------------------------------------------------------------
@@ -222,11 +220,11 @@ def test_12_titulo_fato_nao_e_alterado_pelo_card():
         assert titulos(pg) == ['Titulo <b>exato</b> do fato']
         br.close()
 
-def test_13_master_ve_aviso_de_nao_enviar_a_ia_em_fora_da_selecao_e_pendente():
+def test_13_nota_baixa_ou_pendente_nao_impede_a_analise_de_ia():
     with sync_playwright() as p:
         br, pg = abrir(p)
         carregar(pg, [dict(k=1, titulo='Baixo', score=FINAL(10), comp=dict(criticidade='BAIXA')), dict(k=2, titulo='Sem score'), dict(k=3, titulo='Bom', score=FINAL(70))], master=True)
         mostrar_todos(pg, True)
         av = pg.evaluate("[...document.querySelectorAll('details.iaEvento')].map(d=>d.closest('.card').querySelector('.titulo').textContent+'|'+d.dataset.avisoIa)")
-        assert 'Baixo|Não enviar à IA: FORA_DA_SELECAO (SCORE_MENOR_40)' in av and 'Sem score|Não enviar à IA: PENDENTE_DE_SCORE' in av and 'Bom|' in av
+        assert set(av) == {'Baixo|', 'Sem score|', 'Bom|'}
         br.close()

@@ -74,7 +74,7 @@ def test_provisorio_nao_rebaixa_e_aparece_como_pendente():
         br, pg = abrir(p)
         carregar(pg, casos())
         c = card(pg, 'MEDIA provisorio 99')
-        assert 'PENDENTE' in c['txt'] and '99 · Provisório' in c['txt']
+        assert 'PENDENTE' in c['txt'] and '99 · Preliminar' in c['txt']
         assert pe(pg)['CRITICO provisorio 20'][0] == 'A'          # criterio sem score continua valendo
         br.close()
 
@@ -119,7 +119,7 @@ def test_caso1_acidente_grave_antigo_ja_publicado_sem_novidade_fica_D_e_explica(
         mostrar_todos(pg, True)
         assert pe(pg)['Acidente grave antigo'] == ['D', 'JA_PUBLICADO_SEM_NOVIDADE']
         c = card(pg, 'Acidente grave antigo')
-        assert 'Crítico' in c['txt'] and 'Já publicado' in c['txt']                       # criticidade intacta, ineditismo visível
+        assert 'Crítico' in c['txt'] and 'Publicação registrada' in c['html']                       # criticidade intacta, ineditismo visível
         assert 'motivo: fato antigo, já publicado, sem atualização material recente' in texto_prio(pg, 'Acidente grave antigo')
         assert pg.evaluate("filaData[0].prioridade") == 'A'                               # prioridade CRIT histórica preservada
         br.close()
@@ -149,7 +149,7 @@ def test_ineditismo_antigo_mas_nunca_publicado_mantem_prioridade_com_aviso():
         carregar(pg, [dict(k=1, titulo='Antigo inedito', score=FINAL(90), comp=dict(criticidade='CRITICO'), data='2026-02-10')])
         assert pe(pg)['Antigo inedito'][0] == 'A'
         c = card(pg, 'Antigo inedito')
-        assert 'Inédito' in c['txt'] and 'Fato antigo, mas ainda inédito' in c['txt']
+        assert 'Fato antigo, sem publicação registrada' in c['txt']
         br.close()
 
 def test_ineditismo_desempata_a_ordem_inedito_antes_de_ja_publicado_e_flag_publicado_antes():
@@ -159,5 +159,5 @@ def test_ineditismo_desempata_a_ordem_inedito_antes_de_ja_publicado_e_flag_publi
                       dict(k=1, titulo='Inedito', score=FINAL(70), comp=dict(criticidade='MEDIA', atualizacao_material=dict(impacto='relevante')), data='2026-10-10')])
         assert pe(pg)['Ja publicado antes (flag)'][0] == 'B' and pe(pg)['Inedito'][0] == 'B'
         assert titulos(pg) == ['Inedito', 'Ja publicado antes (flag)']
-        assert 'Já publicado' in card(pg, 'Ja publicado antes (flag)')['txt']
+        assert 'Publicação registrada' in card(pg, 'Ja publicado antes (flag)')['html']
         br.close()
