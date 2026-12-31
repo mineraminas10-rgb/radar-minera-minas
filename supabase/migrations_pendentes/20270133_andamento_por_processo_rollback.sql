@@ -4,7 +4,7 @@ do $do$
 declare r record;
 begin
   for r in select * from (values
-    ('app_private.editorial_andamentos(uuid)', array['08c11b167d1720f4e56385d40bda73b8','81ac97b6782ec5de338051cd9f2a3458'])
+    ('app_private.editorial_andamentos(uuid)', array['08c11b167d1720f4e56385d40bda73b8','cd17b2d152dd67fe3f10855cdc10a1f5'])
   ) x(f, aceitos) loop
     if not md5((select prosrc from pg_proc where oid = r.f::regprocedure)) = any (r.aceitos) then raise exception 'a função % mudou: revise esta migração', r.f; end if;
   end loop;
