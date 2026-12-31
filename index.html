@@ -402,11 +402,13 @@
         <div class="filterField"><label>Tipo de evento</label><input type="text" id="fTipoEvento" placeholder="Ex.: decisão, audiência…"></div>
         <div class="filterField"><label>Processo</label><input type="text" id="fProcesso" placeholder="Número do processo"></div>
 
+        <div class="filterField"><label>Atualidade (data do fato) — de</label><input type="date" id="fDataIni"></div>
+        <div class="filterField"><label>Atualidade (data do fato) — até</label><input type="date" id="fDataFim"></div>
+        <div class="filterField"><label>Entrada no Radar — de</label><input type="date" id="fEntradaIni"></div>
+        <div class="filterField"><label>Entrada no Radar — até</label><input type="date" id="fEntradaFim"></div>
+
         <div class="filterField"><label>Palavra-chave</label><input type="text" id="fPalavra" placeholder="Termo específico"></div>
         <div class="filterField"><label>Origem / fonte</label><select id="fFonte"><option value="">Todas</option></select></div>
-
-        <div class="filterField"><label>Data do fato — de</label><input type="date" id="fDataIni"></div>
-        <div class="filterField"><label>Data do fato — até</label><input type="date" id="fDataFim"></div>
         <div class="filterField"><label>Ordem</label><select id="fOrdenar" disabled>
           <option value="entrada_desc">Data de entrada — mais recentes primeiro</option>
         </select></div>
@@ -853,7 +855,7 @@ function limparEstadoDoApp(){
   set('fEmpresa', '<option value="">Todas</option>'); set('fMunicipio', '<option value="">Todos</option>'); set('fFonte', '<option value="">Todas</option>');
   document.getElementById('filterSummary').textContent = '';
   document.getElementById('filaHeading').textContent = 'Fila do Editor';
-  ['busca','fStatus','fPrioridade','fScoreMin','fScoreMax','fTipoEvento','fProcesso','fPalavra','fFonte','fDataIni','fDataFim']
+  ['busca','fStatus','fPrioridade','fScoreMin','fScoreMax','fTipoEvento','fProcesso','fPalavra','fFonte','fDataIni','fDataFim','fEntradaIni','fEntradaFim']
     .forEach(id=>{ const el = document.getElementById(id); if (el) el.value = ''; });
   document.getElementById('mostrarTodos').checked = false;
   document.querySelectorAll('nav.tabs button').forEach(b=>b.classList.toggle('active', b.dataset.view === 'fila'));
@@ -1267,7 +1269,7 @@ function ligarListenersDoApp(){
   document.getElementById('iaPrimeiro').addEventListener('change', renderFila);
 
   ['fEmpresa','fMunicipio','fStatus','fPrioridade','fScoreMin','fScoreMax','fTipoEvento','fProcesso',
-   'fPalavra','fFonte','fDataIni','fDataFim','fOrdenar'].forEach(id=>{
+   'fPalavra','fFonte','fDataIni','fDataFim','fEntradaIni','fEntradaFim','fOrdenar'].forEach(id=>{
     const el = document.getElementById(id);
     el.addEventListener(el.tagName === 'SELECT' || el.type === 'date' ? 'change' : 'input', renderFila);
   });
@@ -1296,7 +1298,7 @@ function limparEscopoDaEmpresa(){
   const fh = document.getElementById('filaHeading'); if (fh) fh.textContent = 'Fila do Editor';
   set('filaWrap', '');
   set('fEmpresa', '<option value="">Todas</option>'); set('fMunicipio', '<option value="">Todos</option>'); set('fFonte', '<option value="">Todas</option>');
-  ['busca','fStatus','fPrioridade','fScoreMin','fScoreMax','fTipoEvento','fProcesso','fPalavra','fFonte','fDataIni','fDataFim']
+  ['busca','fStatus','fPrioridade','fScoreMin','fScoreMax','fTipoEvento','fProcesso','fPalavra','fFonte','fDataIni','fDataFim','fEntradaIni','fEntradaFim']
     .forEach(id=>{ const el = document.getElementById(id); if (el) el.value = ''; });
   const mt = document.getElementById('mostrarTodos'); if (mt) mt.checked = false;
   const ord = document.getElementById('fOrdenar'); if (ord) ord.value = 'entrada_desc';
@@ -1785,7 +1787,7 @@ function limparFiltros(){
   document.getElementById('busca').value = '';
   document.getElementById('mostrarTodos').checked = false;
   ['fEmpresa','fMunicipio','fStatus','fPrioridade','fScoreMin','fScoreMax','fTipoEvento','fProcesso',
-   'fPalavra','fFonte','fDataIni','fDataFim'].forEach(id=>document.getElementById(id).value='');
+   'fPalavra','fFonte','fDataIni','fDataFim','fEntradaIni','fEntradaFim'].forEach(id=>document.getElementById(id).value='');
   document.getElementById('fOrdenar').value = 'entrada_desc';
   filaPagina = 1;
   renderFila();
@@ -1823,6 +1825,18 @@ function fonteTexto(e){
   return [e.url_oficial, ...docs.flatMap(d=>[d.orgao,d.tipo,d.url])].filter(Boolean).join(' ');
 }
 
+// A data mostrada como "Atualidade" no cartão; o filtro usa exatamente a mesma.
+function dataAtualidade(item){
+  const e = item.event;
+  return item.componentes?.ultima_atualizacao_material || e.ultima_atualizacao_material || e.data_evento || e.data_publicacao || null;
+}
+// Dia (aaaa-mm-dd) da data de entrada no fuso de quem olha, igual ao que o cartão mostra.
+function diaLocal(valor){
+  const d = new Date(valor);
+  if(!valor || Number.isNaN(d.getTime())) return '';
+  return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+}
+
 function passaFiltro(item){
   const e = item.event;
   const mostrarTodos = document.getElementById('mostrarTodos').checked;
@@ -1841,6 +1855,8 @@ function passaFiltro(item){
   const fonte = document.getElementById('fFonte').value;
   const dataIni = document.getElementById('fDataIni').value;
   const dataFim = document.getElementById('fDataFim').value;
+  const entradaIni = document.getElementById('fEntradaIni').value;
+  const entradaFim = document.getElementById('fEntradaFim').value;
 
   if(empresa && chaveNome(e.empresa) !== empresa) return false;
   if(municipio && !municipiosDe(e).some(m => chaveNome(m) === municipio)) return false;
@@ -1856,9 +1872,15 @@ function passaFiltro(item){
   if(!contem(e.palavras_chave, palavra)) return false;
   if(fonte && chaveNome(item.fonteOficial?.nome) !== fonte) return false;
 
-  const data = e.data_evento || e.data_publicacao || null;
-  if(dataIni && (!data || String(data).slice(0,10) < dataIni)) return false;
-  if(dataFim && (!data || String(data).slice(0,10) > dataFim)) return false;
+  // Cartão sem data comprovada não entra num filtro de Atualidade.
+  const atualidade = String(dataAtualidade(item) || '').slice(0,10);
+  if(dataIni && (!atualidade || atualidade < dataIni)) return false;
+  if(dataFim && (!atualidade || atualidade > dataFim)) return false;
+  if(entradaIni || entradaFim){
+    const entrada = diaLocal(e.created_at);
+    if(entradaIni && (!entrada || entrada < entradaIni)) return false;
+    if(entradaFim && (!entrada || entrada > entradaFim)) return false;
+  }
 
   const q = semAcento(document.getElementById('busca').value).trim();
   if(q){
@@ -2097,7 +2119,7 @@ function cardHTML(item){
     : `<span class="badgeProv" title="Score preliminar não é decisório enquanto faltarem evidência ou classificação consolidadas">NÃO DECISÓRIO</span>`);
   const scoreClass = dec.score_valor == null ? 'sem' : (dec.score_decisorio ? 'dec' : 'prov');
   const scoreTitulo = dec.score_decisorio ? 'Score decisório' : (dec.score_valor == null ? 'Nenhum score registrado' : 'Score preliminar: aguardando consolidação de evidência ou classificação');
-  const dataMaterialComprovada = item.componentes?.ultima_atualizacao_material || e.ultima_atualizacao_material || e.data_evento || e.data_publicacao || null;
+  const dataMaterialComprovada = dataAtualidade(item);
   const atualTxt = dataMaterialComprovada ? formatarDataCurta(dataMaterialComprovada) : 'Sem data comprovada';
   const justResumo = item.justificativaScore ? (String(item.justificativaScore).length > 140 ? String(item.justificativaScore).slice(0,140)+'…' : String(item.justificativaScore)) : '—';
   const temPre = Boolean(e.pre_release && String(e.pre_release).trim());
