@@ -1,4 +1,4 @@
--- PENDENTE: não aplicada. Exige 20270124_regras_editoriais.sql e 20270134_cinco_situacoes_do_impacto.sql. Desfaz com 20270136_prioridade_de_apuracao_rollback.sql.
+-- PENDENTE: não aplicada. Exige 20270124_regras_editoriais.sql, 20270134_cinco_situacoes_do_impacto.sql e 20270137_autuacao_sem_dano.sql (PR 103), nessa ordem. Desfaz com 20270136_prioridade_de_apuracao_rollback.sql.
 --
 -- Prioridade de apuração na prova do impacto (RAD-013): alta, media ou baixa, com o motivo e o trecho que o sustenta.
 --   Só para risco fundamentado, previsão e autorização formal. Impacto ocorrido segue na nota; alegação só fica registrada.
@@ -6,12 +6,15 @@
 --   Sem trecho classificado a resposta é evidência insuficiente, nunca prioridade baixa: a regra não força classificação.
 --   Sinais: falha de procedimento, divergência técnica e porte com exposição pedem apuração mesmo sem situação definida, e não viram dano nem risco.
 --     Sobreposição com área protegida só pede monitoramento: aparece à parte, não muda o nível e não inscreve o processo. A lista e os termos são da carteira.
+--     Rotina e gravidade são sinais diferentes: divergência ou lacuna citada pede apuração média; só vira alta quando documento oficial mostra que ela
+--     invalida o estudo ou impede a decisão. O sinal grave substitui o de rotina no mesmo trecho.
 --   Supressão não tem área mínima: seis fatores, e hectares ou percentual só contam se a carteira informar uma referência.
 -- Tudo vem de regras_editoriais_carteira.config.prioridade_apuracao (versionada). Nasce DESLIGADA e só na carteira de licenciamento;
 -- ligar é outra decisão, por regras_editoriais_salvar (`previa` mostra com aviso, `ligada` mostra sem aviso). Não reprocessa nada e não chama IA.
 begin;
 do $do$
 begin
+  if md5((select prosrc from pg_proc where oid = 'app_private.licenciamento_ler_trecho(text, text)'::regprocedure)) <> '4fc181b1c8f8d721bf41a7b7b7bfc492' then raise exception 'instale antes a 20270137_autuacao_sem_dano.sql'; end if;
   if not md5((select prosrc from pg_proc where oid = 'public.licenciamento_prova_abrir(uuid)'::regprocedure)) = any (array['3b4d568f58bbae924a7ed7b29e8000ea','47af2011366d1395b051d308473fa9f9']) then raise exception 'a função licenciamento_prova_abrir mudou: revise esta migração'; end if;
 end $do$;
 
@@ -34,11 +37,14 @@ begin
   if a -> 'sinais' is not null then
     if jsonb_typeof(a -> 'sinais') <> 'array' then return 'prioridade_apuracao.sinais deve ser uma lista'; end if;
     for m in select value from jsonb_array_elements(a -> 'sinais') loop
-      if jsonb_typeof(m) <> 'object' or m - array['nome','rotulo','nivel','efeito','escopo','grupos','minimo'] <> '{}'::jsonb then return 'prioridade_apuracao.sinais: chave desconhecida'; end if;
+      if jsonb_typeof(m) <> 'object' or m - array['nome','rotulo','nivel','efeito','escopo','grupos','minimo','so_documento_oficial','substitui'] <> '{}'::jsonb then return 'prioridade_apuracao.sinais: chave desconhecida'; end if;
       if coalesce(btrim(m ->> 'nome'), '') = '' or coalesce(btrim(m ->> 'rotulo'), '') = '' then return 'prioridade_apuracao.sinais: sinal sem nome ou rótulo'; end if;
       if coalesce(m ->> 'nivel', '') not in ('alta','media','baixa') then return 'prioridade_apuracao.sinais: use alta, media ou baixa'; end if;
       if coalesce(m ->> 'efeito', '') not in ('apuracao','monitoramento') then return 'prioridade_apuracao.sinais.efeito deve ser apuracao ou monitoramento: sinal não dá ponto'; end if;
       if coalesce(m ->> 'escopo', '') not in ('trecho','caso') then return 'prioridade_apuracao.sinais.escopo deve ser trecho ou caso'; end if;
+      if m ? 'so_documento_oficial' and jsonb_typeof(m -> 'so_documento_oficial') <> 'boolean' then return 'prioridade_apuracao.sinais.so_documento_oficial deve ser verdadeiro ou falso'; end if;
+      if m ? 'substitui' and not exists (select 1 from jsonb_array_elements(a -> 'sinais') o where o ->> 'nome' = m ->> 'substitui' and o ->> 'nome' <> m ->> 'nome' and o ->> 'escopo' = 'trecho' and m ->> 'escopo' = 'trecho') then
+        return 'prioridade_apuracao.sinais.substitui deve apontar outro sinal de trecho'; end if;
       if jsonb_typeof(m -> 'grupos') is distinct from 'array' or jsonb_array_length(m -> 'grupos') = 0 then return 'prioridade_apuracao.sinais.grupos precisa de ao menos uma lista de termos'; end if;
       if coalesce(m ->> 'minimo', '') !~ '^[1-9]$' or (m ->> 'minimo')::int > jsonb_array_length(m -> 'grupos') then return 'prioridade_apuracao.sinais.minimo deve ir de 1 ao número de grupos'; end if;
       for g in select value from jsonb_array_elements(m -> 'grupos') loop v_listas := v_listas || jsonb_build_array(g); end loop;
@@ -113,13 +119,13 @@ declare r public.regras_editoriais_carteira := app_private.editorial_regra(p_eve
 begin
   if r.id is null or r.modo = 'desligada' or coalesce(c ->> 'modo', 'desligada') = 'desligada' then return null; end if;
   for i in
-    select 1 as g, m.marcada_em as em, 'marcado' as origem, m.ocorrencia as tipo, m.documento_id::text as doc, v.pagina_secao as pagina, v.trecho_literal as trecho, m.do_empreendimento = 'nao_sei' as a_confirmar
+    select 1 as g, m.marcada_em as em, 'marcado' as origem, m.ocorrencia as tipo, m.documento_id::text as doc, d.tipo as tipo_doc, v.pagina_secao as pagina, v.trecho_literal as trecho, m.do_empreendimento = 'nao_sei' as a_confirmar
       from public.licenciamento_marcacoes m join public.evidencias v on v.id = m.evidencia_id and not coalesce(v.superseded, false) join public.documentos d on d.id = m.documento_id and not coalesce(d.superseded, false)
      where m.event_id = p_event and m.retirada_em is null and m.do_empreendimento <> 'nao' and m.novidade
     union all
-    select 2, null, 'sugerido', s #>> '{leitura,ocorrencia}', s ->> 'documento_id', s ->> 'pagina', s ->> 'trecho', true
+    select 2, null, 'sugerido', s #>> '{leitura,ocorrencia}', s ->> 'documento_id', (select d.tipo from public.documentos d where d.id = (s ->> 'documento_id')::uuid), s ->> 'pagina', s ->> 'trecho', true
       from jsonb_array_elements(app_private.licenciamento_sugestoes(p_event)) s where not (s ->> 'retirada_antes')::boolean
-    order by 1, 2, 5, 6, 7 loop
+    order by 1, 2, 5, 7, 8 loop
     v_tr := jsonb_build_object('tipo', i.tipo, 'origem', i.origem, 'documento_id', i.doc, 'pagina', i.pagina, 'trecho', i.trecho, 'a_confirmar', i.a_confirmar); v_todos := v_todos || jsonb_build_array(v_tr);
     mt := '[]'; sp := null;
     if i.tipo is null then n_sem := n_sem + 1;
@@ -130,9 +136,13 @@ begin
     if (sp ->> 'sinaliza')::boolean then mt := mt || jsonb_build_array(jsonb_build_object('nome', 'supressao', 'rotulo', 'supressão relevante por ' || (sp ->> 'contam') || ' fatores', 'nivel', c #>> '{supressao,nivel}', 'termos', '[]'::jsonb)); end if;
     end if;
     -- sinais do trecho: valem em qualquer situação, até sem nenhuma, e não mudam a situação dele
-    for g in select value from jsonb_array_elements(coalesce(c -> 'sinais', '[]')) where value ->> 'escopo' = 'trecho' loop
+    -- o grave vem depois do que ele substitui, qualquer que seja a ordem na configuração. Estudo da empresa e notícia não comprovam gravidade
+    for g in select value from jsonb_array_elements(coalesce(c -> 'sinais', '[]')) where value ->> 'escopo' = 'trecho'
+        and not (coalesce((value ->> 'so_documento_oficial')::boolean, false) and i.tipo_doc in ('relatorio_de_impacto_ambiental','estudo_de_impacto_ambiental','noticia_oficial')) order by value ? 'substitui' loop
       v := app_private.licenciamento_sinal(jsonb_build_array(v_tr), g); continue when v is null;
-      if g ->> 'efeito' = 'monitoramento' then v_mon := v_mon || jsonb_build_array(v); else mt := mt || jsonb_build_array(v - 'trechos'); end if;
+      if g ->> 'efeito' = 'monitoramento' then v_mon := v_mon || jsonb_build_array(v); else
+        if g ? 'substitui' then select coalesce(jsonb_agg(x), '[]') into mt from jsonb_array_elements(mt) x where x ->> 'nome' <> g ->> 'substitui'; end if;
+        mt := mt || jsonb_build_array(v - 'trechos'); end if;
     end loop;
     if mt = '[]'::jsonb and sp is null then continue; end if;
     select coalesce(max(case x ->> 'nivel' when 'alta' then 3 when 'media' then 2 else 1 end), 0) into o from jsonb_array_elements(mt) x;
@@ -203,8 +213,14 @@ begin
     ]
   },
   "sinais": [
-    {"nome": "falha_de_procedimento", "rotulo": "falha ou lacuna no procedimento", "nivel": "media", "efeito": "apuracao", "escopo": "trecho", "minimo": 1, "grupos": [["insuficiência de elementos", "insuficiência de informações", "insuficiência técnica", "impede a conclusão da análise", "de fora da decisão", "sem consulta prévia", "não foram consultad", "não foram ouvid"]]},
+    {"nome": "falha_de_procedimento", "rotulo": "falha ou lacuna no procedimento", "nivel": "media", "efeito": "apuracao", "escopo": "trecho", "minimo": 1, "grupos": [["insuficiência de elementos", "insuficiência de informações", "insuficiência técnica", "impede a conclusão", "de fora da decisão", "sem consulta prévia", "não foram consultad", "não foram ouvid"]]},
     {"nome": "divergencia_tecnica", "rotulo": "divergência entre o estudo e o órgão", "nivel": "media", "efeito": "apuracao", "escopo": "trecho", "minimo": 1, "grupos": [["em desacordo com os resultados", "invalida o estudo", "invalidam o estudo", "divergência entre", "diverge do estudo", "divergem do estudo"]]},
+    {"nome": "lacuna_grave", "rotulo": "lacuna técnica grave: impede concluir a análise", "nivel": "alta", "efeito": "apuracao", "escopo": "trecho", "minimo": 2, "so_documento_oficial": true, "substitui": "falha_de_procedimento", "grupos": [
+      ["insuficiência de elementos", "insuficiência de informações", "insuficiência técnica", "ausência de estudo", "ausência de estudos", "não foram apresentad", "não foi apresentad"],
+      ["impede a conclusão", "impedem a conclusão", "impossibilita a conclusão", "impossibilita a análise", "impossibilitam a análise", "inviabiliza a análise", "inviabilizam a análise"]]},
+    {"nome": "inconsistencia_grave", "rotulo": "inconsistência grave comprovada: a verificação do órgão invalida o estudo", "nivel": "alta", "efeito": "apuracao", "escopo": "trecho", "minimo": 2, "so_documento_oficial": true, "substitui": "divergencia_tecnica", "grupos": [
+      ["invalida o estudo", "invalidam o estudo", "invalidou o estudo", "invalidando o estudo", "invalida os estudos", "invalidam os estudos", "informação falsa", "informações falsas", "omissão de informações", "omitiu"],
+      ["vistoria", "fiscalização", "constatou", "constatad", "foram identificad", "foi identificad", "verificou-se"]]},
     {"nome": "porte_construcao_e_exposicao", "rotulo": "porte, construção e exposição de pessoas ou território, juntos", "nivel": "media", "efeito": "apuracao", "escopo": "caso", "minimo": 3, "grupos": [
       ["volume útil", "volume total", "volume final", "altura máxima", "capacidade total"],
       ["método construtivo", "alteamento", "a montante", "fator de segurança", "drenagem interna", "fundação da pilha", "pilha de rejeito", "empilhamento"],

@@ -29,16 +29,30 @@ insert into t.t24 values
 select t.caso('t24-' || n, 'M1_licenciamento', 'classe 3', 'A-02', :'lic') from t.t24;
 select t.docl('t24-' || n, doc, case when doc = 'noticia_oficial' then 'https://www.mpmg.mp.br/' else 'https://sistemas.meioambiente.mg.gov.br/licenciamento/uploads/' end) from t.t24;
 select t.evi('t24-' || n, doc, trecho, pagina) from t.t24;
-create table t.foto85 as select (select md5(string_agg(e::text, '|' order by id)) from public.events e) ev, (select md5(string_agg(s::text, '|' order by id)) from public.event_scores s) sc, (select count(*) from public.api_execucoes) ia;
 create view t.p24 as select n, t.pri('t24-' || n) j, (select jsonb_agg(m ->> 'nome') from jsonb_array_elements(t.pri('t24-' || n) -> 'itens') i, jsonb_array_elements(i -> 'motivos') m) motivos from t.t24;
 -- B: sinais de apuração sem situação
-select t.chk('trecho ' || n || ': sinaliza apuração sem virar dano nem risco', (motivos ? quer and j ->> 'nivel' = 'media' and j ->> 'confirmada' = 'false' and j #>> '{itens,0,tipo}' is null and j ->> 'classificados' = '0'), j::text)
-  from t.p24 join (values (4, 'falha_de_procedimento'), (11, 'divergencia_tecnica'), (21, 'falha_de_procedimento')) w(k, quer) on k = n;
+select t.chk('trecho ' || n || ': sinaliza apuração sem virar dano nem risco', (motivos ? quer and j ->> 'nivel' = nivel and jsonb_array_length(motivos) = 1 and j ->> 'confirmada' = 'false' and j #>> '{itens,0,tipo}' is null and j ->> 'classificados' = '0'), j::text)
+  from t.p24 join (values (4, 'lacuna_grave', 'alta'), (11, 'inconsistencia_grave', 'alta'), (21, 'falha_de_procedimento', 'media')) w(k, quer, nivel) on k = n;
 select t.chk('trecho 15: sobreposição eleva o monitoramento, sem nível e com zero ponto', (select j ->> 'nivel' is null and j -> 'itens' = '[]' and j #>> '{monitoramento,0,nome}' = 'area_protegida' and j #>> '{monitoramento,0,nivel}' = 'media' from t.p24 where n = 15)
   and t.pts(public.licenciamento_prova_abrir(t.eid('t24-15'))) = 0, (select j::text from t.p24 where n = 15));
 select t.chk('trecho 19: volume sozinho não sinaliza por porte', (select j ->> 'nivel' is null and j -> 'sinais_do_caso' = '[]' from t.p24 where n = 19), (select j::text from t.p24 where n = 19));
-select t.chk('entre os 24, só 4, 11 e 21 acendem sinal de apuração e só o 15 pede monitoramento', (select array_agg(n order by n) filter (where motivos ?| array['falha_de_procedimento','divergencia_tecnica']) = '{4,11,21}' and array_agg(n order by n) filter (where j -> 'monitoramento' <> '[]') = '{15}'
+select t.chk('entre os 24, só 4, 11 e 21 acendem sinal de apuração e só o 15 pede monitoramento', (select array_agg(n order by n) filter (where motivos ?| array['falha_de_procedimento','divergencia_tecnica','lacuna_grave','inconsistencia_grave']) = '{4,11,21}' and array_agg(n order by n) filter (where j -> 'monitoramento' <> '[]') = '{15}'
   and count(*) filter (where j -> 'sinais_do_caso' <> '[]') = 0 from t.p24), (select string_agg(n || ':' || coalesce(motivos::text, '-') || (j -> 'monitoramento')::text, ' ') from t.p24 where motivos is not null or j -> 'monitoramento' <> '[]'));
+-- rotina e gravidade: só vira alta com verificação do órgão, efeito grave no próprio trecho e documento oficial
+create table t.s85 (n serial, doc text, trecho text, quer text);
+insert into t.s85 (doc, trecho, quer) values
+  ('parecer_tecnico', 'Há divergência entre o estudo e o cadastro quanto à grafia do nome da fazenda', 'divergencia_tecnica:media'),
+  ('parecer_tecnico', 'A medição ficou em desacordo com os resultados do estudo e a empresa corrigiu a tabela', 'divergencia_tecnica:media'),
+  ('parecer_tecnico', 'A correção apresentada na vistoria não invalida o estudo', null),
+  ('parecer_tecnico', 'Em vistoria, a equipe constatou nascentes omitidas, o que invalida o estudo hídrico', 'inconsistencia_grave:alta'),
+  ('noticia_oficial', 'Segundo a nota, a vistoria encontrou falhas que invalidam o estudo', 'divergencia_tecnica:media'),
+  ('parecer_tecnico', 'Houve insuficiência de informações, sanada pela empresa no prazo', 'falha_de_procedimento:media'),
+  ('folha_de_decisao', 'A insuficiência de informações sobre a fauna impossibilita a análise do pedido', 'lacuna_grave:alta');
+select t.caso('s85-' || n, 'M1_licenciamento', 'classe 3', 'A-02', :'lic') from t.s85;
+select t.docl('s85-' || n, doc, case when doc = 'noticia_oficial' then 'https://www.mpmg.mp.br/' else 'https://sistemas.meioambiente.mg.gov.br/licenciamento/uploads/' end) from t.s85;
+select t.evi('s85-' || n, doc, trecho) from t.s85;
+create table t.foto85 as select (select md5(string_agg(e::text, '|' order by id)) from public.events e) ev, (select md5(string_agg(s::text, '|' order by id)) from public.event_scores s) sc, (select count(*) from public.api_execucoes) ia;
+select t.chk('rotina ou grave: ' || trecho, x is not distinct from quer and t.pri('s85-' || n) ->> 'nivel' is not distinct from split_part(quer, ':', 2), t.pri('s85-' || n)::text) from (select *, (select string_agg((m ->> 'nome') || ':' || (m ->> 'nivel'), ',') from jsonb_array_elements(t.pri('s85-' || n) -> 'itens') i, jsonb_array_elements(i -> 'motivos') m) x from t.s85) q;
 select t.evi('t24-19','relatorio_de_impacto_ambiental','A pilha terá alteamento em bancadas, com drenagem interna','slide 9');
 select t.chk('porte e construção, sem exposição, ainda não sinalizam', t.pri('t24-19') -> 'sinais_do_caso' = '[]', t.pri('t24-19')::text);
 select t.evi('t24-19','relatorio_de_impacto_ambiental','A comunidade mais próxima fica a jusante da estrutura','slide 12');
@@ -51,5 +65,6 @@ select t.marcar('t24-11','parecer_tecnico',(select trecho from t.t24 where n = 1
 select t.chk('o que a pessoa marcou como de outro empreendimento não sinaliza', t.pri('t24-11') ->> 'nivel' is null, t.pri('t24-11')::text);
 select t.chk('sinais: a carteira muda e a configuração inválida é recusada', t.recusa('sinais', '[{"nome":"x","rotulo":"x","nivel":"A","efeito":"apuracao","escopo":"trecho","minimo":1,"grupos":[["abc"]]}]') like '%alta, media ou baixa'
   and t.recusa('sinais', '[{"nome":"x","rotulo":"x","nivel":"alta","efeito":"pontos","escopo":"trecho","minimo":1,"grupos":[["abc"]]}]') like '%não dá ponto' and t.recusa('sinais', '[{"nome":"x","rotulo":"x","nivel":"alta","efeito":"apuracao","escopo":"trecho","minimo":2,"grupos":[["abc"]]}]') like '%número de grupos'
-  and t.recusa('sinais', '[{"nome":"x","rotulo":"x","nivel":"alta","efeito":"apuracao","escopo":"trecho","minimo":1,"grupos":[["a"]]}]') like '%3 letras%' and t.recusa('sinais', '{}') is not null);
+  and t.recusa('sinais', '[{"nome":"x","rotulo":"x","nivel":"alta","efeito":"apuracao","escopo":"trecho","minimo":1,"grupos":[["a"]]}]') like '%3 letras%' and t.recusa('sinais', '{}') is not null
+  and t.recusa('sinais', '[{"nome":"x","rotulo":"x","nivel":"alta","efeito":"apuracao","escopo":"trecho","minimo":1,"substitui":"y","grupos":[["abc"]]}]') like '%outro sinal de trecho');
 select t.chk('os 24 trechos: nenhum evento, nota ou chamada de IA mudou', (select ev = (select md5(string_agg(e::text, '|' order by id)) from public.events e) and sc = (select md5(string_agg(s::text, '|' order by id)) from public.event_scores s) and ia = (select count(*) from public.api_execucoes) from t.foto85));
