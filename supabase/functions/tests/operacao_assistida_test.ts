@@ -516,6 +516,15 @@ Deno.test('atualidade: cada motivo do banco barra a chamada e o navegador não c
   }
 });
 
+Deno.test('banco diz que não é elegível: barra em todos os módulos, mesmo com motivo que a função não conhece', async () => {
+  for (const mod of ['M6_outorgas', 'M8_acidentes_ambientais', 'M9A_anm_movimentacoes'] as const) for (const flags of [{ evidencia_insuficiente: true }, { nao_avaliavel: true }, { motivo_futuro: true }, {}, { fragmento_de_documento: true, descartado_por_regra_deterministica: true }]) {
+    const m = new Mem(); const id = novoEvento(m, 1, mod, { elegivel: false, flags: flags as Record<string, boolean> });
+    const curto = mod.split('_')[0].toLowerCase();
+    const { deps, chamadas } = ambiente(m); const r = await executarIA(deps, master, pedido(id, { modulo: curto, prompt: `${curto.toUpperCase()}_ANALISE_EDITORIAL_V6` }));
+    assertEquals([chamadas.length, m.linhas.length, m.linhas[0].status, r.body.chamou_provider], [0, 1, 'bloqueado_pre_ia', false], `${mod} ${JSON.stringify(flags)}`);
+  }
+});
+
 Deno.test('atualidade: o painel recebe classe e data do fato', async () => {
   const at = { classe: 'desdobramento' as const, data_fato: '2026-12-10', dias: 19, data_anterior: '2024-05-02', config_versao: 1 };
   const m = new Mem(); const id = novoEvento(m, 1, 'M9A_anm_movimentacoes', { atualidade: at }); const id2 = novoEvento(m, 2, 'M9A_anm_movimentacoes');
