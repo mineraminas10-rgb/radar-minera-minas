@@ -7,6 +7,14 @@ from types import SimpleNamespace
 
 UNICAS = {"events": [("empresa_id", "id_evento")], "documentos": [("empresa_id", "url", "hash_documento")]}
 
+# Listas fechadas do banco real: valor fora delas é recusado lá (22P02), então aqui também.
+LISTAS = {
+    ("events", "modulo"): {None, "M1_licenciamento", "M2_intervencao", "M3_autos_infracao", "M4_tacs", "M5_audiencias_eia_rima", "M6_outorgas", "M7_copam_cmi",
+                           "M8_varredura_final", "M9A_anm_movimentacoes", "M8_acidentes_ambientais"},
+    ("events", "status_editorial"): {"novo", "em_apuracao", "pronto_para_publicar", "publicado", "arquivado", "descartado", "rascunho", "pendente", "liberado_para_pre_release"},
+    ("evidencias", "tipo_afirmacao"): {"fato", "alegacao_empresa", "entendimento_orgao", "decisao", "inferencia", "nao_localizado"},
+}
+
 
 class Consulta:
     def __init__(self, banco, tabela):
@@ -62,6 +70,9 @@ class Consulta:
         return self
 
     def _incluir(self, linhas, d):
+        for (tabela, coluna), aceitos in LISTAS.items():
+            if tabela == self.tabela and coluna in d and d[coluna] not in aceitos:
+                raise RuntimeError(f"22P02: {coluna} não aceita {d[coluna]!r}")
         for chave in UNICAS.get(self.tabela, []):
             if any(all(x.get(c) == d.get(c) for c in chave) for x in linhas):
                 raise RuntimeError(f"duplicate key em {self.tabela}")
