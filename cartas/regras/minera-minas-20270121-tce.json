@@ -1,0 +1,336 @@
+{
+  "schema": "radar-sementes-regras/1",
+  "empresa": "minera-minas",
+  "lote": "20270121",
+  "cadastro": "20261231",
+  "sufixo": "tce",
+  "nota": "Régua para decisões do TCE-MG sobre mineração. Rascunho: cadastrar, homologar e ativar dependem de autorização. Ao ativar, desligar `tce` do vigia-tribunal-de-contas em cartas/ajustes/casos-prioritarios.json, senão a mesma notícia entra duas vezes.",
+  "fontes_novas": {
+    "tce": {
+      "nome": "TCE-MG: notícias do Tribunal de Contas do Estado",
+      "url_base": "https://tce.mg.gov.br/Noticia/",
+      "metodo_captura": "GET · página HTML",
+      "categoria": "Controle externo · notícias oficiais",
+      "escopo": "Título e resumo das notícias da lista. Nem toda notícia do tribunal aparece nela: a de 11/12/2026 sobre terras raras ficou fora."
+    }
+  },
+  "regras": [
+    {
+      "carteira": "5 · Fiscalização e justiça",
+      "nome": "Decisões do Tribunal de Contas sobre mineração",
+      "fonte_nova": "tce",
+      "tipo_evento": "decisao_tce_mineracao",
+      "versao": 1,
+      "config": {
+        "schema": "radar-regra/1",
+        "chave": "decisoes-tce-mineracao",
+        "adaptador": "html-lista",
+        "descricao": "Decisão ou auditoria do Tribunal de Contas do Estado sobre mineração. O peso está no efeito da decisão: suspender, paralisar, anular ou multar. Evento, palestra e homenagem não entram.",
+        "execucao": {
+          "dias_semana": [
+            "seg",
+            "ter",
+            "qua",
+            "qui",
+            "sex"
+          ],
+          "timeout_minutos": 15,
+          "ordem": 40,
+          "intervalo_maximo_horas": 96
+        },
+        "captura": {
+          "parametros": {
+            "cod_secao": "1IQX",
+            "tipo": "1",
+            "cod_secao_menu": "5K"
+          },
+          "item": "h2:has(span.data-noticia-internas)",
+          "sem_resultado": "Nenhuma notícia encontrada",
+          "pagina": {
+            "campo": "paginacao",
+            "inicio": 1,
+            "passo": 1,
+            "max_paginas": 6,
+            "parar_antes_de": {
+              "campo": "data",
+              "dias": 15
+            }
+          },
+          "campos": {
+            "id": "a@href",
+            "data": "span.data-noticia-internas",
+            "titulo": "a",
+            "resumo": "+ p"
+          },
+          "recortes": {
+            "id": "/Noticia/(\\d+)",
+            "data": "(\\d{2}/\\d{2}/\\d{4})"
+          }
+        },
+        "identidade": {
+          "prefixo": "tce-mg-noticia-",
+          "campos": [
+            "id"
+          ]
+        },
+        "filtros": {
+          "incluir": [
+            {
+              "nome": "fala_de_mineracao",
+              "campos": [
+                "titulo",
+                "resumo"
+              ],
+              "termos": [
+                "mineração",
+                "mineradora",
+                "mineradoras",
+                "minerador",
+                "mineradores",
+                "minerário",
+                "minerária",
+                "minerários",
+                "minerárias",
+                "minério",
+                "minérios",
+                "barragem de rejeitos",
+                "barragens de rejeitos",
+                "terras raras",
+                "lítio",
+                "nióbio",
+                "garimpo",
+                "cfem",
+                "exploração mineral"
+              ],
+              "palavra_inteira": true
+            },
+            {
+              "nome": "traz_decisao_ou_achado",
+              "campos": [
+                "titulo",
+                "resumo"
+              ],
+              "termos": [
+                "suspen",
+                "paralis",
+                "proíb",
+                "interdit",
+                "embarg",
+                "anulou",
+                "anulação",
+                "determin",
+                "multa",
+                "multou",
+                "conden",
+                "cautelar",
+                "liminar",
+                "irregularidade",
+                "dá prazo",
+                "dias para",
+                "auditoria",
+                "estudo do tribunal",
+                "estudo do tce",
+                "estudo recente",
+                "levantamento",
+                "relatório final",
+                "relatório de auditoria"
+              ]
+            }
+          ],
+          "excluir": [],
+          "janela": {
+            "campo": "data",
+            "dias_atras": 15,
+            "incluir_futuro": false,
+            "sem_data": "pendencia"
+          }
+        },
+        "novidade": {
+          "vigiar": [
+            "titulo"
+          ]
+        },
+        "evento": {
+          "tipo_evento": "decisao_tce_mineracao",
+          "titulo": "TCE-MG: {titulo}",
+          "mapa": {
+            "data_evento": "data",
+            "resumo_factual": "resumo"
+          },
+          "fixos": {},
+          "url": "https://tce.mg.gov.br/Noticia/Detalhe/{id}"
+        },
+        "pontuacao": {
+          "base": 0,
+          "gatilhos": [
+            {
+              "nome": "decisao_ou_achado_de_auditoria",
+              "quando": {
+                "campos": [
+                  "titulo",
+                  "resumo"
+                ],
+                "termos": [
+                  "suspen",
+                  "paralis",
+                  "proíb",
+                  "interdit",
+                  "embarg",
+                  "anulou",
+                  "anulação",
+                  "determin",
+                  "multa",
+                  "multou",
+                  "conden",
+                  "cautelar",
+                  "liminar",
+                  "irregularidade",
+                  "dá prazo",
+                  "dias para",
+                  "auditoria",
+                  "estudo do tribunal",
+                  "estudo do tce",
+                  "estudo recente",
+                  "levantamento",
+                  "relatório final",
+                  "relatório de auditoria"
+                ]
+              },
+              "pontos": 40
+            },
+            {
+              "nome": "efeito_concreto_da_decisao",
+              "quando": {
+                "campos": [
+                  "titulo",
+                  "resumo"
+                ],
+                "termos": [
+                  "suspen",
+                  "paralis",
+                  "proíb",
+                  "interdit",
+                  "embarg",
+                  "anulou",
+                  "anulação",
+                  "multou",
+                  "multa",
+                  "conden"
+                ]
+              },
+              "pontos": 25
+            },
+            {
+              "nome": "confirmada_pelo_colegiado",
+              "quando": {
+                "campos": [
+                  "titulo",
+                  "resumo"
+                ],
+                "termos": [
+                  "referend",
+                  "unanim",
+                  "confirmação da medida cautelar",
+                  "confirmou"
+                ]
+              },
+              "pontos": 5
+            },
+            {
+              "nome": "populacao_agua_ou_barragem",
+              "quando": {
+                "campos": [
+                  "titulo",
+                  "resumo"
+                ],
+                "termos": [
+                  "quilombola",
+                  "indígena",
+                  "comunidades tradicionais",
+                  "comunidade tradicional",
+                  "atingid",
+                  "doença",
+                  "saúde",
+                  "abastecimento",
+                  "contamina",
+                  "radioativ",
+                  "barragem",
+                  "barragens"
+                ]
+              },
+              "pontos": 10
+            },
+            {
+              "nome": "mineral_critico",
+              "quando": {
+                "campos": [
+                  "titulo",
+                  "resumo"
+                ],
+                "termos": [
+                  "terras raras",
+                  "lítio",
+                  "nióbio",
+                  "urânio",
+                  "grafita"
+                ],
+                "palavra_inteira": true
+              },
+              "pontos": 5
+            }
+          ],
+          "redutores": [],
+          "tetos": [
+            {
+              "nome": "pedido_negado",
+              "quando": {
+                "campos": [
+                  "titulo"
+                ],
+                "termos": [
+                  "nega ",
+                  "negou",
+                  "indefer",
+                  "improcedente"
+                ]
+              },
+              "maximo": 45
+            }
+          ],
+          "pisos": []
+        },
+        "encaminhamento": {
+          "status_inicial": "em_apuracao",
+          "revisao_inicial": "Pendente",
+          "prioridades_fila": [
+            "A",
+            "B"
+          ],
+          "ia": "clique_humano"
+        },
+        "enriquecimento": {
+          "trilhas": [
+            {
+              "chave": "cronologia",
+              "pergunta": "Quanto tempo separa os atos registrados?",
+              "etapa": "reanalise",
+              "operacao": "cronologia"
+            },
+            {
+              "chave": "recorrencia",
+              "pergunta": "Quem aparece aqui já apareceu em outros eventos do Radar?",
+              "etapa": "reanalise",
+              "operacao": "recorrencia"
+            },
+            {
+              "chave": "decisao",
+              "pergunta": "O que a decisão determina, a quem, em que prazo, e ela continua valendo?",
+              "etapa": "fontes_complementares",
+              "fonte": "Decisão e andamento do processo no TCE-MG"
+            }
+          ]
+        }
+      }
+    }
+  ]
+}
