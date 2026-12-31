@@ -599,3 +599,21 @@ for (const [curto, mod] of [['m1', 'M1_licenciamento'], ['m5', 'M5_audiencias_ei
     assertEquals(chamadas.length, 0);
   });
 }
+
+// Coleta de uma carteira que cria o evento em outra da mesma empresa (ex.: vigia de casos prioritários).
+Deno.test('m1: decisão do TCE criada por coleta de outra carteira faz uma chamada; coleta alheia ao evento continua barrada', async () => {
+  const pede = { modulo: 'm1', prompt: 'M1_ANALISE_EDITORIAL_V6' };
+  const montar = (criadora: string | null) => {
+    const m = new Mem(); const id = novoEvento(m, 91, 'M1_licenciamento', { execucao_criacao_id: criadora }); const { deps, chamadas } = ambiente(m);
+    m.eventos.get(id)!.dos.evidencias[0].campo = 'decisao_tribunal_de_contas';
+    m.getConsulta = (x: string) => Promise.resolve({ id: x, empresa_id: EMP, carteira_id: uid(999) }) as never;
+    return { id, deps, chamadas };
+  };
+  const ok = montar(EXEC);
+  assertEquals((await executarIA(ok.deps, master, pedido(ok.id, pede))).status, 200); assertEquals(ok.chamadas.length, 1);
+  for (const c of [uid(5), null]) {
+    const n = montar(c);
+    await assertRejects(() => executarIA(n.deps, master, pedido(n.id, pede)), Error, 'escopo');
+    assertEquals(n.chamadas.length, 0);
+  }
+});

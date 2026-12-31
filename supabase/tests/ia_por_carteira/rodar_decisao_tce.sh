@@ -37,6 +37,10 @@ foto "$TMP/antes.sql"; $P -f "$NOVA.sql"; $P -f "$NOVA.sql"; $P -f "${NOVA}_roll
 diff "$TMP/antes.sql" "$TMP/volta.sql" && echo "OK: aplicada duas vezes e, depois do rollback, esquema idêntico" || { echo "FALHA: rollback deixou diferença"; exit 1; }
 $P -f "$NOVA.sql"
 $P -o /dev/null -v ON_ERROR_STOP=0 -f "$HERE/90_decisao_tce_testes.sql" 2> "$TMP/erros.txt" || true
+TR="$MIG/20270123_ia_coleta_de_outra_carteira"
+$P -c "create schema if not exists app_private; alter table public.events add column if not exists execucao_criacao_id uuid; alter table public.api_execucoes add column if not exists execucao_id uuid, add column if not exists carteira_id uuid;"
+$P -f "$TR.sql"; $P -f "${TR}_rollback.sql"; $P -f "$TR.sql"
+$P -o /dev/null -v ON_ERROR_STOP=0 -f "$HERE/95_coleta_outra_carteira_testes.sql" 2>> "$TMP/erros.txt" || true
 $P -At -F ' | ' -c "select case when ok then 'ok   ' else 'FALHA' end, nome, case when ok then '' else left(coalesce(detalhe,''), 500) end from t.res order by n"
 grep "ERROR" "$TMP/erros.txt" && { echo "HÁ ERRO DE SQL"; exit 1; } || true
 [ "$($P -At -c "select count(*) from t.res where not ok")" = 0 ]
