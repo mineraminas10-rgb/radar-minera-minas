@@ -130,12 +130,12 @@ class TestRegra(unittest.TestCase):
 class TestComunicadoCompleto(unittest.TestCase):
     """processar_item de verdade; só a leitura do documento é simulada."""
 
-    def processar(self, texto, cfg=None, banco=None, protocolo="300"):
+    def processar(self, texto, cfg=None, banco=None, protocolo="300", municipio="Betim"):
         banco = banco or banco_falso.Banco(execucoes=[{"id": "EXE", "carteira_id": "CART", "empresa_id": "EMP"}])
         res = extractor.ResultadoExtracao(texto=texto, metodo_extracao="nativo", qualidade_ocr=None, paginas_processadas=1,
                                           hash_documento="h", status_processamento="processado")
         it = discovery.ItemInventario(protocolo=protocolo, ano=2026, titulo_fonte="Comunicado de Acidente - Betim/MG - 20/12/2026",
-                                      municipio="Betim", data_publicada=None, url_detalhe="https://x", hash_linha="h")
+                                      municipio=municipio, data_publicada=None, url_detalhe="https://x", hash_linha="h")
         with mock.patch.object(extractor, "extrair", lambda url, acessador=None: res), \
              mock.patch.object(db_writer, "buscar_regra_evento", lambda *a, **k: None):   # só leitura de proveniência
             r = m.processar_item(banco, "EXE", "SRC", it, empresa_id="EMP", acessador=object(), config_carteira=cfg or config())
@@ -153,6 +153,14 @@ class TestComunicadoCompleto(unittest.TestCase):
         self.assertEqual((contar(), len(b.alteradas)), (antes, alteradas))
         r, _ = self.processar(texto + " Retificação: o minério atingiu o córrego.", banco=b)
         self.assertNotEqual(r["acao"], "preservado")
+
+    def test_titulo_sem_municipio_usa_o_campo_do_comunicado_e_nao_muda_a_nota(self):
+        texto = comunicado("Minério de ferro", "Tombamento de carreta.").replace("MUNICÍPIO: Betim", "MUNICÍPIO: Betim/MG")
+        _, com = self.processar(texto)
+        _, sem = self.processar(texto, municipio=None)
+        self.assertEqual([e["municipio"] for e in sem.linhas("events")], ["Betim"])
+        notas = lambda b: [(x["versao_score"], x.get("score_normalizado")) for x in b.linhas("event_scores")]
+        self.assertEqual(notas(sem), notas(com))
 
     def scores_m8(self, banco):
         return [x for x in banco.linhas("event_scores") if str(x["versao_score"]).startswith("SCORE-M8")]

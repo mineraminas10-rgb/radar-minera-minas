@@ -55,6 +55,13 @@ Núcleo de Prevenção e Emergência Ambiental
 
 
 class TestCamposComunicado(unittest.TestCase):
+    def test_municipio_do_comunicado_so_com_uf(self):
+        self.assertEqual(cc.municipio_do_comunicado(C200), "Monte Alegre de Minas")
+        self.assertEqual(cc.municipio_do_comunicado(C200.replace("Monte Alegre de Minas/MG", "São João del-Rei / MG")), "São João del-Rei")
+        for sujo in ("Monte Alegre de Minas", "Betim/MG e Contagem/MG", "--", "M0nte/MG"):
+            self.assertIsNone(cc.municipio_do_comunicado(C200.replace("Monte Alegre de Minas/MG", sujo)), sujo)
+        self.assertIsNone(cc.municipio_do_comunicado(None))
+
     def test_cabecalho_do_179(self):
         c = cc.extrair_campos(C179)
         self.assertTrue(c["cabecalho_reconhecido"])
