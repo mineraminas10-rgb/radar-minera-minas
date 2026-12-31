@@ -399,7 +399,15 @@ def _almg_diario(captura: dict, url_fonte: str, acessador, hoje: Optional[date] 
     return m11_captura.capturar(captura, url_fonte, acessador, hoje)
 
 
+def _seguinte(item, caminho: str):
+    irmao = item.find_next_sibling()
+    return irmao if irmao is not None and irmao.name == caminho[2:].strip() else None
+
+
 def _campo_html(item, caminho: str, base: str) -> Optional[str]:
+    if caminho.startswith("+ "):   # "+ p" -> o elemento logo depois do item (título num bloco, resumo no seguinte)
+        irmao = _seguinte(item, caminho)
+        return " ".join(irmao.get_text(" ").split()) if irmao else None
     if caminho.endswith(":"):   # "Situação:" -> o que vem depois do rótulo, no menor trecho que começa por ele
         textos = [" ".join(e.get_text(" ").split()) for e in item.find_all(True)]
         com_rotulo = [t for t in textos if t.startswith(caminho) and t != caminho]
@@ -412,6 +420,12 @@ def _campo_html(item, caminho: str, base: str) -> Optional[str]:
         valor = alvo.get(atributo)
         return urljoin(base, valor) if valor and atributo in ("href", "src") else valor
     return " ".join(alvo.get_text(" ").split())
+
+
+def _texto_do_item(item, campos: Dict[str, str]) -> str:
+    """O recorte que prova o registro; inclui o elemento seguinte quando algum campo sai dele."""
+    irmaos = [x for x in (_seguinte(item, c) for c in sorted({c for c in campos.values() if c.startswith("+ ")})) if x is not None]
+    return " ".join(" ".join(x.get_text(" ").split()) for x in [item, *irmaos])
 
 
 def _html_lista(captura: dict, url_fonte: str, acessador, hoje: Optional[date] = None) -> Captura:
@@ -445,7 +459,7 @@ def _html_lista(captura: dict, url_fonte: str, acessador, hoje: Optional[date] =
             doc, lidos = r.registro.get("url_requisitada") or url, []
             for i in itens:
                 campos = _recortar({n: _campo_html(i, c, r.url_final or url) for n, c in captura["campos"].items()}, recortes)
-                lidos.append(Registro(campos, doc, r.registro["hash"], " ".join(i.get_text(" ").split())))
+                lidos.append(Registro(campos, doc, r.registro["hash"], _texto_do_item(i, captura["campos"])))
             if all(v in (None, "") for x in lidos for v in x.campos.values()):
                 raise ErroAdaptador(f"os itens de {url} vieram sem nenhum dos campos: o formato da fonte mudou?")
             trechos = [str(i) for i in itens]

@@ -34,7 +34,7 @@
         "corpo": {"tipo": "objeto", "rotulo": "Campos do formulário (POST)"},
         "item": {"tipo": "texto", "obrigatorio": true, "rotulo": "Seletor CSS de cada resultado (ex.: table tbody tr)"},
         "sem_resultado": {"tipo": "texto", "obrigatorio": true, "rotulo": "Frase que a página mostra quando não há resultado; sem itens e sem ela, a leitura falha"},
-        "campos": {"tipo": "objeto", "obrigatorio": true, "rotulo": "Campos: seletor CSS dentro do resultado, seletor@atributo, ou rótulo: para o texto depois do rótulo"},
+        "campos": {"tipo": "objeto", "obrigatorio": true, "rotulo": "Campos: seletor CSS dentro do resultado, seletor@atributo, rótulo: para o texto depois do rótulo, ou \"+ p\" para o parágrafo logo depois do resultado"},
         "recortes": {"tipo": "objeto", "rotulo": "Expressão com um grupo para tirar só uma parte do campo já lido (ex.: a data do título)"},
         "pagina": {"tipo": "objeto", "rotulo": "Paginação: onde (parametros|corpo), campo, inicio, passo, max_paginas, parar_antes_de (campo de data e dias)"}
       }},
