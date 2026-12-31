@@ -33,7 +33,16 @@ select t.chk('prova nova no caso: sugere os três processos, sem acompanhar sozi
 select t.chk('rodar de novo não duplica', (public.acompanhamento_sugerir('4a8f5089-7662-4b38-a07b-907b76428a88') ->> 'sugeridos') = '0');
 select t.ev('sem-numero', 50, null, null); update public.evidencias set trecho_literal = 'A Justiça concedeu liminar e a obra parou.', created_at = now() + interval '1 second' where event_id = t.id('sem-numero'); update public.events set created_at = now() + interval '1 second' where id_evento = 'sem-numero';
 select t.chk('ato que pode mudar sem número: vira pendência, não acompanhamento', public.acompanhamento_abrir(t.id('sem-numero')) -> 'pendencias' ->> 0 like 'localizar o número%' and not exists (select 1 from public.processos_acompanhados where event_id = t.id('sem-numero')));
-select t.ev('banal', 70, null, null); select t.chk('fato sem ato que possa mudar não pede acompanhamento, mesmo com nota alta', not (public.acompanhamento_abrir(t.id('banal')) #>> '{avaliacao,precisa}')::boolean);
+select t.ev('banal', 70, null, null); select t.chk('sem processo nem ato que possa mudar, nota alta não pede acompanhamento', not (public.acompanhamento_abrir(t.id('banal')) #>> '{avaliacao,precisa}')::boolean);
+-- 1. a nota não é critério exclusivo
+create function t.motivos(p text) returns text language sql stable as $$ select (x ->> 'precisa') || ':' || coalesce((select string_agg(m ->> 'tipo', ',') from jsonb_array_elements(x -> 'motivos') m), '') from (select public.acompanhamento_abrir(t.id(p)) -> 'avaliacao' as x) z $$;
+select t.ev('m-critico', 15, 'CRITICO', '832.301/2007'), t.ev('m-potencial', 10, 'POTENCIAL_ALTA_PENDENTE_EVIDENCIA', '832.302/2007'), t.ev('m-risco', 5, null, '832.303/2007'), t.ev('m-so-nota', 75, null, '832.304/2007'), t.ev('m-prioridade', 85, null, '832.305/2007'), t.ev('m-sem-nota', null, null, '832.306/2007');
+update public.evidencias set trecho_literal = 'Há sinais de contaminação do córrego.' where event_id in (t.id('m-risco'), t.id('m-sem-nota'));
+select t.chk('nota baixa ou ausente não impede: criticidade, relevância potencial, risco e prioridade pedem acompanhamento', (select string_agg(t.motivos(x), ' ' order by x) from unnest(array['m-critico','m-potencial','m-risco','m-sem-nota']) x) = 'true:criticidade true:relevancia_potencial true:risco true:risco'
+  and t.motivos('m-prioridade') = 'true:prioridade_de_apuracao,nota', (select string_agg(t.motivos(x), ' ' order by x) from unnest(array['m-critico','m-potencial','m-risco','m-sem-nota','m-prioridade']) x));
+select t.chk('nota alta sozinha só reforça, não põe o processo na lista', t.motivos('m-so-nota') = 'false:nota', t.motivos('m-so-nota'));
+select t.cfg('criterios,riscos', '["dano ao córrego"]'); select t.chk('os critérios são da carteira', t.motivos('m-risco') = 'false:'); select t.cfg('criterios,riscos', '["contamina"]');
+select t.chk('durante o piloto, inclusão automática é recusada', t.falha($q$select t.cfg('iniciar', '"automatico"')$q$) like '%uma pessoa aprova%');
 
 select public.acompanhamento_decidir(t.proc('tr', x), 'acompanhando') from unnest(array['1.217.836','1.217.846','2865143-21.2026.8.13.0000']) x;
 select public.acompanhamento_incluir(t.id('tr'), 'TJMG', '2865122-45.2026.8.13.0000', 'https://consulta.tjmg.jus.br/');
@@ -59,12 +68,21 @@ select t.chk('confirmado nos autos, mas a conferência de 15/12 venceu: não con
 select t.dia('2026-12-31');
 select t.conf('tr', p, '2026-12-23', '{"provisoria":true}') from unnest(array['1.217.836','1.217.846','2865143-21.2026.8.13.0000','2865122-45.2026.8.13.0000']) p;
 select t.chk('conferido em 31/12: cautelar suspensa e liminar vigente', t.vig('tr', (select id from t.atos where k = 'tce_colossus')) = 'comprovada/suspensa/suspensa/sem_prova' and t.vig('tr', (select id from t.atos where k = 'lim_viridis')) = 'comprovada/vigente/vigente/sem_prova');
-select t.chk('duas mudanças em 30 dias: conferir em 1 dia', (public.acompanhamento_abrir(t.id('tr')) #>> '{agenda,conferir_ate}')::timestamptz = '2027-01-01 12:00-03' and public.acompanhamento_abrir(t.id('tr')) #>> '{agenda,processos,0,motivo}' = 'situação instável');
-select t.cfg('instabilidade,dias', '9');
-select t.chk('a periodicidade muda pela carteira: sem a regra de instabilidade, vale a nota B (2 dias)', (public.acompanhamento_abrir(t.id('tr')) #>> '{agenda,conferir_ate}')::timestamptz = '2027-01-02 12:00-03');
+select t.chk('movimentação de alta relevância na janela: conferir em 1 dia', (public.acompanhamento_abrir(t.id('tr')) #>> '{agenda,conferir_ate}')::timestamptz = '2027-01-01 12:00-03' and public.acompanhamento_abrir(t.id('tr')) #>> '{agenda,processos,0,motivo}' = 'movimentação de relevância alta');
+select t.cfg('movimentacao,alta', '9');
+select t.chk('a periodicidade muda pela carteira: sem esse encurtamento, vale a nota B (2 dias)', (public.acompanhamento_abrir(t.id('tr')) #>> '{agenda,conferir_ate}')::timestamptz = '2027-01-02 12:00-03');
 select t.cfg('intervalo_dias,nota_b', '6'); select t.chk('decisão provisória segue a regra de situação atual (3 dias)', (public.acompanhamento_abrir(t.id('tr')) #>> '{agenda,conferir_ate}')::timestamptz = '2027-01-03 12:00-03');
 insert into t.atos select 'cai', t.ato('tr', '2865122-45.2026.8.13.0000', jsonb_build_object('data', '2026-12-31', 'texto', 'Hipótese de teste: órgão colegiado revoga a liminar', 'fonte', 'autos', 'relacao', 'revoga', 'atinge', (select id from t.atos where k = 'lim_viridis')));
-select t.chk('se a liminar cair, a cautelar volta a valer só naquele projeto', t.vig('tr', (select id from t.atos where k = 'lim_viridis')) = 'comprovada/revogada/revogada/sem_prova' and t.vig('tr', (select id from t.atos where k = 'tce_colossus')) = 'comprovada/vigente/vigente/sem_prova' and t.vig('tr', (select id from t.atos where k = 'tce_caldeira')) like 'comprovada/suspensa/%');
+select t.chk('se a liminar cair, a cautelar NÃO volta sozinha: fica a confirmar, com a última situação provada', t.vig('tr', (select id from t.atos where k = 'lim_viridis')) = 'comprovada/revogada/revogada/sem_prova' and t.vig('tr', (select id from t.atos where k = 'tce_colossus')) = 'comprovada/a_confirmar/suspensa/sem_prova' and t.vig('tr', (select id from t.atos where k = 'tce_caldeira')) like 'comprovada/suspensa/%',
+  t.vig('tr', (select id from t.atos where k = 'tce_colossus')));
+select t.chk('e vira pendência de prova', exists (select 1 from jsonb_array_elements_text(public.acompanhamento_abrir(t.id('tr')) -> 'pendencias') x where x like 'comprovar em documento se a decisão voltou%Colossus%'));
+create function t.rest(p jsonb) returns uuid language sql as $$ select t.ato('tr', '1.217.846', jsonb_build_object('data', '2026-12-31', 'texto', 'Hipótese de teste: a cautelar volta a produzir efeitos', 'relacao', 'restabelece', 'atinge', (select id from t.atos where k = 'tce_colossus')) || p) $$;
+select t.chk('restabelecer exige abrangência, efeitos e link do documento', t.falha($q$select t.rest('{"fonte":"autos"}')$q$) like '%abrangência, efeitos e link%' and t.falha($q$select t.rest('{"fonte":"autos","abrangencia":"projeto Colossus"}')$q$) like '%abrangência, efeitos e link%');
+insert into t.atos select 'rest_imprensa', t.rest('{"fonte":"imprensa"}');
+select t.chk('imprensa dizendo que voltou só sinaliza', t.vig('tr', (select id from t.atos where k = 'tce_colossus')) = 'comprovada/a_confirmar/sem_prova');
+insert into t.atos select 'rest', t.rest(jsonb_build_object('fonte', 'documento_oficial', 'abrangencia', 'projeto Colossus, até o julgamento', 'efeito', 'licenciamento volta a ficar suspenso', 'efeito_url', 'https://doc.br/2', 'confirma_sinal', (select id from t.atos where k = 'rest_imprensa')));
+select t.chk('com documento, a cautelar volta a valer só naquele projeto', t.vig('tr', (select id from t.atos where k = 'tce_colossus')) = 'comprovada/vigente/vigente/sem_prova' and t.vig('tr', (select id from t.atos where k = 'tce_caldeira')) like 'comprovada/suspensa/%');
+select public.acompanhamento_ato_retirar((select id from t.atos where k = x), 'era hipótese de teste') from unnest(array['rest','rest_imprensa']) x;
 select t.chk('ato de que outro depende não sai sozinho', t.falha($q$select public.acompanhamento_ato_retirar((select id from t.atos where k = 'lim_viridis'), 'erro de leitura')$q$) like '%outro ato depende%');
 select public.acompanhamento_ato_retirar((select id from t.atos where k = 'cai'), 'era hipótese de teste');
 select t.chk('retirar guarda o registro e o motivo', (select retirado_motivo is not null from public.atos_acompanhados where timeline_id = (select id from t.atos where k = 'cai')) and t.vig('tr', (select id from t.atos where k = 'lim_viridis')) like 'comprovada/vigente/%');
@@ -88,8 +106,45 @@ select t.chk('leitura que falhou volta para a fila e aparece no dossiê; a boa e
 select t.chk('ler o DJEN não conta como conferência', not (public.acompanhamento_abrir(t.id('tr')) #>> '{agenda,confirmada}')::boolean);
 select t.dia('2027-01-01'); select t.chk('no dia seguinte os dois são lidos', jsonb_array_length(public.acompanhamento_a_ler('4a8f5089-7662-4b38-a07b-907b76428a88')) = 2);
 select t.chk('agenda da carteira lista o dossiê', (select jsonb_array_length(public.acompanhamento_agenda('914bc570-d828-49f2-88c6-8ac116275c8e')) = 1));
+
+-- 3. frequência pela relevância, não pela quantidade
+select t.dia('2027-01-01'); select t.ev('freq', 45, null, '5000001-11.2026.8.13.0000'); select public.acompanhamento_incluir(t.id('freq'), 'TJMG', '5000001-11.2026.8.13.0000');
+select t.conf('freq', '5000001-11.2026.8.13.0000', '2026-11-01');
+create function t.freq() returns text language sql stable as $$ select concat_ws('/', x #>> '{movimentacao,nivel}', x #>> '{movimentacao,total}', ((x ->> 'conferir_ate')::timestamptz - app_private.editorial_agora())) from (select public.acompanhamento_abrir(t.id('freq')) -> 'agenda' as x) z $$;
+select t.cfg('movimentacao,alta', '1'); select t.ato('freq', '5000001-11.2026.8.13.0000', jsonb_build_object('tipo', 'publicacao', 'data', '2026-12-30', 'texto', 'expediente número ' || n, 'fonte', 'autos')) from generate_series(1, 12) n;
+select t.chk('doze publicações de expediente não encurtam o prazo nem pedem reavaliação', t.freq() = 'baixa/12/5 days' and public.acompanhamento_abrir(t.id('freq')) -> 'reavaliacoes' = '[]', t.freq());
+select t.ato('freq', '5000001-11.2026.8.13.0000', '{"data":"2026-12-30","texto":"decisão liminar concedida","fonte":"autos","provisorio":true}');
+select t.chk('uma decisão provisória encurta para 1 dia', t.freq() = 'alta/13/1 day', t.freq());
+select t.cfg('leitura_dias', '7'); select public.acompanhamento_lido(t.proc('freq', '5000001-11.2026.8.13.0000')); select t.dia('2027-01-02');
+select t.chk('a leitura automática também acelera pela relevância', exists (select 1 from jsonb_array_elements(public.acompanhamento_a_ler('4a8f5089-7662-4b38-a07b-907b76428a88')) x where x ->> 'event_id' = t.id('freq')::text));
+insert into public.timeline_processual (event_id, tipo_marco, data_marco, trecho_literal, created_at) values (t.id('freq'), 'decisao', '2027-01-02', 'Decisão lida no DJEN', '2027-01-02 13:00-03');
+select t.chk('publicação lida e não classificada aparece como pendência', exists (select 1 from jsonb_array_elements_text(public.acompanhamento_abrir(t.id('freq')) -> 'pendencias') x where x like 'classificar a publicação nova de 02/01/2027%'));
+select t.dia('2027-01-01');
+
+-- 4. reavaliação
+select t.chk('desdobramentos comprovados abrem uma só reavaliação por caso; sem régua ligada, sem recálculo de nota', (select count(*) = 1 and bool_and(tarefa_id is null and cardinality(atos) >= 4) from public.reavaliacoes_acompanhamento where event_id = t.id('tr') and concluida_em is null));
+select t.chk('sinal de imprensa não pede reavaliação', not exists (select 1 from public.reavaliacoes_acompanhamento z join public.atos_acompanhados a on a.timeline_id = any(z.atos) where a.fonte = 'imprensa'));
+select t.chk('concluir exige dizer o que foi decidido', t.falha($q$select public.acompanhamento_reavaliar((select id from public.reavaliacoes_acompanhamento where event_id = t.id('tr')), '')$q$) like '%diga o que%');
+select public.acompanhamento_reavaliar((select id from public.reavaliacoes_acompanhamento where event_id = t.id('tr')), 'texto revisto; relevância mantida');
+select t.ato('tr', '1.217.836', '{"tipo":"julgamento","data":"2027-01-01","texto":"Hipótese: julgamento do mérito","fonte":"autos"}');
+select t.chk('concluída, guarda decisão e resultado; o ato seguinte abre outra', (select count(*) = 2 and count(*) filter (where resultado = 'nota_mantida' and nota_anterior = 60) = 1 and count(*) filter (where concluida_em is null) = 1 from public.reavaliacoes_acompanhamento where event_id = t.id('tr')));
+
+-- 8. isolamento entre empresas
+select t.cfg('ativo', 'true');
+select public.regras_editoriais_salvar('00000000-0000-4000-8000-0000000000c2', 'previa', (select jsonb_set(config, '{acompanhamento,ativo}', 'true') from public.regras_editoriais_carteira where carteira_id = '00000000-0000-4000-8000-0000000000c2' and vigente));
+select t.ev('poder-mesmo', 50, null, '2865122-45.2026.8.13.0000', '00000000-0000-4000-8000-0000000000c2'); update public.evidencias set trecho_literal = 'liminar suspende o contrato', created_at = now() + interval '3 seconds' where event_id = t.id('poder-mesmo');
+create table t.poder as select public.acompanhamento_sugerir('c1206378-5d2e-4e9a-ac0a-3e1d7f49da83') as j;
+select t.chk('o mesmo processo em outra empresa vira sugestão própria, sem ligação com o dossiê da primeira', (select j ->> 'ligados_ao_dossie' = '0' and j ->> 'sugeridos' = '1' from t.poder) and (select empresa_id = 'c1206378-5d2e-4e9a-ac0a-3e1d7f49da83' from public.processos_acompanhados where event_id = t.id('poder-mesmo')), (select j::text from t.poder));
+select t.chk('a rotina de uma empresa não lê processo de outra', public.acompanhamento_a_ler('c1206378-5d2e-4e9a-ac0a-3e1d7f49da83') = '[]');
+select public.acompanhamento_decidir(t.proc('poder-mesmo', '2865122-45.2026.8.13.0000'), 'acompanhando');
+select t.chk('ato de um dossiê não atinge decisão de dossiê de outra empresa', t.falha($q$select t.ato('poder-mesmo', '2865122-45.2026.8.13.0000', jsonb_build_object('data','2027-01-01','texto','tentativa entre empresas','fonte','autos','relacao','suspende','atinge',(select id from t.atos where k='tce_colossus')))$q$) like '%deste dossiê%');
+-- 6. automático só fora do piloto, por escolha do master
+select public.regras_editoriais_salvar('00000000-0000-4000-8000-0000000000c2', 'previa', (select jsonb_set(jsonb_set(config, '{acompanhamento,piloto}', 'false'), '{acompanhamento,iniciar}', '"automatico"') from public.regras_editoriais_carteira where carteira_id = '00000000-0000-4000-8000-0000000000c2' and vigente));
+select t.ev('poder-auto', 50, null, '5000002-22.2026.8.13.0000', '00000000-0000-4000-8000-0000000000c2'); update public.evidencias set trecho_literal = 'liminar suspende o contrato', created_at = now() + interval '3 seconds' where event_id = t.id('poder-auto');
+update t.poder set j = public.acompanhamento_sugerir('c1206378-5d2e-4e9a-ac0a-3e1d7f49da83');
+select t.chk('encerrado o piloto numa carteira, só ela passa a incluir sozinha', (select estado = 'acompanhando' from public.processos_acompanhados where event_id = t.id('poder-auto')) and (select bool_and(config #>> '{acompanhamento,iniciar}' = 'sugerir') from public.regras_editoriais_carteira where vigente and carteira_id = '914bc570-d828-49f2-88c6-8ac116275c8e'));
 select t.chk('encerrar exige motivo', t.falha($q$select public.acompanhamento_decidir(t.proc('tr', '1.217.836'), 'encerrado')$q$) like '%por que%');
 select t.eu('nao', 'nao'); select t.chk('quem não edita o caso não lê nem grava', t.falha($q$select public.acompanhamento_abrir(t.id('tr'))$q$) like '%sem permissão%' and t.falha($q$select public.acompanhamento_decidir(t.proc('tr', '1.217.836'), 'recusado', 'motivo qualquer')$q$) like '%sem permissão%');
 select t.chk('tabelas e rotina fechadas; só o serviço roda a rotina', not has_table_privilege('authenticated', 'public.atos_acompanhados', 'select') and not has_function_privilege('authenticated', 'public.acompanhamento_sugerir(uuid,int)', 'execute') and has_function_privilege('service_role', 'public.acompanhamento_sugerir(uuid,int)', 'execute') and not has_function_privilege('anon', 'public.acompanhamento_abrir(uuid)', 'execute'));
 select set_config('radar.agora', '', false);
-select t.chk('nenhuma nota, status ou prioridade mudou', (select bool_and(public.fila_item(id) = j) from t.fila_antes) and not exists (select 1 from public.events where status_editorial <> 'em_apuracao'));
+select t.chk('nenhuma nota, status ou prioridade mudou e nenhuma IA foi chamada', (select bool_and(public.fila_item(id) = j) from t.fila_antes) and not exists (select 1 from public.events where status_editorial <> 'em_apuracao') and not exists (select 1 from public.api_execucoes));

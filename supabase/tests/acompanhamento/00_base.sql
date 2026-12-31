@@ -9,3 +9,9 @@ create table public.timeline_processual (id uuid primary key default gen_random_
   data_marco date, data_publicacao date, source_id uuid, url_documento text, evidencia_id uuid, trecho_literal text, hash_versao text, confianca numeric(3,2), created_at timestamptz default now(), empresa_id uuid);
 create table public.eventos_relacionados (event_origem_id uuid not null references public.events(id), event_relacionado_id uuid not null references public.events(id), criterio_vinculo text not null, status_relacao text, confianca numeric,
   evidencia_id uuid, empresa_id uuid, unique (event_origem_id, event_relacionado_id, criterio_vinculo));
+-- o que a reavaliação da nota (20270107) usa; a própria tabela e as funções dela entram em rodar_testes.sh, tiradas da migração
+create table public.regras_evento (id uuid primary key default gen_random_uuid(), versao int, carteira_id uuid, ativo boolean, status_homologacao text, config_json jsonb);
+alter table public.events add column regra_evento_id uuid, add column regra_evento_versao int;
+alter table public.event_scores add column regra_evento_id uuid, add column regra_evento_versao int;
+alter table public.evidencias add column empresa_id uuid;
+alter table public.carteiras add column banda_a_min numeric default 80, add column banda_b_min numeric default 60, add column banda_c_min numeric default 40;

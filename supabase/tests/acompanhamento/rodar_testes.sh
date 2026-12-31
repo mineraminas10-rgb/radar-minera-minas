@@ -15,7 +15,7 @@ run_pg "$BIN/pg_ctl -D $TMP/data -o '-c listen_addresses= -k $TMP/sock -p $PORT'
 trap 'run_pg "$BIN/pg_ctl -D $TMP/data -m immediate stop >/dev/null" || true' EXIT
 P="psql -X -q -v ON_ERROR_STOP=1"
 $P -f "$HERE/../fila_editorial/00_stubs.sql"; $P -o /dev/null -f "$HERE/../regras_editoriais/00_base.sql"
-$P -f "$MIG/20261016_fila_editorial_travas.sql"; $P -o /dev/null -f "$HERE/../../../20261019_fila_regras_no_banco.sql"; $P -o /dev/null -f "$HERE/../regras_editoriais/05_producao.sql"; $P -f "$HERE/00_base.sql"; $P -o /dev/null -f "$MIG/20270124_regras_editoriais.sql"
+$P -f "$MIG/20261016_fila_editorial_travas.sql"; $P -o /dev/null -f "$HERE/../../../20261019_fila_regras_no_banco.sql"; $P -o /dev/null -f "$HERE/../regras_editoriais/05_producao.sql"; $P -f "$HERE/00_base.sql"; sed -n '/^create or replace function app_private.ordem_da_nota/,/^create or replace function app_private.enfileirar/p' "$MIG/20270107_reavaliacao_pos_ia.sql" | grep -v '^create or replace function app_private.enfileirar\|^create policy\|^drop policy\|^using (\|^ and e.empresa_id' > "$TMP/fila.sql"; $P -f "$TMP/fila.sql"; $P -o /dev/null -f "$MIG/20270124_regras_editoriais.sql"
 foto() { $BIN/pg_dump -s | grep -v '^\\\(un\)\?restrict' | sort > "$1"; }
 N="$MIG/20270125_acompanhamento_processos"
 $P -c "create table t.fila_antes as select id, public.fila_item(id) as j from public.events;"
