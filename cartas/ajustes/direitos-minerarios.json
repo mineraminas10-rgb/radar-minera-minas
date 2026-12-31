@@ -4,7 +4,7 @@
   "tema": "direitos-minerarios",
   "empresa": "minera-minas",
   "status": "ligado",
-  "nota": "Ajustes pedidos pela Raphaela em 30/12/2026 e ligados com a aprovação dela no mesmo dia (PR 71). Para desligar, voltar o valor a false.",
+  "nota": "Ajustes pedidos pela Raphaela em 30/12/2026 e ligados com a aprovação dela no mesmo dia (PR 71). Para desligar, voltar o valor a false. O critério cessao_pequena, escolhido por ela em 31/12/2026, está desligado e só liga com aprovação própria.",
   "modulos": {
     "M9A": {
       "identidade_empresas": {
@@ -38,6 +38,15 @@
             "empresa_relevante"
           ],
           "texto": "A apurar: transferência de direitos aprovada pela ANM, de mineral estratégico ou empresa grande. Falta conferir a data, quem é o novo titular e se há comunidade, água ou área protegida por perto."
+        },
+        "cessao_pequena": {
+          "ativo": false,
+          "fases_do_processo": [
+            "requerimento_pesquisa",
+            "autorizacao_pesquisa"
+          ],
+          "area_maxima_ha": 200,
+          "texto": "Transferência burocrática de área pequena ainda em pesquisa, sem empresa grande entre as partes conhecidas e sem impacto citado pela ANM. Isso não prova que não haja impacto."
         }
       }
     }

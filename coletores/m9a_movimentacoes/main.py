@@ -236,6 +236,7 @@ def processar_caso(sb, execucao_id: str, atos: list, empresa_id=None, fonte_id=N
     # o motivo da nota não muda: continua "sem impacto público explícito". Só o destino muda, de arquivo para apuração.
     # Vale também na régua por contexto: sem prova o ato continua com zero, e a lista só evita o arquivo.
     vai_apurar = titularidade and not elegivel_fila and criterio_ok and signals.a_apurar(crit, atos)
+    cessao_pequena = titularidade and not elegivel_fila and criterio_ok and signals.cessao_pequena(atos)
 
     chave_caso = consolidacao.chave_caso_editorial(primeiro)
     id_evento = gerar_id_evento(chave_caso)
@@ -330,7 +331,8 @@ def processar_caso(sb, execucao_id: str, atos: list, empresa_id=None, fonte_id=N
                      "faixa": faixa, "justificativa": justificativa,
                      "processos": processos_envolvidos,
                      "elegibilidade_fila_editorial": {"selecionavel": elegivel_fila, "motivo": motivo_fila},
-                     **({"a_apurar": True} if vai_apurar else {})},
+                     **({"a_apurar": True} if vai_apurar else {}),
+                     **({"cessao_pequena": True} if cessao_pequena else {})},
         empresa_id=empresa_id,
         score_normalizado=(score_carteira if not pesos_nao_aplicados else None),
         regra_evento_id=regra["id"] if regra else None,
@@ -356,7 +358,7 @@ def processar_caso(sb, execucao_id: str, atos: list, empresa_id=None, fonte_id=N
     elif criado and not elegivel_fila:
         db_writer.upsert_caso_editorial(sb, id_evento, {
             "status_editorial": "arquivado",
-            "status_enriquecimento": f"Fora da fila ativa: {motivo_fila}. Score bruto M9A={score}/10; faixa M9A={faixa}; prioridade da carteira={prioridade_final or 'PENDENTE'}.",
+            "status_enriquecimento": signals.CESSAO_PEQUENA["texto"] if cessao_pequena else f"Fora da fila ativa: {motivo_fila}. Score bruto M9A={score}/10; faixa M9A={faixa}; prioridade da carteira={prioridade_final or 'PENDENTE'}.",
         }, execucao_id, empresa_id=empresa_id, recem_criado=True)
 
     # Pergunta 11 do checklist ('histórico relevante') — achado/correção de

@@ -113,9 +113,10 @@ mesmo bloco numa carteira o escreve na regra dela.
 | --- | --- |
 | `identidade_empresas` (M9A, M8) | Nome ambíguo, como "Vale", só conta como empresa grande quando é a própria empresa. |
 | `encaminhamento.lista_a_apurar` (M9A) | Transferência aprovada pela ANM fica em apuração em vez de ser arquivada: até 30 dias, ou 2 anos entre duas empresas grandes. Não muda nota. |
+| `encaminhamento.cessao_pequena` (M9A) | **Desligado.** Cessão de área em pesquisa, de até 200 hectares no caso e sem empresa grande, vai para o arquivo com o motivo, mesmo recente ou de mineral estratégico. Vence a `lista_a_apurar`. Sem área ou sem titular, não se aplica. |
 | `encaminhamento.grava_motivo_descarte` (M6) | A outorga nova descartada grava o motivo e a palavra do documento que o sustenta. |
 
-Os três foram ligados em 30/12/2026 com o ok da Raphaela. Para desligar: voltar a `false`. Só fatos novos são afetados.
+`identidade_empresas`, `lista_a_apurar` e `grava_motivo_descarte` foram ligados em 30/12/2026 com o ok da Raphaela. Para desligar: voltar a `false`. Só fatos novos são afetados.
 
 `ajustes/casos-prioritarios.json` lista casos que a editora pediu para acompanhar de perto (`coletores/comum/casos_prioritarios.py`).
 Ligado, toda rodada diária confere o último ato dos processos na ANM, as audiências e decisões de licença na Semad e as pautas e
