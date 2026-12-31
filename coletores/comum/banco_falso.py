@@ -32,6 +32,10 @@ class Consulta:
         self.filtros.append(lambda x: x.get(c) != v)
         return self
 
+    def is_(self, c, _nulo):
+        self.filtros.append(lambda x: x.get(c) is None)
+        return self
+
     def in_(self, c, vs):
         self.filtros.append(lambda x: x.get(c) in vs)
         return self

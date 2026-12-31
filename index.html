@@ -377,6 +377,7 @@
       </aside>
       <div class="filaMain">
     <h2 class="filaHeading" id="filaHeading">Fila do Editor</h2>
+    <div id="avisoColeta" role="status" hidden></div>
     <div class="toolbar">
       <input type="text" id="busca" placeholder="Busca livre: título, empresa, processo, decisão, palavras-chave…">
       <label><input type="checkbox" id="mostrarTodos"> mostrar publicados/arquivados/descartados</label>
@@ -1557,10 +1558,24 @@ function montarItemFila(e, vig, fontesPorId, reg){
   return item;
 }
 
+// Leitura de fonte que falhou e ainda não voltou (operacao_incidentes, gravado pela rodada diária). Nunca atrapalha a fila.
+async function mostrarAvisoColeta(empresa, vigente){
+  const box = document.getElementById('avisoColeta');
+  box.hidden = true; box.innerHTML = '';
+  try{
+    const r = await sb.from('operacao_incidentes').select('resumo, aberto_em, ocorrencias').eq('empresa_id', empresa).eq('tipo', 'coleta_com_falha').is('encerrado_em', null).order('aberto_em');
+    if(r.error || !vigente() || !(r.data || []).length) return;
+    box.innerHTML = '<div class="avisoFila gatilho">Leitura com falha: ' + r.data.map(i => `${esc(String(i.resumo).replace(/\.$/, ""))}, desde ${esc(formatarEntradaSistema(i.aberto_em))}${i.ocorrencias > 1 ? ` (${esc(i.ocorrencias)} rodadas seguidas)` : ''}`).join('; ')
+      + '. Podem faltar fatos novos daí. O Radar tenta de novo na próxima rodada, e o aviso some quando a leitura voltar.</div>';
+    box.hidden = false;
+  }catch(e){ console.warn('aviso de coleta', e); }
+}
+
 async function carregarFila(){
-  if(!clienteSelecionado){ mostrarEscolhaDeEmpresa(); return; }
+  if(!clienteSelecionado){ document.getElementById('avisoColeta').hidden = true; mostrarEscolhaDeEmpresa(); return; }
   const esc0 = escopoAtual(), carga = ++filaCarga;
   const vigente = () => escopoVigente(esc0) && carga === filaCarga;   // outra empresa OU outra carga da mesma empresa: descarta
+  mostrarAvisoColeta(clienteSelecionado, vigente);   // sem await: a fila não espera o aviso
   filaData = []; filaParcial = null; filaIdsNaTela = null; pintarPaginas(0, 1);
   document.getElementById('filaWrap').innerHTML = '<div class="empty">Carregando…</div>';
   setEstado('carregando');
