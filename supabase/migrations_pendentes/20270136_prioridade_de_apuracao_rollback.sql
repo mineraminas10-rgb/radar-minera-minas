@@ -28,6 +28,6 @@ do $do$ declare v record; begin
     update public.regras_editoriais_carteira set vigente = true where carteira_id = v.carteira_id and versao = v.versao - 1;
   end loop;
 end $do$;
-drop function app_private.licenciamento_prioridade_apuracao(uuid), app_private.licenciamento_supressao(text, jsonb), app_private.licenciamento_maior_medida(text, text), app_private.licenciamento_termos_afirmados(text, jsonb),
+drop function app_private.licenciamento_prioridade_apuracao(uuid), app_private.licenciamento_sinal(jsonb, jsonb), app_private.licenciamento_supressao(text, jsonb), app_private.licenciamento_maior_medida(text, text), app_private.licenciamento_termos_afirmados(text, jsonb),
   app_private.prioridade_apuracao_confere_config(), app_private.prioridade_apuracao_config_erro(jsonb);
 commit;

@@ -4,6 +4,8 @@
 --   Só para risco fundamentado, previsão e autorização formal. Impacto ocorrido segue na nota; alegação só fica registrada.
 --   É outra decisão: não lê nem grava nota, prioridade A a D, status ou fila, e só aparece dentro da tela da prova.
 --   Sem trecho classificado a resposta é evidência insuficiente, nunca prioridade baixa: a regra não força classificação.
+--   Sinais: falha de procedimento, divergência técnica e porte com exposição pedem apuração mesmo sem situação definida, e não viram dano nem risco.
+--     Sobreposição com área protegida só pede monitoramento: aparece à parte, não muda o nível e não inscreve o processo. A lista e os termos são da carteira.
 --   Supressão não tem área mínima: seis fatores, e hectares ou percentual só contam se a carteira informar uma referência.
 -- Tudo vem de regras_editoriais_carteira.config.prioridade_apuracao (versionada). Nasce DESLIGADA e só na carteira de licenciamento;
 -- ligar é outra decisão, por regras_editoriais_salvar (`previa` mostra com aviso, `ligada` mostra sem aviso). Não reprocessa nada e não chama IA.
@@ -14,10 +16,10 @@ begin
 end $do$;
 
 create or replace function app_private.prioridade_apuracao_config_erro(a jsonb) returns text language plpgsql immutable set search_path = pg_catalog as $f$
-declare s jsonb; x text; m jsonb; v_listas jsonb := '[]';
+declare s jsonb; x text; m jsonb; g jsonb; v_listas jsonb := '[]';
 begin
   if a is null then return null; end if;
-  if jsonb_typeof(a) <> 'object' or a - array['modo','tipos','supressao'] <> '{}'::jsonb then return 'prioridade_apuracao: chave desconhecida'; end if;
+  if jsonb_typeof(a) <> 'object' or a - array['modo','tipos','supressao','sinais'] <> '{}'::jsonb then return 'prioridade_apuracao: chave desconhecida'; end if;
   if coalesce(a ->> 'modo', '') not in ('desligada','previa','ligada') then return 'prioridade_apuracao.modo deve ser desligada, previa ou ligada'; end if;
   if jsonb_typeof(a -> 'tipos') is distinct from 'object' or (a -> 'tipos') - array['risco','previsao','autorizado'] <> '{}'::jsonb then
     return 'prioridade_apuracao.tipos aceita só risco, previsao e autorizado: impacto ocorrido já está na nota e alegação só fica registrada'; end if;
@@ -29,6 +31,19 @@ begin
       v_listas := v_listas || jsonb_build_array(m -> 'termos');
     end loop;
   end loop;
+  if a -> 'sinais' is not null then
+    if jsonb_typeof(a -> 'sinais') <> 'array' then return 'prioridade_apuracao.sinais deve ser uma lista'; end if;
+    for m in select value from jsonb_array_elements(a -> 'sinais') loop
+      if jsonb_typeof(m) <> 'object' or m - array['nome','rotulo','nivel','efeito','escopo','grupos','minimo'] <> '{}'::jsonb then return 'prioridade_apuracao.sinais: chave desconhecida'; end if;
+      if coalesce(btrim(m ->> 'nome'), '') = '' or coalesce(btrim(m ->> 'rotulo'), '') = '' then return 'prioridade_apuracao.sinais: sinal sem nome ou rótulo'; end if;
+      if coalesce(m ->> 'nivel', '') not in ('alta','media','baixa') then return 'prioridade_apuracao.sinais: use alta, media ou baixa'; end if;
+      if coalesce(m ->> 'efeito', '') not in ('apuracao','monitoramento') then return 'prioridade_apuracao.sinais.efeito deve ser apuracao ou monitoramento: sinal não dá ponto'; end if;
+      if coalesce(m ->> 'escopo', '') not in ('trecho','caso') then return 'prioridade_apuracao.sinais.escopo deve ser trecho ou caso'; end if;
+      if jsonb_typeof(m -> 'grupos') is distinct from 'array' or jsonb_array_length(m -> 'grupos') = 0 then return 'prioridade_apuracao.sinais.grupos precisa de ao menos uma lista de termos'; end if;
+      if coalesce(m ->> 'minimo', '') !~ '^[1-9]$' or (m ->> 'minimo')::int > jsonb_array_length(m -> 'grupos') then return 'prioridade_apuracao.sinais.minimo deve ir de 1 ao número de grupos'; end if;
+      for g in select value from jsonb_array_elements(m -> 'grupos') loop v_listas := v_listas || jsonb_build_array(g); end loop;
+    end loop;
+  end if;
   s := a -> 'supressao';
   if s is not null then
     if jsonb_typeof(s) <> 'object' or s - array['termos','nivel','fatores_para_sinalizar','referencia_ha','referencia_percentual','sensibilidade','social','acumulado','contexto'] <> '{}'::jsonb then return 'prioridade_apuracao.supressao: chave desconhecida'; end if;
@@ -81,10 +96,20 @@ begin
   return f || jsonb_build_object('contam', n, 'sinaliza', n >= (s ->> 'fatores_para_sinalizar')::int);
 end $f$;
 
+-- Sinal: conta em quantos grupos há termo afirmado e dispara a partir do mínimo. Vários trechos (escopo caso) somam grupos, e a resposta diz quais trechos contaram.
+create or replace function app_private.licenciamento_sinal(p_trechos jsonb, s jsonb) returns jsonb language sql immutable set search_path = pg_catalog as $f$
+  with a as (select t.n, g.n as grupo, t.j, app_private.licenciamento_termos_afirmados(t.j ->> 'trecho', g.j) as termos
+               from jsonb_array_elements(p_trechos) with ordinality t(j, n), jsonb_array_elements(s -> 'grupos') with ordinality g(j, n)),
+    f as (select * from a where cardinality(termos) > 0)
+  select case when (select count(distinct grupo) from f) >= (s ->> 'minimo')::int then
+    jsonb_build_object('nome', s ->> 'nome', 'rotulo', s ->> 'rotulo', 'nivel', s ->> 'nivel',
+      'termos', (select to_jsonb(array_agg(distinct x order by x)) from f, unnest(termos) x),
+      'trechos', (select jsonb_agg(j order by n) from (select distinct n, j from f) z)) end $f$;
+
 -- Só leitura. Vale o que a pessoa marcou; o trecho ainda sem resposta entra como sugestão a confirmar. O que ela marcou como de outro empreendimento, sem novidade ou já retirou não entra.
 create or replace function app_private.licenciamento_prioridade_apuracao(p_event uuid) returns jsonb
 language plpgsql stable security definer set search_path = pg_catalog, public as $f$
-declare r public.regras_editoriais_carteira := app_private.editorial_regra(p_event); c jsonb := r.config -> 'prioridade_apuracao'; i record; mt jsonb; sp jsonb; v_itens jsonb := '[]'; n_class int := 0; n_sem int := 0; v_ordem int := 0; v_nivel text; v_conf boolean := false; o int;
+declare r public.regras_editoriais_carteira := app_private.editorial_regra(p_event); c jsonb := r.config -> 'prioridade_apuracao'; i record; mt jsonb; sp jsonb; v_itens jsonb := '[]'; n_class int := 0; n_sem int := 0; v_ordem int := 0; v_nivel text; v_conf boolean := false; o int; v_tr jsonb; v_todos jsonb := '[]'; v_mon jsonb := '[]'; v_caso jsonb := '[]'; g jsonb; v jsonb;
 begin
   if r.id is null or r.modo = 'desligada' or coalesce(c ->> 'modo', 'desligada') = 'desligada' then return null; end if;
   for i in
@@ -95,23 +120,37 @@ begin
     select 2, null, 'sugerido', s #>> '{leitura,ocorrencia}', s ->> 'documento_id', s ->> 'pagina', s ->> 'trecho', true
       from jsonb_array_elements(app_private.licenciamento_sugestoes(p_event)) s where not (s ->> 'retirada_antes')::boolean
     order by 1, 2, 5, 6, 7 loop
-    if i.tipo is null then n_sem := n_sem + 1; continue; end if;
-    if not (c -> 'tipos') ? i.tipo then continue; end if;
-    n_class := n_class + 1;
+    v_tr := jsonb_build_object('tipo', i.tipo, 'origem', i.origem, 'documento_id', i.doc, 'pagina', i.pagina, 'trecho', i.trecho, 'a_confirmar', i.a_confirmar); v_todos := v_todos || jsonb_build_array(v_tr);
+    mt := '[]'; sp := null;
+    if i.tipo is null then n_sem := n_sem + 1;
+    elsif (c -> 'tipos') ? i.tipo then n_class := n_class + 1;
     select coalesce(jsonb_agg(jsonb_build_object('nome', x ->> 'nome', 'rotulo', x ->> 'rotulo', 'nivel', x ->> 'nivel', 'termos', to_jsonb(t.t))), '[]') into mt
       from jsonb_array_elements(c -> 'tipos' -> i.tipo) x, lateral (select app_private.licenciamento_termos_afirmados(i.trecho, x -> 'termos') as t) t where cardinality(t.t) > 0;
     sp := app_private.licenciamento_supressao(i.trecho, c -> 'supressao');
     if (sp ->> 'sinaliza')::boolean then mt := mt || jsonb_build_array(jsonb_build_object('nome', 'supressao', 'rotulo', 'supressão relevante por ' || (sp ->> 'contam') || ' fatores', 'nivel', c #>> '{supressao,nivel}', 'termos', '[]'::jsonb)); end if;
+    end if;
+    -- sinais do trecho: valem em qualquer situação, até sem nenhuma, e não mudam a situação dele
+    for g in select value from jsonb_array_elements(coalesce(c -> 'sinais', '[]')) where value ->> 'escopo' = 'trecho' loop
+      v := app_private.licenciamento_sinal(jsonb_build_array(v_tr), g); continue when v is null;
+      if g ->> 'efeito' = 'monitoramento' then v_mon := v_mon || jsonb_build_array(v); else mt := mt || jsonb_build_array(v - 'trechos'); end if;
+    end loop;
     if mt = '[]'::jsonb and sp is null then continue; end if;
     select coalesce(max(case x ->> 'nivel' when 'alta' then 3 when 'media' then 2 else 1 end), 0) into o from jsonb_array_elements(mt) x;
     if o > v_ordem then v_ordem := o; v_conf := false; end if;
     if o > 0 and o = v_ordem and i.origem = 'marcado' then v_conf := true; end if;
-    v_itens := v_itens || jsonb_build_array(jsonb_build_object('tipo', i.tipo, 'origem', i.origem, 'documento_id', i.doc, 'pagina', i.pagina, 'trecho', i.trecho, 'a_confirmar', i.a_confirmar, 'motivos', mt, 'supressao', sp));
+    v_itens := v_itens || jsonb_build_array(v_tr || jsonb_build_object('motivos', mt, 'supressao', sp));
+  end loop;
+  -- sinais do caso: porte, construção e exposição só valem juntos, ainda que em trechos diferentes
+  for g in select value from jsonb_array_elements(coalesce(c -> 'sinais', '[]')) where value ->> 'escopo' = 'caso' loop
+    v := app_private.licenciamento_sinal(v_todos, g); continue when v is null;
+    if g ->> 'efeito' = 'monitoramento' then v_mon := v_mon || jsonb_build_array(v); continue; end if;
+    v_caso := v_caso || jsonb_build_array(v); o := case v ->> 'nivel' when 'alta' then 3 when 'media' then 2 else 1 end;
+    if o > v_ordem then v_ordem := o; v_conf := not exists (select 1 from jsonb_array_elements(v -> 'trechos') x where x ->> 'origem' <> 'marcado'); end if;
   end loop;
   v_nivel := case v_ordem when 3 then 'alta' when 2 then 'media' when 1 then 'baixa' end;
   return jsonb_build_object('modo', c ->> 'modo', 'versao', r.versao, 'nivel', v_nivel, 'confirmada', v_conf,
     'situacao', case when v_nivel is not null then 'sinalizada' when n_class > 0 then 'sem_motivo' else 'evidencia_insuficiente' end,
-    'itens', v_itens, 'classificados', n_class, 'sem_classificacao', n_sem);
+    'itens', v_itens, 'sinais_do_caso', v_caso, 'monitoramento', v_mon, 'classificados', n_class, 'sem_classificacao', n_sem);
 end $f$;
 
 create or replace function public.licenciamento_prova_abrir(p_event_id uuid) returns jsonb
@@ -131,7 +170,7 @@ begin
 end $f$;
 
 revoke all on function app_private.prioridade_apuracao_config_erro(jsonb), app_private.prioridade_apuracao_confere_config(), app_private.licenciamento_termos_afirmados(text, jsonb), app_private.licenciamento_maior_medida(text, text),
-  app_private.licenciamento_supressao(text, jsonb), app_private.licenciamento_prioridade_apuracao(uuid) from public, anon, authenticated;
+  app_private.licenciamento_supressao(text, jsonb), app_private.licenciamento_sinal(jsonb, jsonb), app_private.licenciamento_prioridade_apuracao(uuid) from public, anon, authenticated;
 
 -- Uma versão nova, desligada, só na carteira 4 · Licenciamento e água. O resto da configuração e o modo da carteira não mudam.
 do $do$
@@ -163,6 +202,17 @@ begin
       {"nome": "condicao_descumprida", "rotulo": "condição descumprida", "nivel": "media", "termos": ["descumpri", "não cumpri", "condicionante não atendida"]}
     ]
   },
+  "sinais": [
+    {"nome": "falha_de_procedimento", "rotulo": "falha ou lacuna no procedimento", "nivel": "media", "efeito": "apuracao", "escopo": "trecho", "minimo": 1, "grupos": [["insuficiência de elementos", "insuficiência de informações", "insuficiência técnica", "impede a conclusão da análise", "de fora da decisão", "sem consulta prévia", "não foram consultad", "não foram ouvid"]]},
+    {"nome": "divergencia_tecnica", "rotulo": "divergência entre o estudo e o órgão", "nivel": "media", "efeito": "apuracao", "escopo": "trecho", "minimo": 1, "grupos": [["em desacordo com os resultados", "invalida o estudo", "invalidam o estudo", "divergência entre", "diverge do estudo", "divergem do estudo"]]},
+    {"nome": "porte_construcao_e_exposicao", "rotulo": "porte, construção e exposição de pessoas ou território, juntos", "nivel": "media", "efeito": "apuracao", "escopo": "caso", "minimo": 3, "grupos": [
+      ["volume útil", "volume total", "volume final", "altura máxima", "capacidade total"],
+      ["método construtivo", "alteamento", "a montante", "fator de segurança", "drenagem interna", "fundação da pilha", "pilha de rejeito", "empilhamento"],
+      ["comunidade", "moradores", "residência", "população a jusante", "zona de autossalvamento", "mancha de inundação", "captação para abastecimento"]]},
+    {"nome": "area_protegida", "rotulo": "sobreposição com área protegida", "nivel": "media", "efeito": "monitoramento", "escopo": "trecho", "minimo": 2, "grupos": [
+      ["inserida n", "inserido n", "inseridas n", "inseridos n", "sobreposição", "sobrepõe", "dentro dos limites d"],
+      ["unidade de conservação", "área de proteção ambiental", "zona de amortecimento", "monumento natural", "parque estadual", "parque nacional", "estação ecológica", "terra indígena", "território quilombola"]]}
+  ],
   "supressao": {
     "termos": ["supress", "suprimid", "desmat"],
     "nivel": "media",

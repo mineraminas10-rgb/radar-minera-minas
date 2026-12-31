@@ -157,6 +157,20 @@ def test_prioridade_de_apuracao_separada_da_nota_e_da_fila():
         br.close()
 
 
+def test_sinal_sem_situacao_e_monitoramento_aparecem_separados():
+    trecho = {"documento_id": "d1", "pagina": "p. 57", "trecho": "A área está inserida na APA <img src=x>"}
+    pri = {**PRI, "nivel": "media", "itens": [{"tipo": None, "origem": "sugerido", "documento_id": "d1", "pagina": "p. 6", "trecho": "em desacordo com os resultados", "a_confirmar": True,
+             "motivos": [{"nome": "divergencia_tecnica", "rotulo": "divergência entre o estudo e o órgão", "nivel": "media", "termos": []}], "supressao": None}],
+           "sinais_do_caso": [{"nome": "porte", "rotulo": "porte, construção e exposição", "nivel": "media", "termos": [], "trechos": [trecho]}],
+           "monitoramento": [{"nome": "area_protegida", "rotulo": "sobreposição com área protegida", "nivel": "media", "termos": [], "trechos": [trecho]}]}
+    with sync_playwright() as p:
+        br, pg = abrir(p); abre_com_prioridade(pg, pri); t = pg.text_content(".provaLicPri")
+        assert "Prioridade de apuração: média, a confirmar" in t and "Sem situação definida: divergência entre o estudo e o órgão (média)" in t and "não diz que houve dano nem risco" in t
+        assert "porte, construção e exposição (média)" in t and "Monitorar: sobreposição com área protegida (média)" in t and "a escolha é sua" in t and "undefined" not in t
+        assert "zero, a apurar" in pg.text_content(".provaLicNota") and pg.locator(".provaLic img").count() == 0
+        br.close()
+
+
 def test_prioridade_desligada_ou_nao_instalada_nao_aparece():
     with sync_playwright() as p:
         br, pg = abrir(p)

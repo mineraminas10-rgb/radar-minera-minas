@@ -47,7 +47,7 @@ $P -c "drop table public.zz_cfg"; foto "$TMP/volta_a.sql"
 diff "$TMP/antes_a.sql" "$TMP/volta_a.sql" && echo "OK: 20270136 aplicada duas vezes e, depois do rollback, esquema e configuração idênticos" || { echo "FALHA: rollback de 20270136 deixou diferença"; exit 1; }
 $P -f "$A.sql"
 python3 "$HERE/paridade_licenciamento.py" > "$TMP/regras.sql"; $P -f "$TMP/regras.sql"
-$P -o /dev/null -v ON_ERROR_STOP=0 -v lic=3bc3debb-3fb2-5ea9-a198-255acb0dcd28 -v aud=d1bbcf6e-1fcf-5d59-a396-6bb42f9ae8ba -f "$HERE/80_prova_licenciamento_testes.sql" -f "$HERE/81_prova_sugerida_testes.sql" -f "$HERE/82_cinco_situacoes_testes.sql" -f "$HERE/83_prioridade_apuracao_testes.sql" -f "$HERE/84_autuacao_sem_dano_testes.sql" 2> "$TMP/erros.txt" || true
+$P -o /dev/null -v ON_ERROR_STOP=0 -v lic=3bc3debb-3fb2-5ea9-a198-255acb0dcd28 -v aud=d1bbcf6e-1fcf-5d59-a396-6bb42f9ae8ba -f "$HERE/80_prova_licenciamento_testes.sql" -f "$HERE/81_prova_sugerida_testes.sql" -f "$HERE/82_cinco_situacoes_testes.sql" -f "$HERE/83_prioridade_apuracao_testes.sql" -f "$HERE/84_autuacao_sem_dano_testes.sql" -f "$HERE/85_24_trechos_testes.sql" 2> "$TMP/erros.txt" || true
 $P -At -F ' | ' -c "select case when ok then 'ok   ' else 'FALHA' end, nome, case when ok then '' else left(coalesce(detalhe,''), 700) end from t.res order by n"
 grep "ERROR" "$TMP/erros.txt" && { echo "HÁ ERRO DE SQL"; exit 1; } || true
 $P -f "${A}_rollback.sql"; echo "OK: rollback de 20270136 roda com marcações e configuração salva"
