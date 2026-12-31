@@ -1,6 +1,6 @@
 name: Coletor M7 - Reunioes Copam CMI
 
-# SEM AGENDAMENTO e fora da rodada diária: só roda quando alguém clica em "Run workflow".
+# SEM AGENDAMENTO próprio: a leitura regular é da rodada diária, pela carta pautas-copam. Aqui é só para rodar à mão.
 # Lê a pauta das reuniões da CMI/Copam. Por padrão só SIMULA; grava apenas com gravar = sim.
 # NÃO usa IA e NÃO publica nada: todo evento nasce em apuração, com revisão humana pendente.
 on:
