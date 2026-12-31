@@ -119,6 +119,11 @@
   .srcList{list-style:none;padding:0;margin:6px 0 0;font-size:12.5px;}
   .srcList li{padding:4px 0;border-bottom:1px solid var(--border);}
   .srcList a{color:var(--accent);}
+  .provaLic form{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px;margin-top:10px;align-items:end;}
+  .provaLic label{display:flex;flex-direction:column;gap:4px;min-width:0;}
+  .provaLic input,.provaLic select,.provaLic textarea{width:100%;min-width:0;box-sizing:border-box;padding:7px 8px;border:1px solid var(--border);border-radius:6px;background:var(--surface);color:var(--text);font:inherit;}
+  .provaLic label:has(textarea),.provaLic label:has([name=grau]){grid-column:1/-1;}
+  .provaLic form button{justify-self:start;}
   .chkList{list-style:none;padding:0;margin:6px 0 0;font-size:12.5px;}
   .chkList li{padding:3px 0;display:flex;gap:8px;}
   .chkList .yes{color:var(--ok);} .chkList .no{color:var(--muted);}
@@ -1607,7 +1612,7 @@ async function carregarFila(){
     const TAMANHO_PRIMEIRO_BLOCO = 100, TAMANHO_PAGINA_FILA = 250;
     const FILA_LIMITE_RPC_REGRAS = 500;   // acima disso a RPC editorial pode exceder o statement_timeout
     const selectEventos = `id, id_evento, carteira_id, titulo_fato, resumo_factual, empresa, municipio, fonte_id,
-      status_editorial, revisao_humana, pre_release, url_oficial, data_evento, data_publicacao, created_at, processo, tipo_evento,
+      status_editorial, revisao_humana, pre_release, url_oficial, data_evento, data_publicacao, created_at, processo, tipo_evento, modulo,
       decisao, situacao_processual, proximo_marco, palavras_chave, justificativa_editorial, status_enriquecimento,
       event_scores ( score_bruto, score_normalizado, score_relevancia, componentes, prioridade, justificativa_score, versao_score, vigente, estagio ),
       documentos ( id, url, tipo, orgao ),
@@ -2012,6 +2017,7 @@ function renderFila(op){
   wrap.querySelectorAll('.checkEditorial').forEach(chk=>{
     chk.addEventListener('change', ()=> atualizarChecklist(chk));
   });
+  wrap.querySelectorAll('details.provaLic').forEach(d=>{ d.addEventListener('toggle', ()=>{ if(d.open && !d.dataset.carregado) provaLicAbrir(d); }); });
   wrap.querySelectorAll('details.iaEvento').forEach(d=>{
     d.addEventListener('toggle', ()=>{ if(d.open) iaEventoCarregar(d); });
   });
@@ -2192,6 +2198,10 @@ function cardHTML(item){
     ${pode('ia_assistida') ? `<details class="iaEvento" data-ia-event="${esc(e.id)}" data-revisao="${esc(e.revisao_humana || '')}" data-aviso-ia="${esc(item.ia ? (item.ia.pode ? '' : 'Não enviar à IA: ' + (item.ia.motivos || []).join(', ')) : '')}">
       <summary>IA assistida${pode('ia_assistida_custo') ? '' : ' — leitura'}</summary>
       <div class="iaBody sub" style="margin-top:6px">Abra para carregar…</div>
+    </details>` : ''}
+    ${pode('todas_empresas') && ehLicenciamento(e) ? `<details class="provaLic" data-prova-lic="${esc(e.id)}">
+      <summary>Prova do impacto (licenciamento)</summary>
+      <div class="provaLicBody sub" style="margin-top:6px">Abra para carregar…</div>
     </details>` : ''}
     <details>
       <summary>Checklist editorial — ${chkCount}/12 avaliadas, ${chkConfirmados} confirmadas</summary>
@@ -3310,6 +3320,62 @@ async function adminPiloto(){
     if (pilotoState.marcarExtras) { itens.filter(i => i.extra && i.executavel && pilotoState.marcarExtras.has(i.ev.id_evento) && pilotoState.sel.size < PILOTO_MAX).forEach(i => pilotoState.sel.add(i.ev.id)); pilotoState.marcarExtras = null; }
     pilotoDesenhar();
   } catch (e) { if (meu === adminState.seq) body.innerHTML = '<div class="empty">Não consegui carregar a operação assistida: ' + esc(e.message) + (e.code ? ' (' + esc(e.code) + ')' : '') + '</div>'; }
+}
+
+// Licenciamento: a pessoa marca no documento oficial o trecho que prova o impacto e responde quatro perguntas; a régua da carteira faz a conta no banco.
+const PROVA_LIC = {
+  documento: { parecer_tecnico: 'Parecer', folha_de_decisao: 'Decisão', certificado_de_licenca: 'Certificado', oficio: 'Ofício', publicacao_diario_oficial: 'Diário Oficial', edital_audiencia_publica: 'Edital',
+    relatorio_de_impacto_ambiental: 'RIMA', estudo_de_impacto_ambiental: 'EIA', noticia_oficial: 'Notícia oficial', outro_documento: 'Outro documento' },
+  ocorrencia: { constatado: 'Constatado', autorizado: 'Autorizado para o futuro', risco: 'Só risco ou alegação' },
+  empreendimento: { sim: 'Sim', nao: 'Não', nao_sei: 'Não dá para saber' },
+  novidade: { sim: 'Sim', nao: 'Não' },
+  tipo: { ambiental: 'Ambiental', social: 'Social', economico: 'Econômico' },
+  grau: { grave: 'Grave: morte, remoção de comunidade, rompimento, água contaminada', relevante: 'Relevante: supressão irregular, evacuação, vazamento, produção parada', moderado: 'Moderado: assoreamento, rachaduras em casas, demissões' } };
+function ehLicenciamento(e){ return ['M1_licenciamento','M5_audiencias_eia_rima'].includes(e.modulo) || ['licenca_ambiental_mineracao','licenca_pilha','audiencia_publica_licenciamento'].includes(e.tipo_evento); }
+function provaLicNota(n){
+  if (!n || n.situacao === 'sem_regra') return 'Este caso não está ligado a uma régua que pontua por impacto. A marcação fica guardada, sem nota.';
+  const conta = n.situacao === 'comprovado' ? `${n.pontos} pontos, prioridade ${n.prioridade} (${n.pontos_do_grau} pelo impacto${Number(n.ajuste) ? ` e ${n.ajuste} de ajuste por classe e atividade` : ''})` : 'zero, a apurar: nenhuma marcação comprova impacto';
+  return `Nota: ${conta}.${n.regra_homologada ? '' : ' É uma prévia: a régua ainda não foi homologada, e nada foi gravado.'}`;
+}
+async function provaLicAbrir(det){
+  const id = det.dataset.provaLic; const box = det.querySelector('.provaLicBody'); det.dataset.carregado = '1'; box.textContent = 'Carregando…';
+  const { data, error } = await sb.rpc('licenciamento_prova_abrir', { p_event_id: id });
+  if (error) { det.dataset.carregado = ''; box.textContent = error.code === 'PGRST202' ? 'A marcação de prova ainda não foi instalada no banco.' : error.message; return; }
+  const docs = data.documentos || [], marcas = data.marcacoes || [], P = PROVA_LIC;
+  const opcoes = m => '<option value="">Escolha</option>' + Object.entries(m).map(([v, r]) => `<option value="${v}">${esc(r)}</option>`).join('');
+  const nomeDoc = d => (P.documento[d.tipo] || d.tipo) + (d.data_documento ? ' de ' + d.data_documento.split('-').reverse().join('/') : '');
+  box.innerHTML = `<p role="status" class="provaLicNota"><strong>${esc(provaLicNota(data.nota))}</strong></p>
+    ${marcas.length ? `<ul class="srcList">${marcas.map(m => { const d = docs.find(x => x.id === m.documento_id); return `<li>“${esc(m.trecho)}” <div class="sub">${esc(d ? nomeDoc(d) : 'Documento')}, ${esc(m.pagina)} · ${esc(P.ocorrencia[m.ocorrencia])} · deste empreendimento: ${esc(P.empreendimento[m.do_empreendimento].toLowerCase())} · novidade: ${m.novidade ? 'sim' : 'não'} · ${esc(P.tipo[m.tipo])}, ${esc(m.grau)}</div>
+      <button class="smallBtn" type="button" data-retirar="${esc(m.id)}">Retirar</button></li>`; }).join('')}</ul>` : ''}
+    ${data.nota && data.nota.situacao === 'comprovado' && data.nota.regra_homologada ? '<button class="smallBtn" type="button" data-aplicar>Aplicar a nota</button>' : ''}
+    ${docs.length ? `<form>
+    <label class="sub">Documento<select name="doc">${docs.map(d => `<option value="${esc(d.id)}">${esc(nomeDoc(d))}</option>`).join('')}</select></label>
+    <a class="sub" target="_blank" rel="noopener">Abrir o documento</a>
+    <label class="sub">Página<input type="text" name="pagina" required maxlength="40"></label>
+    <label class="sub">Trecho literal<textarea name="trecho" required minlength="20" maxlength="1500" rows="3"></textarea></label>
+    <label class="sub">O fato aconteceu?<select name="ocorrencia" required>${opcoes(P.ocorrencia)}</select></label>
+    <label class="sub">É deste empreendimento?<select name="empreendimento" required>${opcoes(P.empreendimento)}</select></label>
+    <label class="sub">É atual ou traz novidade?<select name="novidade" required>${opcoes(P.novidade)}</select></label>
+    <label class="sub">Qual o tipo?<select name="tipo" required>${opcoes(P.tipo)}</select></label>
+    <label class="sub">Qual o grau?<select name="grau" required>${opcoes(P.grau)}</select></label>
+    <button class="smallBtn" type="submit">Salvar marcação</button></form>` : '<div>O Radar ainda não guardou nenhum documento oficial deste processo.</div>'}
+    <div class="provaLicAviso" role="alert"></div>`;
+  const aviso = box.querySelector('.provaLicAviso');
+  const chamar = async (botao, nome, corpo) => {
+    botao.disabled = true; aviso.textContent = 'Salvando…';
+    const r = await sb.rpc(nome, corpo);
+    if (r.error) { botao.disabled = false; aviso.textContent = 'Não foi salvo: ' + r.error.message; return; }
+    await provaLicAbrir(det);
+    const n = r.data && (r.data.nota || r.data); const a = box.querySelector('.provaLicAviso');
+    if (a && n) a.textContent = n.gravada ? 'Nota gravada. Atualize a fila para ver a nova ordem.' : (n.motivo ? 'Nota não gravada: ' + n.motivo + '.' : '');
+  };
+  box.querySelectorAll('[data-retirar]').forEach(b => b.addEventListener('click', () => chamar(b, 'licenciamento_prova_retirar', { p_marcacao_id: b.dataset.retirar })));
+  box.querySelector('[data-aplicar]')?.addEventListener('click', ev => chamar(ev.currentTarget, 'licenciamento_nota_aplicar', { p_event_id: id }));
+  const f = box.querySelector('form'); if (!f) return;
+  const link = f.querySelector('a'); const trocar = () => { link.href = docs.find(d => d.id === f.doc.value).url; }; f.doc.addEventListener('change', trocar); trocar();
+  f.addEventListener('submit', ev => { ev.preventDefault();
+    chamar(f.querySelector('button'), 'licenciamento_prova_registrar', { p_event_id: id, p_documento_id: f.doc.value, p_pagina: f.pagina.value, p_trecho: f.trecho.value, p_ocorrencia: f.ocorrencia.value,
+      p_do_empreendimento: f.empreendimento.value, p_novidade: f.novidade.value === 'sim', p_tipo: f.tipo.value, p_grau: f.grau.value }); });
 }
 
 // M7: a pessoa lê o PDF que o coletor já ligou ao evento e copia o que ele prova. O banco confere processo, data e origem; nada vai para a IA aqui.
