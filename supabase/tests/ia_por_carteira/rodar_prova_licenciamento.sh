@@ -33,6 +33,7 @@ foto "$TMP/antes_c.sql"; $P -f "$C.sql"; $P -f "$C.sql"; $P -f "${C}_rollback.sq
 diff "$TMP/antes_c.sql" "$TMP/volta_c.sql" && echo "OK: 20270134 aplicada duas vezes e, depois do rollback, esquema idêntico" || { echo "FALHA: rollback de 20270134 deixou diferença"; exit 1; }
 $P -f "$C.sql"
 U="$MIG/20270137_autuacao_sem_dano"
+if $P -f "$MIG/20270136_prioridade_de_apuracao.sql" 2>"$TMP/ro"; then echo "FALHA: 20270136 instalou antes da 20270137"; exit 1; else grep -q "instale antes a 20270137" "$TMP/ro" && echo "OK: 20270136 recusada antes da 20270137" || { echo "FALHA: motivo errado"; exit 1; }; fi
 foto "$TMP/antes_u.sql"; $P -f "$U.sql"; $P -f "$U.sql"; $P -f "${U}_rollback.sql"; foto "$TMP/volta_u.sql"
 diff "$TMP/antes_u.sql" "$TMP/volta_u.sql" && echo "OK: 20270137 aplicada duas vezes e, depois do rollback, esquema idêntico" || { echo "FALHA: rollback de 20270137 deixou diferença"; exit 1; }
 $P -f "$U.sql"
