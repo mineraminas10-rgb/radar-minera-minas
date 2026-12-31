@@ -30,7 +30,7 @@ for m in $(echo $LOTE | tr ' ' '\n' | tac); do $P -f "$MIG/${m}_rollback.sql"; d
 diff "$TMP/antes.sql" "$TMP/volta.sql" && echo "OK: depois do rollback o esquema é idêntico" || { echo "FALHA: rollback deixou diferença"; exit 1; }
 for m in $LOTE; do $P -f "$MIG/$m.sql"; done
 $P -At -c "select 'FALHA: a instalação criou tarefa' from public.reavaliacoes_pos_ia limit 1"
-for c in ${CENARIOS:-generica m9a m8 estoque estoque_limpo rodada}; do (cd "$HERE" && "$PYTHON" "cenarios_$c.py") || { echo "FALHA: cenarios_$c.py parou"; ERRO=1; }; done
+for c in ${CENARIOS:-generica m9a m8 estoque estoque_limpo rodada desdobramento}; do (cd "$HERE" && "$PYTHON" "cenarios_$c.py") || { echo "FALHA: cenarios_$c.py parou"; ERRO=1; }; done
 if $P -f "$MIG/20270107_reavaliacao_pos_ia_rollback.sql" 2>"$TMP/rb"; then echo "FALHA: rollback apagou reavaliação registrada"; exit 1; else grep -q rollback_recusado "$TMP/rb" && echo "OK: rollback recusado com reavaliação registrada"; fi
 $P -At -F ' | ' -c "select case when ok then 'ok   ' else 'FALHA' end, nome, case when ok then '' else left(coalesce(detalhe,''), 900) end from t.res order by n"
 echo "== $($P -At -c "select count(*) from t.res") testes, $($P -At -c "select count(*) from t.res where not ok") falhas"

@@ -18,7 +18,7 @@ from typing import Dict, List, Optional
 
 NOMES = {"direitos-minerarios": "ANM (direitos minerários)", "outorgas-agua": "Semad/Igam (outorgas de água)", "acidentes-ambientais": "Semad (acidentes ambientais)",
          "casos-prioritarios": "Casos prioritários e buscas (ANM, Semad e Copam)", "complementares": "Leituras complementares dos casos prioritários",
-         "preparo": "Preparo da rodada (nenhuma fonte foi lida)"}
+         "processos-acompanhados": "Processos acompanhados (Diário de Justiça)", "preparo": "Preparo da rodada (nenhuma fonte foi lida)"}
 FALHOU = {"failure", "timed_out", "cancelled", "startup_failure"}
 TIPO = "coleta_com_falha"
 
@@ -33,6 +33,8 @@ def resultados(jobs: List[dict], empresa: str) -> Dict[str, bool]:
             leitura = coleta[2]
         elif nome == f"casos_prioritarios ({empresa})":
             leitura = "casos-prioritarios"
+        elif nome == f"acompanhar_processos ({empresa})":
+            leitura = "processos-acompanhados"
         elif nome in ("validar_cartas", "planejar"):
             leitura = "preparo"
         else:
@@ -51,11 +53,19 @@ def complementares(sb, empresa_id: str, desde: str) -> Optional[List[str]]:
     return sorted({str(a).split(":")[0].strip() for a in r[0]["totais"].get("avisos") or []})
 
 
-def registrar(sb, empresa_id: str, leituras: Dict[str, bool], rodada: dict, sites: Optional[List[str]] = None) -> dict:
+def processos_com_falha(sb, empresa_id: str) -> List[str]:
+    """Processos em acompanhamento cuja última leitura falhou. A rotina segue com os outros e termina bem, então só o banco conta isto."""
+    r = sb.table("processos_acompanhados").select("orgao, processo, falha").eq("empresa_id", empresa_id).eq("estado", "acompanhando").execute().data or []
+    return sorted(f"{x['orgao']} {x['processo']}" for x in r if x.get("falha"))
+
+
+def registrar(sb, empresa_id: str, leituras: Dict[str, bool], rodada: dict, sites: Optional[List[str]] = None, processos: Optional[List[str]] = None) -> dict:
     agora = datetime.now(timezone.utc).isoformat()
     leituras = dict(leituras)
     if sites is not None:
         leituras["complementares"] = not sites
+    if processos:
+        leituras["processos-acompanhados"] = False
     feito = {"abertos": [], "repetidos": [], "encerrados": []}
     for leitura, certo in sorted(leituras.items()):
         alvo = f"rodada:{leitura}"
@@ -67,6 +77,8 @@ def registrar(sb, empresa_id: str, leituras: Dict[str, bool], rodada: dict, site
                 feito["encerrados"].append(leitura)
             continue
         nome = NOMES.get(leitura, leitura) + (f": {', '.join(sites)}" if leitura == "complementares" and sites else "")
+        if leitura == "processos-acompanhados" and processos:
+            nome += f": {', '.join(processos[:3])}" + (f" e mais {len(processos) - 3}" if len(processos) > 3 else "")
         dados = {"resumo": nome, "detalhe": rodada, "visto_em": agora, "gravidade": "aviso" if leitura == "complementares" else "alta"}
         if aberto:
             if (aberto[0].get("detalhe") or {}).get("rodada") == rodada["rodada"]:   # repetir a conferência da mesma rodada não soma
@@ -96,7 +108,8 @@ def main() -> int:
     sb = create_client(os.environ["SUPABASE_URL"], os.environ["SUPABASE_SERVICE_ROLE_KEY"])
     leituras = resultados(jobs, os.environ["RADAR_EMPRESA_NOME"])
     rodada = {"rodada": f"{run}.{execucao['run_attempt']}", "inicio": execucao["run_started_at"], "link": execucao["html_url"]}
-    feito = registrar(sb, empresa_id, leituras, rodada, complementares(sb, empresa_id, execucao["run_started_at"]))
+    feito = registrar(sb, empresa_id, leituras, rodada, complementares(sb, empresa_id, execucao["run_started_at"]),
+                      processos_com_falha(sb, empresa_id) if "processos-acompanhados" in leituras else None)
     print("[avisos] " + "; ".join(f"{k}: {', '.join(v) or 'nenhum'}" for k, v in feito.items()))
     return 0
 
