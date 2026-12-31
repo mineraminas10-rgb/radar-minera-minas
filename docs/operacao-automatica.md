@@ -74,4 +74,5 @@ Comunicado de acidente que informa impacto ambiental, sem causa nem vínculo min
 - **Entra só se tudo valer:** impacto da lista da carteira; nenhum outro produto declarado; causa dita desconhecida ou não informada; modalidade fora de transporte; e o mínimo de indícios (`indicios_minimos`, nunca zero).
 - **Indícios:** efeito de interesse, termo do setor, município da lista ou processo da ANM já guardado no Radar para o município. Indício não é vínculo.
 - **Sem ponto:** nota zero, sem gravidade e sem vínculo. Segue fora da IA paga e da produção automática (`sem_vinculo_minerario`) até uma pessoa confirmar.
-- **Modos:** `previa` mantém o descarte e escreve no motivo o que faria; `ligada` encaminha; `desligada` não avalia. Vale só para comunicado novo.
+- **Qualidade:** cada indício aparece como forte, médio ou fraco, na ordem do mais consistente (`qualidade`, na carteira). Serve à homologação: hoje só a quantidade decide.
+- **Modos:** `previa` mantém o descarte e escreve no motivo o que faria (na Fila, status "Descartado com aviso de regra em prévia"); `ligada` encaminha; `desligada` não avalia. Vale só para comunicado novo.

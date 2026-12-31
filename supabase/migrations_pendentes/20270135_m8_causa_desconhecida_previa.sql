@@ -14,6 +14,12 @@ begin
     to_jsonb((v_t || jsonb_build_object('causa_desconhecida', $cfg${
   "modo": "previa",
   "indicios_minimos": 1,
+  "qualidade": {
+    "termo": "forte",
+    "municipio": "medio",
+    "anm": "medio",
+    "efeito": "fraco"
+  },
   "consultar_processos_anm": true,
   "aceita_causa_nao_informada": true,
   "impactos": [

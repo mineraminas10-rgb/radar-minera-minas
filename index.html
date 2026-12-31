@@ -397,7 +397,7 @@
         <div class="filterField"><label>Status editorial</label><select id="fStatus">
           <option value="">Todos</option><option value="novo">Novo</option><option value="em_apuracao">Em apuração</option>
           <option value="pronto_para_publicar">Pronto p/ publicar</option><option value="publicado">Publicado</option>
-          <option value="arquivado">Arquivado</option><option value="descartado">Descartado</option>
+          <option value="arquivado">Arquivado</option><option value="descartado">Descartado</option><option value="descartado_previa">Descartado com aviso de regra em prévia</option>
           <option value="rascunho">Rascunho</option><option value="pendente">Pendente</option>
           <option value="liberado_para_pre_release">Liberado p/ pré-release</option>
         </select></div>
@@ -1454,9 +1454,14 @@ function ordemCasoPrioritario(e){
   const m = String((e && e.status_enriquecimento) || '').match(/^Caso prioritário (\d+):/);
   return m && e.status_editorial === 'em_apuracao' ? Number(m[1]) : 0;
 }
+// Descarte que uma regra ainda em prévia teria mandado para apuração (triagem do M8): separado do motivo, para a revisão achar.
+function avisoDePrevia(e){
+  const m = e.status_editorial === 'descartado' && String(e.status_enriquecimento || '').match(/ Prévia: (.+)$/s);
+  return m ? m[1].trim() : '';
+}
 // Por que o fato saiu da fila (ou o que falta apurar), em linguagem comum. Só mostra o que já está gravado no evento.
 function motivoSaidaDaFila(e){
-  const st = String(e.status_editorial || ''), bruto = String(e.status_enriquecimento || '').trim(), decisao = String(e.justificativa_editorial || '').trim();
+  const st = String(e.status_editorial || ''), bruto = String(e.status_enriquecimento || '').replace(/ Prévia: .+$/s, '').trim(), decisao = String(e.justificativa_editorial || '').trim();
   if(ordemCasoPrioritario(e)) return { rotulo:'Caso prioritário', texto: bruto.replace(/^[^:]*:/, '').trim() };
   if(st === 'em_apuracao' && bruto.startsWith('A apurar:')) return { rotulo:'A apurar', texto: bruto.slice(9).trim() };
   if(st !== 'arquivado' && st !== 'descartado') return null;
@@ -1880,7 +1885,8 @@ function passaFiltro(item){
 
   if(empresa && chaveNome(e.empresa) !== empresa) return false;
   if(municipio && !municipiosDe(e).some(m => chaveNome(m) === municipio)) return false;
-  if(statusEscolhido && e.status_editorial !== statusEscolhido) return false;
+  if(statusEscolhido === 'descartado_previa'){ if(!avisoDePrevia(e)) return false; }
+  else if(statusEscolhido && e.status_editorial !== statusEscolhido) return false;
   if(prioridade && item.prioridadeEditorial.codigo !== prioridade) return false;
 
   const score = item.score == null ? null : Number(item.score);
@@ -2173,6 +2179,7 @@ function cardHTML(item){
     ${sit.codigo==='SCORE_BAIXO_COM_GATILHO_FORTE' ? `<div class="avisoFila gatilho">Score abaixo do corte prioritário; caso mantido na fila para análise.</div>` : ''}
     ${sit.codigo==='PENDENTE_DE_SCORE' ? `<div class="avisoFila pendente">PENDENTE_DE_SCORE · sem score registrado; permanece na fila aguardando análise.</div>` : ''}
     ${motivoSaidaDaFila(e) ? `<div class="avisoFila pendente"><strong>${esc(motivoSaidaDaFila(e).rotulo)}:</strong> ${esc(motivoSaidaDaFila(e).texto)}</div>` : ''}
+    ${avisoDePrevia(e) ? `<div class="avisoFila gatilho"><strong>Regra em prévia:</strong> ${esc(avisoDePrevia(e))} O caso continua descartado.</div>` : ''}
     ${reavaliacoesPosIa[e.id] ? `<div class="avisoFila pendente">IA assistida concluída · ${esc(estadoPosIa(reavaliacoesPosIa[e.id]))}</div>` : ''}
     ${iaAnalisados[e.id] && !dec.score_decisorio ? `<div class="avisoFila pendente">IA assistida concluída não homologa o score. A relevância depende de evidência validada e da régua versionada da carteira.</div>` : ''}
     ${dec.score_valor === 0 && !dec.score_decisorio ? `<div class="sub">Zero preliminar: relevância ainda não demonstrada; não é descarte comprovado.</div>` : ''}

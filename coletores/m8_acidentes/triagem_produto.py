@@ -73,6 +73,8 @@ _TEXTOS = {
 
 MODOS_CAUSA = ("desligada", "previa", "ligada")
 SIMNAO_CAUSA = ("consultar_processos_anm", "aceita_causa_nao_informada")
+QUALIDADES = ("forte", "medio", "fraco")          # aparece no aviso para a homologação; não decide sozinha e não dá ponto
+INDICIOS_CAUSA = ("termo", "municipio", "anm", "efeito")
 LISTAS_CAUSA = ("impactos", "palavras_causa", "causas_conhecidas", "modalidades_fora", "efeitos_de_interesse", "termos_de_interesse", "municipios_de_interesse")
 
 
@@ -80,12 +82,15 @@ def _carregar_causa(dados: Any) -> Optional[dict]:
     if dados is None:
         return None
     nome = f"{CHAVE}.causa_desconhecida"
-    if not isinstance(dados, Mapping) or set(dados) != {"modo", "indicios_minimos", *SIMNAO_CAUSA, *LISTAS_CAUSA}:
-        raise ErroTriagem(f"{nome}: precisa ter exatamente modo, indicios_minimos, {', '.join(SIMNAO_CAUSA + LISTAS_CAUSA)}")
+    if not isinstance(dados, Mapping) or set(dados) != {"modo", "indicios_minimos", "qualidade", *SIMNAO_CAUSA, *LISTAS_CAUSA}:
+        raise ErroTriagem(f"{nome}: precisa ter exatamente modo, indicios_minimos, qualidade, {', '.join(SIMNAO_CAUSA + LISTAS_CAUSA)}")
     if dados["modo"] not in MODOS_CAUSA:
         raise ErroTriagem(f"{nome}.modo: só {', '.join(MODOS_CAUSA)}")
     if isinstance(dados["indicios_minimos"], bool) or not isinstance(dados["indicios_minimos"], int) or not 1 <= dados["indicios_minimos"] <= 4:
         raise ErroTriagem(f"{nome}.indicios_minimos: inteiro de 1 a 4")   # zero mandaria todo acidente para a fila
+    q = dados["qualidade"]
+    if not isinstance(q, Mapping) or set(q) != set(INDICIOS_CAUSA) or any(v not in QUALIDADES for v in q.values()):
+        raise ErroTriagem(f"{nome}.qualidade: {', '.join(INDICIOS_CAUSA)}, cada um com {', '.join(QUALIDADES)}")
     for k in SIMNAO_CAUSA:
         if not isinstance(dados[k], bool):
             raise ErroTriagem(f"{nome}.{k}: verdadeiro ou falso")
@@ -204,17 +209,20 @@ def _indicios_causa(cfg: Mapping[str, Any], campos: Mapping[str, Any], municipio
     achados = []
     efeito = _achar(" . ".join((modalidade, produto, local)), cfg["efeitos_de_interesse"], ignorar_negados=True)
     if efeito:
-        achados.append(f"efeito: {efeito}")
+        achados.append(("efeito", f"efeito: {efeito}"))
     termo = _achar(local, cfg["termos_de_interesse"], ignorar_negados=True)
     if termo:
-        achados.append(f"termo do setor: {termo}")
+        achados.append(("termo", f"termo do setor no comunicado: {termo}"))
     if municipio and normalizar(municipio) in {normalizar(m) for m in cfg["municipios_de_interesse"]}:
-        achados.append(f"município da lista da carteira: {municipio}")
+        achados.append(("municipio", f"município da lista da carteira: {municipio}"))
     if municipio and cfg["consultar_processos_anm"] and processos_anm:
         n = processos_anm(municipio)
         if n:
-            achados.append(f"{n} processo(s) da ANM no município já guardado(s) no Radar")
-    return impacto, tuple(achados) if len(achados) >= cfg["indicios_minimos"] else ()
+            achados.append(("anm", f"{n} processo(s) da ANM no município já guardado(s) no Radar"))
+    if len(achados) < cfg["indicios_minimos"]:
+        return impacto, ()
+    achados.sort(key=lambda a: QUALIDADES.index(cfg["qualidade"][a[0]]))      # o mais consistente primeiro
+    return impacto, tuple(f"{texto} (indício {cfg['qualidade'][tipo].replace('medio', 'médio')})" for tipo, texto in achados)
 
 
 def decidir(parametros: Mapping[str, Any], campos: Mapping[str, Any], texto: str, municipio: Optional[str] = None,

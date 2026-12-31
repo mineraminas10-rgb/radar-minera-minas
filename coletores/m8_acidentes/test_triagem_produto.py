@@ -58,7 +58,7 @@ ATALEIA = ("Conforme relatado ao NEA, a Polícia Militar de Meio Ambiente atende
 
 def com_causa(modo, **extra):
     return {**PARAMETROS, "causa_desconhecida": {
-        "modo": modo, "indicios_minimos": 1, "consultar_processos_anm": True, "aceita_causa_nao_informada": True,
+        "modo": modo, "indicios_minimos": 1, "qualidade": {"termo": "forte", "municipio": "medio", "anm": "medio", "efeito": "fraco"}, "consultar_processos_anm": True, "aceita_causa_nao_informada": True,
         "causas_conhecidas": ["esgoto", "causa foi identificada"], "impactos": ["mortandade de peixes", "peixes mortos"],
         "palavras_causa": ["causa", "causas", "origem", "origens"], "modalidades_fora": ["transporte", "acidente rodoviário"],
         "efeitos_de_interesse": ["mortandade de peixes"], "termos_de_interesse": ["lama", "turbidez"], "municipios_de_interesse": [], **extra}}
@@ -91,7 +91,7 @@ class TestCausaDesconhecida(unittest.TestCase):
         self.assertTrue(self.ver(ATALEIA, aceita_causa_nao_informada=False).encaminhar)
         self.assertFalse(self.ver(ATALEIA, indicios_minimos=2).encaminhar)
         self.assertTrue(self.ver(ATALEIA, indicios_minimos=2, municipios_de_interesse=["Ataleia"]).encaminhar)
-        for ruim in ({"modo": "sim"}, {"indicios_minimos": 0}, {"impactos": []}, {"impactos": "peixes"}, {"sobra": 1}, {"consultar_processos_anm": "sim"}):
+        for ruim in ({"modo": "sim"}, {"indicios_minimos": 0}, {"impactos": []}, {"impactos": "peixes"}, {"sobra": 1}, {"qualidade": {}}, {"qualidade": {"termo": "ótimo", "municipio": "medio", "anm": "medio", "efeito": "fraco"}}, {"consultar_processos_anm": "sim"}):
             with self.assertRaises(t.ErroTriagem, msg=str(ruim)):
                 t.carregar(config({**PARAMETROS, "causa_desconhecida": {**com_causa("ligada")["causa_desconhecida"], **ruim}}))
 
@@ -117,6 +117,9 @@ class TestPropostaDaCarteira(unittest.TestCase):
             d = ver(texto, "Mortandade de peixes", "Mortandade de peixes", mun, n)
             self.assertTrue(d.encaminhar, mun)
             self.assertEqual(len(d.indicios), 2 if n else 1, d.indicios)
+            self.assertTrue(d.indicios[0].endswith("(indício médio)" if n else "(indício fraco)"), d.indicios)
+        d = ver("Peixes mortos e lama no rio, de origem desconhecida.", "--", "Mortandade de peixes", "Ataléia", 0)
+        self.assertIn("(indício forte)", d.indicios[0])
         self.assertFalse(ver("Veículo tanque transportando combustíveis incendiou-se, não sendo identificado vazamento.",
                              "Gasolina, etanol e diesel", "Transporte rodoviário", "Belo Oriente", 3).encaminhar)
 
