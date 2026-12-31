@@ -79,6 +79,10 @@ class TestGravacao(unittest.TestCase):
         self.assertEqual({t for t, _, _ in sb.alteradas}, {"execucoes"})      # nenhum fato existente foi alterado
         self.assertEqual(sb.linhas("event_scores"), [])
 
+    def test_banco_de_teste_recusa_modulo_que_o_banco_real_nao_tem(self):
+        with self.assertRaisesRegex(RuntimeError, "22P02"):
+            banco().table("events").insert({"id_evento": "x", "empresa_id": E1, "modulo": "ACOMPANHAMENTO"}).execute()
+
     def test_falha_aparece_na_execucao(self):
         sb = banco()
         t = cp.executar(sb, self.cfg, E1, "homologacao", [], ["ANM: fora do ar"])

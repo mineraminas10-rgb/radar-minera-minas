@@ -38,7 +38,7 @@ import novidades  # noqa: E402
 from dados_pessoais import sem_cpf  # noqa: E402
 
 ARQUIVO = os.path.join(cartas_config.DIR_AJUSTES, "casos-prioritarios.json")
-MODULO, CAMPO = "ACOMPANHAMENTO_casos_prioritarios", "novidade_caso_prioritario"
+CAMPO = "novidade_caso_prioritario"
 MARCA = "Caso prioritário"      # o painel reconhece "Caso prioritário N:" e põe o fato no topo da fila
 SIGMINE = "https://geo.anm.gov.br/arcgis/rest/services/SIGMINE/dados_anm/MapServer/0/query"
 SEMAD = "https://sistemas.meioambiente.mg.gov.br/licenciamento/site/"
@@ -342,7 +342,7 @@ def gravar(sb, caso: dict, grupo: List[Achado], execucao_id: str, empresa_id: st
         event_id = existe[0]["id"]
     else:
         event_id = sb.table("events").insert({
-            "id_evento": ident, "modulo": MODULO, "execucao_criacao_id": execucao_id, "empresa_id": empresa_id, "carteira_id": carteira_id,
+            "id_evento": ident, "execucao_criacao_id": execucao_id, "empresa_id": empresa_id, "carteira_id": carteira_id,
             "titulo_fato": titulo(caso, grupo), "empresa": a.quem or caso.get("empresa"), "municipio": a.onde or caso.get("municipio"), "processo": processo,
             "tipo_evento": "novidade_caso_prioritario", "data_evento": a.data, "url_oficial": a.url, "status_editorial": "em_apuracao",
             "revisao_humana": "Pendente", "status_enriquecimento": f"{MARCA} {caso['ordem']}: {caso['contexto']}" if "ordem" in caso else f"A apurar: {caso['contexto']}"}).execute().data[0]["id"]
