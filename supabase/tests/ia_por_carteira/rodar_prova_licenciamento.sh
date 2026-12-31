@@ -32,10 +32,21 @@ C="$MIG/20270134_cinco_situacoes_do_impacto"
 foto "$TMP/antes_c.sql"; $P -f "$C.sql"; $P -f "$C.sql"; $P -f "${C}_rollback.sql"; foto "$TMP/volta_c.sql"
 diff "$TMP/antes_c.sql" "$TMP/volta_c.sql" && echo "OK: 20270134 aplicada duas vezes e, depois do rollback, esquema idêntico" || { echo "FALHA: rollback de 20270134 deixou diferença"; exit 1; }
 $P -f "$C.sql"
+# a regra editorial por carteira é de 20270124; aqui entram só a tabela e as funções que a prioridade de apuração usa
+R="$MIG/20270124_regras_editoriais.sql"
+{ sed -n '/^create table if not exists public.regras_editoriais_carteira/,/^);/p' "$R"; for f in editorial_agora editorial_config_erro editorial_regra; do sed -n "/^create or replace function app_private.$f(/,/\$f\$;/p" "$R"; done; sed -n '/^create or replace function public.regras_editoriais_salvar/,/^end \$f\$;/p' "$R"; } > "$TMP/editorial.sql"; $P -f "$TMP/editorial.sql"
+$P -c "insert into public.regras_editoriais_carteira (empresa_id, carteira_id, versao, modo, config) values ('4a8f5089-7662-4b38-a07b-907b76428a88', '3e5f6f8a-6a73-4404-8188-aaf21331b5aa', 1, 'previa', '{\"exclusividade\": {\"sem_diferencial\": \"baixar_um_nivel\", \"busca_vale_dias\": 7}, \"situacao\": {\"dias\": 7, \"movimentacao_recente_dias\": 15, \"prazo_relevante_dias\": 30, \"dias_sensivel\": {\"CRITICO\": 1, \"ALTA\": 2, \"demais\": 3}}}');"
+A="$MIG/20270136_prioridade_de_apuracao"
+foto "$TMP/antes_a.sql"; $P -c "create table public.zz_cfg as select * from public.regras_editoriais_carteira"; $P -f "$A.sql"; $P -f "$A.sql"; $P -f "${A}_rollback.sql"
+[ "$($P -At -c "select count(*) from ((table public.zz_cfg except table public.regras_editoriais_carteira) union all (table public.regras_editoriais_carteira except table public.zz_cfg)) z")" = 0 ] || { echo "FALHA: rollback de 20270136 mudou a configuração"; exit 1; }
+$P -c "drop table public.zz_cfg"; foto "$TMP/volta_a.sql"
+diff "$TMP/antes_a.sql" "$TMP/volta_a.sql" && echo "OK: 20270136 aplicada duas vezes e, depois do rollback, esquema e configuração idênticos" || { echo "FALHA: rollback de 20270136 deixou diferença"; exit 1; }
+$P -f "$A.sql"
 python3 "$HERE/paridade_licenciamento.py" > "$TMP/regras.sql"; $P -f "$TMP/regras.sql"
-$P -o /dev/null -v ON_ERROR_STOP=0 -v lic=3bc3debb-3fb2-5ea9-a198-255acb0dcd28 -v aud=d1bbcf6e-1fcf-5d59-a396-6bb42f9ae8ba -f "$HERE/80_prova_licenciamento_testes.sql" -f "$HERE/81_prova_sugerida_testes.sql" -f "$HERE/82_cinco_situacoes_testes.sql" 2> "$TMP/erros.txt" || true
+$P -o /dev/null -v ON_ERROR_STOP=0 -v lic=3bc3debb-3fb2-5ea9-a198-255acb0dcd28 -v aud=d1bbcf6e-1fcf-5d59-a396-6bb42f9ae8ba -f "$HERE/80_prova_licenciamento_testes.sql" -f "$HERE/81_prova_sugerida_testes.sql" -f "$HERE/82_cinco_situacoes_testes.sql" -f "$HERE/83_prioridade_apuracao_testes.sql" 2> "$TMP/erros.txt" || true
 $P -At -F ' | ' -c "select case when ok then 'ok   ' else 'FALHA' end, nome, case when ok then '' else left(coalesce(detalhe,''), 700) end from t.res order by n"
 grep "ERROR" "$TMP/erros.txt" && { echo "HÁ ERRO DE SQL"; exit 1; } || true
+$P -f "${A}_rollback.sql"; echo "OK: rollback de 20270136 roda com marcações e configuração salva"
 if $P -f "${C}_rollback.sql" 2>"$TMP/rc"; then echo "FALHA: rollback de 20270134 rodou com alegação marcada"; exit 1; else grep -q rollback_recusado "$TMP/rc" && echo "OK: rollback de 20270134 recusado com alegação marcada"; fi
 if $P -f "${S}_rollback.sql" 2>"$TMP/rs"; then echo "FALHA: rollback de 20270131 rodou com previsão marcada"; exit 1; else grep -q rollback_recusado "$TMP/rs" && echo "OK: rollback de 20270131 recusado com previsão marcada"; fi
 if $P -f "${NOVA}_rollback.sql" 2>"$TMP/rb"; then echo "FALHA: rollback apagou marcação"; exit 1; else grep -q rollback_recusado "$TMP/rb" && echo "OK: rollback recusado com marcação registrada"; fi

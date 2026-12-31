@@ -127,3 +127,42 @@ def test_cinco_situacoes_quando_o_banco_aceita():
         preencher(pg, "Moradores alegam contaminação do córrego", "alegacao"); pg.wait_for_selector("[data-retirar]")
         assert "Alegação sem comprovação" in texto(pg) and "zero, a apurar" in texto(pg)
         br.close()
+
+
+PRI = {"modo": "previa", "versao": 3, "nivel": "alta", "confirmada": False, "situacao": "sinalizada", "classificados": 1, "sem_classificacao": 2, "itens": [
+    {"tipo": "previsao", "origem": "sugerido", "documento_id": "d1", "pagina": "p. 43", "trecho": "Prevista a supressão de 0,9 ha <img src=x>", "a_confirmar": True,
+     "motivos": [{"nome": "remocao", "rotulo": "remoção de famílias", "nivel": "alta", "termos": ["reassentamento"]}],
+     "supressao": {"hectares": 0.9, "percentual": None, "sensibilidade": ["mata atlântica"], "social": [], "acumulado": [], "contexto": [], "contam": 1, "sinaliza": False}}]}
+
+
+def abre_com_prioridade(pg, pri):
+    tela(pg, sugestoes=SUG)
+    pg.evaluate("p => { const r = sb.rpc; sb.rpc = async (n, a) => { const x = await r(n, a); if (n === 'licenciamento_prova_abrir') x.data.prioridade_apuracao = p; return x; }; }", pri)
+    pg.click("details.provaLic summary"); pg.wait_for_selector(".provaLic form")
+
+
+def test_prioridade_de_apuracao_separada_da_nota_e_da_fila():
+    with sync_playwright() as p:
+        br, pg = abrir(p); abre_com_prioridade(pg, PRI)
+        t = pg.text_content(".provaLicPri")
+        assert "Prioridade de apuração: alta, a confirmar" in t and "remoção de famílias (alta)" in t and "Parecer de 19/11/2026, p. 43" in t
+        assert "0,9 ha; sensibilidade ambiental (mata atlântica)" in t and "A apurar: proporção, impacto social, efeito acumulado, contexto da decisão" in t
+        assert "2 trechos guardados ficaram sem classificação" in t and "Não muda a nota, a prioridade A a D nem a ordem da fila" in t and "É uma prévia" in t
+        assert "zero, a apurar" in pg.text_content(".provaLicNota") and pg.locator(".provaLic img").count() == 0
+        if os.environ.get("FOTO_PRI"):
+            pg.locator("details.provaLic").screenshot(path=os.environ["FOTO_PRI"])
+        for sit, frase in (("sem_motivo", "sem motivo encontrado"), ("evidencia_insuficiente", "evidência insuficiente")):
+            abre_com_prioridade(pg, {**PRI, "nivel": None, "situacao": sit, "itens": [], "modo": "ligada"})
+            t = pg.text_content(".provaLicPri"); assert frase in t and "não quer dizer que o caso é irrelevante" in t and "baixa" not in t and "prévia" not in t
+        br.close()
+
+
+def test_prioridade_desligada_ou_nao_instalada_nao_aparece():
+    with sync_playwright() as p:
+        br, pg = abrir(p)
+        for pri in (None, "ausente"):
+            tela(pg, sugestoes=SUG) if pri else abre_com_prioridade(pg, None)
+            if pri:
+                pg.click("details.provaLic summary"); pg.wait_for_selector(".provaLic form")
+            assert pg.locator(".provaLicPri").count() == 0
+        br.close()
