@@ -190,16 +190,16 @@ def test_autuacao_sem_dano_deixa_a_situacao_em_branco_com_o_motivo():
 
 
 CONF = {"modo": "previa", "antecedente_dias": 365, "desde": None, "evidencias": [
-    {"id": "e1", "documento_id": "d1", "pagina": "p. 133", "trecho": "Constatou-se <img src=x> a supressão em 2019", "prova_nexo": True, "data": "2019-12-31", "antigo": True},
-    {"id": "e3", "documento_id": "d2", "pagina": "p. 2", "trecho": "Licença corretiva de 2026", "prova_nexo": True, "data": "2026-12-31", "antigo": False},
-    {"id": "e4", "documento_id": "d1", "pagina": "p. 9", "trecho": "Trecho de estudo da empresa", "prova_nexo": False, "data": None, "antigo": False}]}
+    {"id": "e1", "documento_id": "d1", "pagina": "p. 133", "trecho": "Constatou-se <img src=x> a supressão em 2019", "prova_nexo": True, "data": {"ocorrencia": "2019-12-31", "publicacao": None, "situacao": "historico", "documento": None}},
+    {"id": "e3", "documento_id": "d2", "pagina": "p. 2", "trecho": "Licença corretiva de 2026", "prova_nexo": True, "data": {"ocorrencia": "2026-12-20", "publicacao": None, "situacao": "atual", "documento": None}},
+    {"id": "e4", "documento_id": "d1", "pagina": "p. 9", "trecho": "Trecho de estudo da empresa", "prova_nexo": False, "data": {"ocorrencia": None, "publicacao": "2026-11-05", "situacao": "so_publicacao", "documento": None}}]}
 
 
 def abre_com_conferencia(pg, conf=CONF, urgencia=None):
     tela(pg, sugestoes=SUG)
     pg.evaluate("""([c, u]) => { const r = sb.rpc; window.__marcas.push({ id: 'm1', documento_id: 'd1', evidencia_id: 'e1', pagina: 'p. 133', trecho: 'Constatou-se a supressão em 2019', ocorrencia: 'constatado', do_empreendimento: 'sim', novidade: true, tipo: 'ambiental', grau: 'relevante', conferencia: null, nexo_evidencia_id: null, consequencia: null, desdobramento_evidencia_id: null });
       sb.rpc = async (n, a) => { if (n === 'licenciamento_prova_conferir') { window.__rpc.push({ nome: n, args: a }); if (a.p_nexo_evidencia_id === 'e3') return { data: null, error: { message: 'recusado pelo banco' } };
-          Object.assign(window.__marcas[0], { conferencia: a.p_conferencia, nexo_evidencia_id: a.p_nexo_evidencia_id, consequencia: a.p_consequencia }); return { data: { id: 'm1', nota: { gravada: false, motivo: 'a conferência está em prévia' } }, error: null }; }
+          Object.assign(window.__marcas[0], { conferencia: a.p_conferencia, nexo_evidencia_id: a.p_nexo_evidencia_id, nexo_fundamento: a.p_nexo_fundamento, consequencia: a.p_consequencia, desdobramento_evidencia_id: a.p_desdobramento_evidencia_id, desdobramento_data: a.p_desdobramento_data, desdobramento_data_origem: a.p_desdobramento_data_origem }); return { data: { id: 'm1', nota: { gravada: false, motivo: 'a conferência está em prévia' } }, error: null }; }
         const x = await r(n, a); if (n === 'licenciamento_prova_abrir') { const m = window.__marcas[0]; x.data.conferencia = c; x.data.urgencia = u;
           x.data.nota.retidas = [{ marcacao: 'm1', motivos: [...(m.conferencia === 'conferida' ? [] : ['conferencia_pendente']), ...(m.nexo_evidencia_id ? [] : ['sem_nexo']), 'antecedente'] }]; } return x; }; }""", [conf, urgencia])
     pg.click("details.provaLic summary"); pg.wait_for_selector("form[data-conferir]", state="attached")
@@ -208,14 +208,22 @@ def abre_com_conferencia(pg, conf=CONF, urgencia=None):
 def test_conferencia_mostra_o_que_falta_e_envia_a_resposta():
     with sync_playwright() as p:
         br, pg = abrir(p); abre_com_conferencia(pg); t = texto(pg)
-        assert "Conferência pendente" in t and "Na prévia, a nota não muda" in t and "falta o documento que liga o fato ao empreendimento" in t and "é um antecedente" in t and "não quer dizer que o fato é irrelevante" in t and "65 pontos" in t
+        assert "Conferência pendente" in t and "Na prévia, a nota não muda" in t and "falta confirmar, com fundamento, o que liga o fato ao empreendimento" in t and "Data do fato no trecho: fato histórico até 31/12/2019" in t and "é um antecedente" in t and "não quer dizer que o fato é irrelevante" in t and "65 pontos" in t
         assert pg.locator("[name=nexo] option").count() == 3 and pg.locator("[name=desdobramento] option").count() == 3 and pg.locator(".provaLic img").count() == 0   # estudo não prova o responsável; trecho antigo não prova desdobramento
         pg.click("form[data-conferir] >> xpath=.. >> summary"); pg.select_option("[name=conferencia]", "conferida"); pg.select_option("[name=nexo]", "e3"); pg.click("form[data-conferir] button")
+        assert pg.evaluate("window.__rpc.filter(x => x.nome === 'licenciamento_prova_conferir').length") == 0          # vínculo sem fundamento não sai da tela
+        assert "ocorreu em 20/12/2026" in t and "só traz a data de publicação, 05/11/2026" in t
+        pg.fill("[name=fundamento]", "O trecho cita a empresa e o processo dela <img src=x>"); pg.click("form[data-conferir] button")
         pg.wait_for_function("document.querySelector('.provaLicAviso').textContent.includes('recusado pelo banco')")
-        pg.select_option("[name=nexo]", "e1"); pg.select_option("[name=consequencia]", "nao_comprovada"); pg.click("form[data-conferir] button")
+        pg.select_option("[name=nexo]", "e1"); pg.select_option("[name=consequencia]", "nao_comprovada")
+        assert pg.is_hidden("[name=dataFato]"); pg.select_option("[name=desdobramento]", "e3"); assert pg.is_hidden("[name=dataFato]")
+        pg.select_option("[name=desdobramento]", "e4"); assert pg.is_visible("[name=dataFato]")
+        antes = pg.evaluate("window.__rpc.length"); pg.click("form[data-conferir] button"); assert pg.evaluate("window.__rpc.length") == antes   # publicação não serve: pede a data
+        pg.fill("[name=dataFato]", "2026-12-01"); pg.fill("[name=dataOrigem]", "vistoria citada na p. 17"); pg.click("form[data-conferir] button")
         pg.wait_for_function("document.querySelector('.provaLicBody').textContent.includes('Documento conferido · consequência: ainda não comprovada')")
         env = pg.evaluate("window.__rpc.filter(x => x.nome === 'licenciamento_prova_conferir').at(-1).args")
-        assert env == {"p_marcacao_id": "m1", "p_conferencia": "conferida", "p_nexo_evidencia_id": "e1", "p_consequencia": "nao_comprovada", "p_desdobramento_evidencia_id": None} and "falta o documento que liga" not in texto(pg)
+        assert env == {"p_marcacao_id": "m1", "p_conferencia": "conferida", "p_nexo_evidencia_id": "e1", "p_nexo_fundamento": "O trecho cita a empresa e o processo dela <img src=x>", "p_consequencia": "nao_comprovada", "p_desdobramento_evidencia_id": "e4",
+                       "p_desdobramento_data": "2026-12-01", "p_desdobramento_data_origem": "vistoria citada na p. 17"} and "falta confirmar, com fundamento" not in texto(pg) and "Desdobramento em 01/12/2026 (data informada: vistoria citada na p. 17)" in texto(pg) and pg.locator(".provaLic img").count() == 0
         abre_com_conferencia(pg, {**CONF, "modo": "ligada"}); assert "Não pontua: o documento ainda não foi conferido" in texto(pg)
         br.close()
 

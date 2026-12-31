@@ -4,7 +4,7 @@ begin;
 do $do$
 begin
   if not md5((select prosrc from pg_proc where oid = 'app_private.licenciamento_calcular(uuid)'::regprocedure)) = any (array['6ae7641354e8b268678d6c250e57c7a3','0577dcb3a45b5b981b7633528d811060']) then raise exception 'a função licenciamento_calcular mudou: revise esta migração'; end if;
-  if not md5((select prosrc from pg_proc where oid = 'public.licenciamento_prova_abrir(uuid)'::regprocedure)) = any (array['47af2011366d1395b051d308473fa9f9','4bfaad87e7fd073771d4c611e8802cb1']) then raise exception 'a função licenciamento_prova_abrir mudou: revise esta migração'; end if;
+  if not md5((select prosrc from pg_proc where oid = 'public.licenciamento_prova_abrir(uuid)'::regprocedure)) = any (array['47af2011366d1395b051d308473fa9f9','ff5dcdee6fbceabf729923fce6854152']) then raise exception 'a função licenciamento_prova_abrir mudou: revise esta migração'; end if;
 end $do$;
 do $do$ begin
   if exists (select 1 from public.licenciamento_marcacoes where conferencia is not null) then raise exception 'rollback_recusado: já existe marcação conferida'; end if;
@@ -56,7 +56,7 @@ begin
 end $f$;
 
 drop trigger if exists trg_prova_impacto_config on public.regras_editoriais_carteira;
-drop function public.licenciamento_prova_conferir(uuid, text, uuid, text, uuid), app_private.prova_impacto_confere_config(), app_private.licenciamento_urgencia(uuid), app_private.licenciamento_retencao(uuid, jsonb), app_private.licenciamento_evidencias_do_caso(uuid, jsonb),
-  app_private.licenciamento_prova_nexo(text, text), app_private.licenciamento_trecho_antigo(text, jsonb), app_private.licenciamento_data_do_trecho(text), app_private.prova_impacto_config(uuid);
-alter table public.licenciamento_marcacoes drop column conferencia, drop column nexo_evidencia_id, drop column consequencia, drop column desdobramento_evidencia_id;
+drop function public.licenciamento_prova_conferir(uuid, text, uuid, text, text, uuid, date, text), app_private.prova_impacto_confere_config(), app_private.licenciamento_urgencia(uuid), app_private.licenciamento_retencao(uuid, jsonb), app_private.licenciamento_evidencias_do_caso(uuid, jsonb),
+  app_private.licenciamento_prova_nexo(text, text), app_private.licenciamento_situacao_da_data(text, jsonb), app_private.licenciamento_datas_do_trecho(text, date), app_private.licenciamento_maior_data(text, date), app_private.prova_impacto_config(uuid);
+alter table public.licenciamento_marcacoes drop column conferencia, drop column nexo_evidencia_id, drop column nexo_fundamento, drop column desdobramento_data, drop column desdobramento_data_origem, drop column consequencia, drop column desdobramento_evidencia_id;
 commit;
