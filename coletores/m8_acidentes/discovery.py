@@ -79,6 +79,8 @@ _RE_PROTOCOLO = re.compile(r"(\d{1,4})\s*/\s*(20\d{2})")
 _RE_PROTOCOLO_ARQUIVO = re.compile(r"(?<!\d)(\d{1,4})\s*_\s*(20\d{2})(?!\d)")
 _RE_TITULO = re.compile(r"^\s*Comunicado de Acidente\s*-\s*(?P<municipio>.+?)\s*/\s*(?P<uf>[A-Z]{2})"
                         r"(?:\s*-\s*(?P<data>\d{1,2}/\d{1,2}/\d{4}))?\s*$", re.IGNORECASE)
+# Desde 24/12/2026 a Semad também publica "Comunicado de Acidente Ambiental ocorrido em 25/12/2026, no município de Ataléia/MG".
+_RE_TITULO_FRASE = re.compile(r"\bno\s+munic[ií]pio\s+de\s+(?P<municipio>[^/\d]{2,60}?)\s*/\s*(?P<uf>[A-Z]{2})\s*\.?\s*$", re.IGNORECASE)
 _RE_ID_ARQUIVO = re.compile(r"view_file/(\d+)")
 _RE_CUR_ENTRY = re.compile(r"curEntry=(\d+)")
 
@@ -111,9 +113,13 @@ def extrair_protocolo_do_comunicado(texto: str, ano_esperado: int = None) -> Opt
 
 def interpretar_titulo(titulo: str) -> dict:
     """'Comunicado de Acidente - Caeté/MG - 04/10/2026' -> município, UF, data (texto cru). Título fora do
-    padrão devolve campos vazios (nunca chuta)."""
+    padrão devolve campos vazios (nunca chuta). Na frase corrida, a data é a da ocorrência, não a do cartão: não vira
+    `data` aqui (main._data_do_titulo já a lê do título)."""
     m = _RE_TITULO.match(titulo or "")
     if not m:
+        f = _RE_TITULO_FRASE.search(titulo or "")
+        if f:
+            return {"municipio": " ".join(f.group("municipio").split()), "uf": f.group("uf").upper(), "data": None}
         return {"municipio": None, "uf": None, "data": None}
     return {"municipio": m.group("municipio").strip(), "uf": m.group("uf").upper(), "data": m.group("data")}
 

@@ -72,6 +72,20 @@ class TestDescobertaContraHtmlReal(unittest.TestCase):
         t = discovery.interpretar_titulo("Comunicado de Acidente - São João Del Rei/MG - 11/09/2026")
         self.assertEqual((t["municipio"], t["uf"], t["data"]), ("São João Del Rei", "MG", "11/09/2026"))
 
+    def test_titulo_em_frase_corrida_traz_o_municipio(self):
+        for titulo, esperado in [
+            ("Comunicado de Acidente Ambiental ocorrido em 25/12/2026, no município de Ataléia/MG", "Ataléia"),
+            ("Prezados, bom dia! Segue Comunicado de Acidente Ambiental ocorrido em 28/12/2026, no município de Belo Oriente/MG", "Belo Oriente"),
+            ("Comunicado de acidente ambiental ocorrido em 23/12/2026 no município de Varginha/MG", "Varginha"),
+        ]:
+            t = discovery.interpretar_titulo(titulo)
+            self.assertEqual((t["municipio"], t["uf"], t["data"]), (esperado, "MG", None))
+
+    def test_frase_sem_uf_ou_com_mais_texto_nao_vira_municipio(self):
+        for titulo in ("Acidente no município de Varginha", "Acidente no município de Varginha/MG e em Três Pontas/MG",
+                       "Emergência ambiental Betim - 08012026", "Comunicado-de-Acidente-Belo-Horizonte/MG-14/11/2026"):
+            self.assertIsNone(discovery.interpretar_titulo(titulo)["municipio"], titulo)
+
     def test_comparacao_com_inventario_anterior(self):
         r = discovery.comparar_com_inventario_anterior(self.itens, {("204", 2026): self.itens[0].hash_linha})
         self.assertEqual((len(r["novos"]), len(r["identicos"]), len(r["alterados"])), (2, 1, 0))

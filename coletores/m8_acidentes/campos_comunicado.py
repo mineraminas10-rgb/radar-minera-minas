@@ -195,6 +195,16 @@ def extrair_campos(texto: Optional[str]) -> dict:
     return campos
 
 
+_RE_MUNICIPIO_UF = re.compile(r"^(?P<nome>[A-Za-zÀ-ÿ][A-Za-zÀ-ÿ'’ \-]{1,59}?)\s*/\s*(?P<uf>[A-Z]{2})$")
+
+
+def municipio_do_comunicado(texto: Optional[str]) -> Optional[str]:
+    """Nome do município no campo próprio do comunicado ("MUNICÍPIO: Ataléia/MG"). Só vale nome seguido da UF, como no
+    impresso; leitura suja, sem UF ou com mais de um município devolve None (nunca chuta)."""
+    m = _RE_MUNICIPIO_UF.match(_limpar(_segmentar(texto or "").get("municipio")) or "")
+    return " ".join(m.group("nome").split()) if m else None
+
+
 # colunas de m8_acidentes_detalhe que este módulo pode preencher (nenhuma é booleana de fato "confirmado")
 COLUNAS_DETALHE = ("modalidade", "local_descrito", "rodovia", "km", "data_hora_ocorrencia", "data_hora_comunicacao",
                    "atraso_comunicacao_minutos", "descricao_literal", "produto", "numero_onu", "classe_risco")

@@ -340,6 +340,9 @@ def processar_item(sb, execucao_id: str, source_id: str, item: discovery.ItemInv
         if conhecido and _texto_ja_registrado(sb, conhecido["id"], resultado_extracao.texto):
             return {**preservado, "protocolo": item.protocolo, "paginas_ocr": resultado_extracao.paginas_processadas or 0}
 
+    if not item.municipio:      # título fora do padrão: vale o campo MUNICÍPIO do próprio comunicado
+        item = replace(item, municipio=campos_comunicado.municipio_do_comunicado(resultado_extracao.texto))
+
     sig_vinculo = signals.extrair_signais_vinculo(resultado_extracao.texto, item.municipio or "")
     score_v, faixa_v, justificativa_v = scoring.score_vinculo(sig_vinculo)
 
