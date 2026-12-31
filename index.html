@@ -119,11 +119,11 @@
   .srcList{list-style:none;padding:0;margin:6px 0 0;font-size:12.5px;}
   .srcList li{padding:4px 0;border-bottom:1px solid var(--border);}
   .srcList a{color:var(--accent);}
-  .provaLic form{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px;margin-top:10px;align-items:end;}
-  .provaLic label{display:flex;flex-direction:column;gap:4px;min-width:0;}
-  .provaLic input,.provaLic select,.provaLic textarea{width:100%;min-width:0;box-sizing:border-box;padding:7px 8px;border:1px solid var(--border);border-radius:6px;background:var(--surface);color:var(--text);font:inherit;}
+  .provaLic form,.apurEd form{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px;margin-top:10px;align-items:end;}
+  .provaLic label,.apurEd label{display:flex;flex-direction:column;gap:4px;min-width:0;}
+  .provaLic input,.provaLic select,.provaLic textarea,.apurEd input:not([type=checkbox]),.apurEd select{width:100%;min-width:0;box-sizing:border-box;padding:7px 8px;border:1px solid var(--border);border-radius:6px;background:var(--surface);color:var(--text);font:inherit;}
   .provaLic label:has(textarea),.provaLic label:has([name=grau]){grid-column:1/-1;}
-  .provaLic form button{justify-self:start;}
+  .provaLic form button,.apurEd form button{justify-self:start;}
   .chkList{list-style:none;padding:0;margin:6px 0 0;font-size:12.5px;}
   .chkList li{padding:3px 0;display:flex;gap:8px;}
   .chkList .yes{color:var(--ok);} .chkList .no{color:var(--muted);}
@@ -2018,6 +2018,7 @@ function renderFila(op){
     chk.addEventListener('change', ()=> atualizarChecklist(chk));
   });
   wrap.querySelectorAll('details.provaLic').forEach(d=>{ d.addEventListener('toggle', ()=>{ if(d.open && !d.dataset.carregado) provaLicAbrir(d); }); });
+  wrap.querySelectorAll('details.apurEd').forEach(d=>{ d.addEventListener('toggle', ()=>{ if(d.open && !d.dataset.carregado) apurAbrir(d); }); });
   wrap.querySelectorAll('details.iaEvento').forEach(d=>{
     d.addEventListener('toggle', ()=>{ if(d.open) iaEventoCarregar(d); });
   });
@@ -2202,6 +2203,10 @@ function cardHTML(item){
     ${pode('todas_empresas') && ehLicenciamento(e) ? `<details class="provaLic" data-prova-lic="${esc(e.id)}">
       <summary>Prova do impacto (licenciamento)</summary>
       <div class="provaLicBody sub" style="margin-top:6px">Abra para carregar…</div>
+    </details>` : ''}
+    ${podeOperar ? `<details class="apurEd" data-apur="${esc(e.id)}">
+      <summary>Exclusividade e situação atual</summary>
+      <div class="apurEdBody sub" style="margin-top:6px">Abra para carregar…</div>
     </details>` : ''}
     <details>
       <summary>Checklist editorial — ${chkCount}/12 avaliadas, ${chkConfirmados} confirmadas</summary>
@@ -3376,6 +3381,56 @@ async function provaLicAbrir(det){
   f.addEventListener('submit', ev => { ev.preventDefault();
     chamar(f.querySelector('button'), 'licenciamento_prova_registrar', { p_event_id: id, p_documento_id: f.doc.value, p_pagina: f.pagina.value, p_trecho: f.trecho.value, p_ocorrencia: f.ocorrencia.value,
       p_do_empreendimento: f.empreendimento.value, p_novidade: f.novidade.value === 'sim', p_tipo: f.tipo.value, p_grau: f.grau.value }); });
+}
+
+// Exclusividade e situação atual: a pessoa registra a busca, o que já saiu, o que temos de próprio e a conferência do processo. As contas são do banco.
+const APUR = {
+  tipo: { situacao: 'Conferência do processo', busca_cobertura: 'Busca de publicações', cobertura: 'Matéria já publicada', diferencial: 'Diferencial nosso' },
+  natureza: { propria: 'Apuração própria do veículo', republicacao: 'Republicação de outro veículo', release: 'Release ou nota de empresa ou órgão' },
+  classe: { informacao_inedita: 'Informação inédita', angulo_proprio: 'Ângulo próprio', desdobramento: 'Desdobramento', consequencia_relevante: 'Consequência relevante' },
+  fonte: { autos: 'Consulta aos autos', documento_oficial: 'Documento oficial', noticia_institucional: 'Notícia do órgão (só sinaliza)', imprensa: 'Imprensa (só sinaliza)' },
+  vigencia: { vigente: 'Decisão em vigor', suspensa: 'Suspensa', alterada: 'Alterada', encerrada: 'Encerrada', nao_confirmada: 'Não deu para confirmar' },
+  simNao: { nao: 'Não', sim: 'Sim' } };
+const dataBR = d => d ? String(d).slice(0, 10).split('-').reverse().join('/') : '';
+const plural = (n, um, varios) => `${n} ${Number(n) === 1 ? um : varios}`;
+function apurResumo(d){
+  const i = d.ineditismo, s = d.situacao, p = d.prioridade, previa = d.modo === 'previa';
+  const cob = Number(i.veiculos_independentes) || Number(i.republicacoes) ? ` ${plural(i.veiculos_independentes, 'veículo independente', 'veículos independentes')}; ${plural(i.republicacoes, 'republicação ou release', 'republicações ou releases')}.` : '';
+  const sit = s.codigo === 'nao_se_aplica' ? 'o caso não tem processo informado.' : s.pendencia ? s.pendencia + '.' : `conferida; vale até ${new Date(s.vence_em).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo', dateStyle: 'short', timeStyle: 'short' })}.`;
+  return [['Relevância', d.relevancia.nota == null ? 'sem nota.' : `nota ${d.relevancia.nota}. A publicação por outros veículos não muda a nota.`], ['Ineditismo', i.texto + '.' + cob],
+    ['Prioridade', p.atual === p.com_a_regra ? `${p.atual}, sem mudança.` : `hoje ${p.atual}; com a regra ligada seria ${p.com_a_regra}.`], ['Situação atual', sit + (s.motivos.length ? ` Prazo menor por ${[...new Set(s.motivos)].join(' e ')}.` : '')]]
+    .map(([t, x]) => `<li><strong>${t}:</strong> ${esc(x)}</li>`).join('') + (previa ? '<li>É uma prévia: nada disso muda a fila nem impede a aprovação.</li>' : '');
+}
+async function apurAbrir(det, pronto){
+  const id = det.dataset.apur, box = det.querySelector('.apurEdBody'); det.dataset.carregado = '1'; if (!pronto) box.textContent = 'Carregando…';
+  const { data, error } = pronto ? { data: pronto } : await sb.rpc('apuracao_editorial_abrir', { p_event_id: id });
+  if (error) { det.dataset.carregado = ''; box.textContent = error.code === 'PGRST202' ? 'Estas regras ainda não foram instaladas no banco.' : error.message; return; }
+  if (data.modo === 'desligada') { box.textContent = 'A carteira deste caso não usa estas regras.'; return; }
+  const sel = (nome, rot, m) => `<label class="sub">${rot}<select name="${nome}" required>${nome === 'tipo' ? '' : '<option value="">Escolha</option>'}${Object.entries(m).map(([v, r]) => `<option value="${v}">${esc(r)}</option>`).join('')}</select></label>`;
+  const inp = (nome, rot, extra = '') => `<label class="sub">${rot}<input name="${nome}" ${extra}></label>`;
+  const url = r => /^https?:\/\//.test(r.url || '') ? ` <a href="${esc(r.url)}" target="_blank" rel="noopener">Abrir a fonte</a>` : '';
+  const detalhe = r => ({ situacao: `${r.dados.processo} · ${APUR.fonte[r.dados.fonte]} · ${APUR.vigencia[r.dados.vigencia]} · andamento de ${dataBR(r.data_ref)}${r.dados.prazo ? ' · prazo em ' + dataBR(r.dados.prazo) : ''}`,
+    cobertura: `${r.dados.veiculo} · ${APUR.natureza[r.dados.natureza]} · ${dataBR(r.data_ref)}`, diferencial: APUR.classe[r.dados.classe] })[r.tipo] || '';
+  box.innerHTML = `<ul role="status" class="srcList apurResumo">${apurResumo(data)}</ul>
+    ${data.registros.length ? `<ul class="srcList">${data.registros.map(r => `<li><strong>${esc(APUR.tipo[r.tipo])}</strong>, em ${dataBR(new Date(r.criada_em).toLocaleDateString('sv-SE', { timeZone: 'America/Sao_Paulo' }))}: ${esc(r.descricao)}${url(r)}<div class="sub">${esc(detalhe(r))}</div>
+      <button class="smallBtn" type="button" data-retirar="${esc(r.id)}">Retirar</button></li>`).join('')}</ul>` : ''}
+    <form>${sel('tipo', 'O que registrar', APUR.tipo)}<div class="apurCampos" style="display:contents"></div><button class="smallBtn" type="submit">Salvar registro</button></form>
+    <div class="apurAviso" role="alert"></div>`;
+  const f = box.querySelector('form'), campos = f.querySelector('.apurCampos'), aviso = box.querySelector('.apurAviso'), hoje = new Date().toLocaleDateString('sv-SE', { timeZone: 'America/Sao_Paulo' });
+  const provas = Object.fromEntries((data.evidencias || []).map(v => [v.id, [v.pagina, v.trecho].filter(Boolean).join(': ')]));
+  const FORM = {
+    situacao: () => inp('processo', 'Número do processo', 'required') + sel('fonte', 'Onde você conferiu', APUR.fonte) + inp('url', 'Link da consulta', 'type="url" required') + inp('data', 'Data do último andamento', `type="date" max="${hoje}" required`) + inp('descricao', 'Último andamento', 'required minlength="5" maxlength="500"')
+      + sel('vigencia', 'Situação comprovada', APUR.vigencia) + sel('provisoria', 'A decisão é provisória?', APUR.simNao) + sel('mudou', 'Mudou algo que o texto precisa refletir?', APUR.simNao) + inp('prazo', 'Próximo prazo, se houver', 'type="date"'),
+    busca_cobertura: () => inp('descricao', 'O que foi buscado e onde', 'required minlength="5" maxlength="500"'),
+    cobertura: () => inp('veiculo', 'Veículo', 'required maxlength="120"') + inp('url', 'Link', 'type="url" required') + inp('data', 'Data da publicação', `type="date" max="${hoje}" required`) + sel('natureza', 'Como o veículo publicou', APUR.natureza) + inp('descricao', 'Título ou resumo', 'required minlength="5" maxlength="500"'),
+    diferencial: () => Object.keys(provas).length ? sel('classe', 'Tipo de diferencial', APUR.classe) + sel('evidencia', 'Prova deste caso', provas) + inp('descricao', 'O que temos que os outros não têm', 'required minlength="5" maxlength="500"') : '<div>Este caso ainda não tem prova guardada para sustentar um diferencial.</div>' };
+  const montar = () => { campos.innerHTML = FORM[f.tipo.value](); f.querySelector('button').disabled = f.tipo.value === 'diferencial' && !Object.keys(provas).length; }; f.tipo.addEventListener('change', montar); montar();
+  const chamar = async (botao, nome, corpo) => { botao.disabled = true; aviso.textContent = 'Salvando…'; const r = await sb.rpc(nome, corpo);
+    if (r.error) { botao.disabled = false; aviso.textContent = 'Não foi salvo: ' + r.error.message; return; } await apurAbrir(det, r.data); };
+  box.querySelectorAll('[data-retirar]').forEach(b => b.addEventListener('click', () => chamar(b, 'apuracao_editorial_retirar', { p_id: b.dataset.retirar })));
+  f.addEventListener('submit', ev => { ev.preventDefault(); const v = n => f.elements[n] ? f.elements[n].value : undefined, dados = {};
+    ['processo', 'fonte', 'vigencia', 'prazo', 'veiculo', 'natureza', 'classe'].forEach(n => { if (v(n)) dados[n] = v(n); }); ['provisoria', 'mudou'].forEach(n => { if (v(n)) dados[n] = v(n) === 'sim'; });
+    chamar(f.querySelector('button'), 'apuracao_editorial_registrar', { p_event_id: id, p_tipo: v('tipo'), p_descricao: v('descricao'), p_url: v('url') || null, p_data: v('data') || null, p_dados: dados, p_evidencia_id: v('evidencia') || null }); });
 }
 
 // M7: a pessoa lê o PDF que o coletor já ligou ao evento e copia o que ele prova. O banco confere processo, data e origem; nada vai para a IA aqui.
