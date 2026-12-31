@@ -20,7 +20,7 @@ select t.chk('leitura: ' || w.txt, t.ler(w.doc, w.txt) = w.quer, t.ler(w.doc, w.
   ('certificado_de_licenca','Fica autorizada a supressão de 8,547 hectares','autorizado/ambiental'), ('parecer_tecnico','Haverá supressão de vegetação nativa na área','previsao/ambiental'),
   ('parecer_tecnico','Não foi constatada contaminação do córrego','negacao/ambiental'), ('parecer_tecnico','Foi constatada a supressão e há risco de novo dano','sinais_em_conflito/ambiental'),
   ('estudo_de_impacto_ambiental','Constatou-se em campo a supressão anterior de vegetação','estudo_da_empresa/ambiental'), ('parecer_tecnico','O empreendimento está localizado no município de Itabirito','sem_sinal'),
-  ('parecer_tecnico','Será feita consulta às comunidades sobre a vegetação','sem_sinal'),
+  ('relatorio_de_impacto_ambiental','Há risco de assoreamento do córrego','estudo_da_empresa/ambiental'), ('parecer_tecnico','Será feita consulta às comunidades sobre a vegetação','sem_sinal'),
   ('noticia_oficial','O acordo prevê pagamento por danos causados pelo deslizamento','sem_sinal'),
   ('parecer_tecnico','Verificou-se que a área diretamente afetada está na APA Sul','sem_sinal')) w(doc, txt, quer);
 -- marcar a sugestão reaproveita a evidência (o comando que grava vem antes do que confere, para a conferência enxergar o que foi gravado)
