@@ -3344,7 +3344,11 @@ const PROVA_LIC = {
   ocorrencia: { constatado: 'Impacto ocorrido', risco: 'Risco fundamentado', previsao: 'Previsão de impacto', autorizado: 'Autorização formal', alegacao: 'Alegação sem comprovação' },
   semSugestao: { sem_sinal: 'o trecho não traz sinal claro de impacto comprovado, risco ou previsão', sinais_em_conflito: 'o trecho traz mais de uma situação', negacao: 'o trecho nega o fato', autuacao_sem_dano: 'o trecho cita a autuação, mas não descreve o dano', estudo_da_empresa: 'estudo da empresa não comprova impacto nem fundamenta risco sozinho' },
   empreendimento: { sim: 'Sim', nao: 'Não', nao_sei: 'Não dá para saber' },
-  novidade: { sim: 'Sim', nao: 'Não' },
+  novidade: { sim: 'Sim', nao: 'Não, é antecedente' },
+  conferencia: { conferida: 'Documento conferido', pendente: 'Conferência pendente', fonte_inacessivel: 'Fonte inacessível' },
+  dataTrecho: { historico: 'fato histórico', atual: 'ocorreu', so_publicacao: 'só traz a data de publicação', desconhecida: 'data desconhecida' },
+  consequencia: { comprovada: 'Comprovada no documento', nao_comprovada: 'Ainda não comprovada' },
+  retencao: { conferencia_pendente: 'o documento ainda não foi conferido', fonte_inacessivel: 'a fonte está inacessível', sem_nexo: 'falta confirmar, com fundamento, o que liga o fato ao empreendimento', antecedente: 'é um antecedente, falta comprovar um desdobramento atual (isso não quer dizer que o fato é irrelevante)' },
   tipo: { ambiental: 'Ambiental', social: 'Social', economico: 'Econômico' },
   grau: { grave: 'Grave: morte, remoção de comunidade, rompimento, água contaminada', relevante: 'Relevante: supressão irregular, evacuação, vazamento, produção parada', moderado: 'Moderado: assoreamento, rachaduras em casas, demissões' } };
 function ehLicenciamento(e){ return ['M1_licenciamento','M5_audiencias_eia_rima'].includes(e.modulo) || ['licenca_ambiental_mineracao','licenca_pilha','audiencia_publica_licenciamento'].includes(e.tipo_evento); }
@@ -3369,6 +3373,31 @@ function provaLicPrioridade(a, nomeDocId){
       <div class="sub">“${esc(i.trecho)}” ${esc(nomeDocId(i.documento_id))}, ${esc(i.pagina)}. ${i.origem === 'sugerido' ? (i.tipo ? 'Tipo sugerido por regra, ainda sem resposta.' : 'É um sinal para apurar: não diz que houve dano nem risco.') : i.a_confirmar ? 'Falta confirmar se é deste empreendimento.' : 'Marcado por uma pessoa.'} ${esc(supressao(i.supressao))}</div></li>`).join('')}</ul>` : ''}${juntos(a.sinais_do_caso)}${juntos(a.monitoramento, 'Monitorar')}
     <div class="sub">${(a.monitoramento || []).length ? 'Monitorar não inscreve o processo sozinho: a escolha é sua. ' : ''}${a.sem_classificacao ? esc(plural(a.sem_classificacao, 'trecho guardado ficou sem classificação', 'trechos guardados ficaram sem classificação')) + '. ' : ''}${a.situacao === 'sinalizada' ? '' : 'Isso não quer dizer que o caso é irrelevante. '}Não muda a nota, a prioridade A a D nem a ordem da fila.${a.modo === 'previa' ? ' É uma prévia, ainda não homologada.' : ''}</div></div>`;
 }
+// Prazo para pedir audiência, como a Semad publicou. É urgência de pauta, não é nota.
+function provaLicUrgencia(u){
+  if (!u) return '';
+  const quando = u.dias < 0 ? `terminou em ${dataBR(u.data)}` : `vai até ${dataBR(u.data)} (${u.dias === 0 ? 'termina hoje' : u.dias === 1 ? 'falta 1 dia' : `faltam ${u.dias} dias`})`;
+  return `<div class="provaLicPri provaLicUrg"><strong>${u.proximo ? 'Prazo próximo: ' : ''}O pedido de audiência pública ${esc(quando)}.</strong><div class="sub">Data publicada pela Semad. Não muda a nota.</div></div>`;
+}
+// Conferência de uma marcação: abriu o documento, quem é o responsável, o que mudou depois. Só aparece com a chave ligada na carteira.
+function provaLicConferencia(m, k, nota, nomeDocId){
+  if (!k) return '';
+  const P = PROVA_LIC, ret = ((nota && nota.retidas || []).find(x => x.marcacao === m.id) || {}).motivos || [], ev = k.evidencias || [], ligada = k.modo === 'ligada';
+  const op = (o, v) => '<option value="">Escolha</option>' + Object.entries(o).map(([c, r]) => `<option value="${c}"${c === v ? ' selected' : ''}>${esc(r)}</option>`).join('');
+  const quando = d => !d ? '' : d.situacao === 'so_publicacao' ? `${P.dataTrecho.so_publicacao}, ${dataBR(d.publicacao)}` : d.ocorrencia ? `${P.dataTrecho[d.situacao]} até ${dataBR(d.ocorrencia)}`.replace('ocorreu até', 'ocorreu em') : P.dataTrecho.desconhecida;
+  const fato = ev.find(x => x.id === m.evidencia_id);
+  const lista = (l, v, vazio) => `<option value="">${vazio}</option>` + l.map(x => `<option value="${esc(x.id)}"${x.id === v ? ' selected' : ''}>${esc(`${nomeDocId(x.documento_id)}, ${x.pagina} (${quando(x.data)}): ${x.trecho.slice(0, 90)}`)}</option>`).join('');
+  return `<div class="sub">Data do fato no trecho: ${esc(fato ? quando(fato.data) : P.dataTrecho.desconhecida)}. ${m.nexo_fundamento ? `Vínculo: “${esc(m.nexo_fundamento)}”. ` : ''}${m.desdobramento_data ? `Desdobramento em ${esc(dataBR(m.desdobramento_data))}${m.desdobramento_data_origem ? ` (data informada: ${esc(m.desdobramento_data_origem)})` : ''}. ` : ''}${esc(P.conferencia[m.conferencia || 'pendente'])}${m.consequencia ? ` · consequência: ${esc(P.consequencia[m.consequencia].toLowerCase())}` : ''}${ret.length ? `. ${ligada ? 'Não pontua' : 'Na prévia, a nota não muda. Com a conferência ligada, não pontuaria'}: ${esc(ret.map(x => P.retencao[x]).join('; '))}` : ''}.</div>
+    <details><summary>Conferir</summary><form data-conferir="${esc(m.id)}">
+    <label class="sub">O documento foi conferido?<select name="conferencia" required>${op(P.conferencia, m.conferencia)}</select></label>
+    <label class="sub">Qual trecho liga o fato ao empreendimento?<select name="nexo">${lista(ev.filter(x => x.prova_nexo), m.nexo_evidencia_id, 'Ainda não há')}</select></label>
+    <label class="sub">O que nesse trecho comprova o vínculo? (o tipo do documento não basta)<textarea name="fundamento" rows="2" minlength="20" maxlength="600">${esc(m.nexo_fundamento || '')}</textarea></label>
+    <label class="sub">O que aconteceu de novo? (fato antigo)<select name="desdobramento">${lista(ev.filter(x => (x.data || {}).situacao !== 'historico' && x.id !== m.evidencia_id), m.desdobramento_evidencia_id, 'Ainda não há')}</select></label>
+    <label class="sub" data-sem-data hidden>Em que dia ocorreu? (não use a data de publicação)<input type="date" name="dataFato" value="${esc(m.desdobramento_data_origem ? m.desdobramento_data : '')}"></label>
+    <label class="sub" data-sem-data hidden>De onde vem essa data?<input type="text" name="dataOrigem" minlength="10" maxlength="300" value="${esc(m.desdobramento_data_origem || '')}"></label>
+    <label class="sub">A consequência está comprovada? (não muda a nota)<select name="consequencia">${op(P.consequencia, m.consequencia)}</select></label>
+    <button class="smallBtn" type="submit">Salvar conferência</button></form></details>`;
+}
 async function provaLicAbrir(det){
   const id = det.dataset.provaLic; const box = det.querySelector('.provaLicBody'); det.dataset.carregado = '1'; box.textContent = 'Carregando…';
   const { data, error } = await sb.rpc('licenciamento_prova_abrir', { p_event_id: id });
@@ -3376,9 +3405,10 @@ async function provaLicAbrir(det){
   const docs = data.documentos || [], marcas = data.marcacoes || [], sugestoes = data.sugestoes || [], P = PROVA_LIC;
   const opcoes = m => '<option value="">Escolha</option>' + Object.entries(m).map(([v, r]) => `<option value="${v}">${esc(r)}</option>`).join('');
   const nomeDoc = d => (P.documento[d.tipo] || d.tipo) + (d.data_documento ? ' de ' + d.data_documento.split('-').reverse().join('/') : '');
+  const nomeDocId = d => { const x = docs.find(y => y.id === d); return x ? nomeDoc(x) : 'Documento'; };
   box.innerHTML = `<p role="status" class="provaLicNota"><strong>${esc(provaLicNota(data.nota))}</strong></p>
-    ${provaLicPrioridade(data.prioridade_apuracao, d => { const x = docs.find(y => y.id === d); return x ? nomeDoc(x) : 'Documento'; })}
-    ${marcas.length ? `<ul class="srcList">${marcas.map(m => { const d = docs.find(x => x.id === m.documento_id); return `<li>“${esc(m.trecho)}” <div class="sub">${esc(d ? nomeDoc(d) : 'Documento')}, ${esc(m.pagina)} · ${esc(P.ocorrencia[m.ocorrencia])} · deste empreendimento: ${esc(P.empreendimento[m.do_empreendimento].toLowerCase())} · novidade: ${m.novidade ? 'sim' : 'não'} · ${esc(P.tipo[m.tipo])}, ${esc(m.grau)}</div>
+    ${provaLicUrgencia(data.urgencia)}${provaLicPrioridade(data.prioridade_apuracao, nomeDocId)}
+    ${marcas.length ? `<ul class="srcList">${marcas.map(m => { const d = docs.find(x => x.id === m.documento_id); return `<li>“${esc(m.trecho)}” <div class="sub">${esc(d ? nomeDoc(d) : 'Documento')}, ${esc(m.pagina)} · ${esc(P.ocorrencia[m.ocorrencia])} · deste empreendimento: ${esc(P.empreendimento[m.do_empreendimento].toLowerCase())} · novidade: ${esc(P.novidade[m.novidade ? 'sim' : 'nao'].toLowerCase())} · ${esc(P.tipo[m.tipo])}, ${esc(m.grau)}</div>${provaLicConferencia(m, data.conferencia, data.nota, nomeDocId)}
       <button class="smallBtn" type="button" data-retirar="${esc(m.id)}">Retirar</button></li>`; }).join('')}</ul>` : ''}
     ${data.nota && data.nota.situacao === 'comprovado' && data.nota.regra_homologada ? '<button class="smallBtn" type="button" data-aplicar>Aplicar a nota</button>' : ''}
     ${docs.length ? `<form>
@@ -3406,13 +3436,21 @@ async function provaLicAbrir(det){
   };
   box.querySelectorAll('[data-retirar]').forEach(b => b.addEventListener('click', () => chamar(b, 'licenciamento_prova_retirar', { p_marcacao_id: b.dataset.retirar })));
   box.querySelector('[data-aplicar]')?.addEventListener('click', ev => chamar(ev.currentTarget, 'licenciamento_nota_aplicar', { p_event_id: id }));
-  const f = box.querySelector('form'); if (!f) return;
+  // o vínculo pede o fundamento; desdobramento sem data de ocorrência no trecho pede a data e a origem dela
+  box.querySelectorAll('form[data-conferir]').forEach(c => { const ajustar = () => { c.fundamento.required = !!c.nexo.value;
+      const e = data.conferencia.evidencias.find(x => x.id === c.desdobramento.value), falta = !!e && e.data.situacao !== 'atual';
+      c.querySelectorAll('[data-sem-data]').forEach(l => { l.hidden = !falta; l.querySelector('input').required = falta; }); };
+    c.nexo.addEventListener('change', ajustar); c.desdobramento.addEventListener('change', ajustar); ajustar(); });
+  box.querySelectorAll('form[data-conferir]').forEach(c => c.addEventListener('submit', ev => { ev.preventDefault();
+    const semData = !c.querySelector('[data-sem-data]').hidden;
+    chamar(c.querySelector('button'), 'licenciamento_prova_conferir', { p_marcacao_id: c.dataset.conferir, p_conferencia: c.conferencia.value, p_nexo_evidencia_id: c.nexo.value || null, p_nexo_fundamento: c.nexo.value ? c.fundamento.value : null, p_consequencia: c.consequencia.value || null, p_desdobramento_evidencia_id: c.desdobramento.value || null, p_desdobramento_data: semData ? c.dataFato.value : null, p_desdobramento_data_origem: semData ? c.dataOrigem.value : null }); }));
+  const f = box.querySelector('form:not([data-conferir])'); if (!f) return;
   const link = f.querySelector('a'); const trocar = () => { link.href = docs.find(d => d.id === f.doc.value).url; }; f.doc.addEventListener('change', trocar); trocar();
   // preenche com o que já está guardado; empreendimento, novidade e grau ficam sempre em branco para a pessoa responder
   const usar = () => { const s = sugestoes[f.sugestao.value], l = s ? s.leitura : {}; if (s) f.doc.value = s.documento_id; trocar();
     f.pagina.value = s ? s.pagina : ''; f.trecho.value = s ? s.trecho : ''; f.ocorrencia.value = l.ocorrencia || ''; f.tipo.value = l.tipo || ''; f.empreendimento.value = f.novidade.value = f.grau.value = '';
     box.querySelector('.provaLicOrigem').textContent = !s ? '' : ['Documento, página e trecho vieram da evidência guardada.', l.ocorrencia ? `Situação sugerida por regra: ${P.ocorrencia[l.ocorrencia].toLowerCase()}. Confira antes de salvar.` : `Situação em branco: ${P.semSugestao[l.sem_sugestao]}.`,
-      l.medidas.length ? `Números no trecho: ${l.medidas.join('; ')}.` : '', l.datas.length ? `Datas no trecho: ${l.datas.join('; ')}.` : '', s.retirada_antes ? 'Uma marcação deste trecho já foi retirada.' : ''].filter(Boolean).join(' '); };
+      l.medidas.length ? `Números no trecho: ${l.medidas.join('; ')}.` : '', l.datas.length ? `Datas no trecho: ${l.datas.join('; ')}.` : '', ((data.conferencia || {}).evidencias || []).some(x => x.id === s.evidencia_id && x.data.situacao === 'historico') ? 'A data mais recente do trecho é antiga: pode ser um antecedente, e um antecedente ainda pode ser relevante.' : '', s.retirada_antes ? 'Uma marcação deste trecho já foi retirada.' : ''].filter(Boolean).join(' '); };
   if (f.sugestao) { f.sugestao.addEventListener('change', usar); f.sugestao.value = '0'; usar(); }
   f.addEventListener('submit', ev => { ev.preventDefault();
     chamar(f.querySelector('button[type=submit]'), 'licenciamento_prova_registrar', { p_event_id: id, p_documento_id: f.doc.value, p_pagina: f.pagina.value, p_trecho: f.trecho.value, p_ocorrencia: f.ocorrencia.value,
