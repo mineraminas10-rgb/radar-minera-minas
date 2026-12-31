@@ -131,6 +131,7 @@ jobs:
         run: |
           mkdir -p .scm_dump/certs && cd .scm_dump/certs
           CERTIFI="$(python -c 'import certifi; print(certifi.where())')"
+          cp "$CERTIFI" bundle.pem   # ponto de partida: sem o certificado da ANM, a coleta ainda tenta (e falha pelo motivo certo)
           H=dadosabertos.anm.gov.br
           echo | openssl s_client -connect "$H:443" -servername "$H" -showcerts -CAfile "$CERTIFI" > "$H.txt" 2>&1 || true
           openssl x509 -in <(awk '/BEGIN CERTIFICATE/{f=1} f{print} /END CERTIFICATE/{exit}' "$H.txt") -out leaf.pem 2>/dev/null || { echo "não consegui ler o certificado da ANM"; exit 0; }
