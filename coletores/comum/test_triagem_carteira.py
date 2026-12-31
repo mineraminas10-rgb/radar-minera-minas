@@ -146,6 +146,64 @@ class TestListaAApurar(unittest.TestCase):
         self.assertEqual((a["crit"], b["crit"], a["nota"] - b["nota"]), (70.0, 50.0, 1))
 
 
+CASO_CESSAO = CASO_M9A.split("print(json.dumps(")[0] + '''
+casos = {"abre_campo": ato(), "so_ouro": ato(substancia="MINÉRIO DE OURO"), "efetivada": ato(descricao="AUT PESQ/TRANSF DIREITOS-CESSÃO TOTAL EFETIVADA", texto_narrativo="Livro de Averbações Nº 329 - Fl. 107."),
+  "no_limite": ato(area_ha="200"), "acima": ato(area_ha="200.01"), "sem_area": ato(area_ha=None), "area_zero": ato(area_ha="0"), "sem_titular": ato(empresa=None),
+  "lavra": ato(descricao="REQ LAV/TRANSF DIREITOS-CESSÃO TOTAL REQ LAV APROVADA PUBL"), "concessao": ato(descricao="CONC LAV/TRANSF DIREITOS-CESSÃO TOTAL APROVADA PUBL"),
+  "titular_grande": ato(empresa="KINROSS BRASIL MINERACAO S/A"), "comprador_grande": ato(texto_narrativo=CESSAO % ("MINERACAO X LTDA", "VALE S.A.")), "vendedor_grande": ato(texto_narrativo=CESSAO % ("VALE S.A.", "MINERACAO X LTDA")),
+  "com_impacto": ato(texto_narrativo="Autoriza a cessão total; área em unidade de conservação")}
+S = m.signals
+extra = {"serie": S.cessao_pequena([ato(), ato(processo="831.951/2024")]), "mesmo_processo": S.cessao_pequena([ato(), ato(data_evento="2026-12-30")]), "com_impacto": S.cessao_pequena([casos["com_impacto"]]),
+  "renuncia": S.cessao_pequena([ato(descricao="AUT PESQ/RENUNCIA HOMOLOGADA PUBL")]), "vazio": S.cessao_pequena([])}
+print(json.dumps({"casos": {k: rodar(a) for k, a in casos.items()}, "extra": extra}))
+'''
+
+
+class TestCessaoPequena(unittest.TestCase):
+    """Critério escolhido pela Raphaela em 31/12/2026: qualquer mineral, até 200 ha, só pesquisa. Nasce desligado."""
+
+    @staticmethod
+    def liga(c):
+        if "M9A" in c["modulos"]: c["modulos"]["M9A"]["encaminhamento"]["cessao_pequena"]["ativo"] = True
+
+    @staticmethod
+    def tira(c):
+        if "M9A" in c["modulos"]: del c["modulos"]["M9A"]["encaminhamento"]["cessao_pequena"]
+
+    def test_no_repositorio_esta_desligado_e_nao_muda_nada(self):
+        self.assertIs(cartas_config.opcional("direitos-minerarios", "modulos.M9A.encaminhamento.cessao_pequena")["ativo"], False)
+        self.assertEqual(rodar("m9a_movimentacoes", lambda c: None, CASO_CESSAO), rodar("m9a_movimentacoes", self.tira, CASO_CESSAO))
+
+    def test_ligado_so_arquiva_a_cessao_pequena_de_pesquisa(self):
+        antes, r = rodar("m9a_movimentacoes", lambda c: None, CASO_CESSAO), rodar("m9a_movimentacoes", self.liga, CASO_CESSAO)
+        pega = {"abre_campo", "so_ouro", "efetivada", "no_limite"}
+        for k, v in r["casos"].items():
+            if k in pega:
+                self.assertEqual((antes["casos"][k]["status"], v["status"], v["a_apurar"]), ("em_apuracao", "arquivado", False), k)
+                self.assertTrue(v["texto"].startswith("Transferência burocrática"), k)
+                self.assertEqual([v[c] for c in ("nota", "crit", "motivo", "eleg")], [antes["casos"][k][c] for c in ("nota", "crit", "motivo", "eleg")], k)
+            else:
+                self.assertEqual(v, antes["casos"][k], k)
+        self.assertEqual(r["extra"], {"serie": False, "mesmo_processo": True, "com_impacto": False, "renuncia": False, "vazio": False})
+
+    def test_bloco_na_regra_de_carteira_e_conferido(self):
+        import copy, gerar_sementes_regras as g, regras_config as rc
+        bloco = json.loads(Path(RAIZ, "cartas", "ajustes", "direitos-minerarios.json").read_text(encoding="utf-8"))["modulos"]["M9A"]["encaminhamento"]["cessao_pequena"]
+        cfg = g.configuracao(semente(NOVAS, "movimentacoes-anm"))
+        def com(**k):
+            c = copy.deepcopy(cfg); c["modulos"]["M9A"]["encaminhamento"]["cessao_pequena"] = {**bloco, **k}; return rc.erros_config(c)
+        self.assertEqual(com(), [])
+        for k in ({"ativo": "sim"}, {"area_maxima_ha": 0}, {"area_maxima_ha": "200"}, {"fases_do_processo": ["concessao_lavra"]}, {"fases_do_processo": []}, {"texto": " "}, {"extra": 1}):
+            self.assertTrue(com(**k), k)
+
+    def test_bloco_errado_para_a_coleta(self):
+        def quebra(c):
+            if "M9A" in c["modulos"]: c["modulos"]["M9A"]["encaminhamento"]["cessao_pequena"]["area_maxima_ha"] = 0
+        with self.assertRaises(AssertionError) as e:
+            rodar("m9a_movimentacoes", quebra, CASO_CESSAO)
+        self.assertIn("area_maxima_ha", str(e.exception))
+
+
 def semente(arquivo, chave):
     return next(r for r in json.loads(Path(RAIZ, "cartas", "regras", arquivo).read_text(encoding="utf-8"))["regras"] if (r.get("chave") or r["config"]["chave"]) == chave)
 
