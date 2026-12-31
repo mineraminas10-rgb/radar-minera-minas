@@ -50,6 +50,22 @@ def mostrar_todos(pg, v):
 FINAL = lambda v: dict(estagio='final', score_normalizado=v)
 PRELIM = lambda v: dict(estagio='preliminar', score_normalizado=v)
 
+# ---- 0) leitura que falhou aparece no alto da fila; sem falha, nada aparece -----------------------------------------
+def test_00_aviso_de_leitura_com_falha():
+    with sync_playwright() as p:
+        br, pg = abrir(p)
+        carregar(pg, [dict(k=1, titulo='A', score=FINAL(70))])
+        assert pg.evaluate("document.getElementById('avisoColeta').hidden") is True
+        pg.evaluate("""() => { const antes = sb.from; sb.from = t => { if(t !== 'operacao_incidentes') return antes(t);
+            const q = {select(){return q}, eq(){return q}, is(){return q}, order(){return q}, then(a, b){ return Promise.resolve({data:[
+              {resumo:'ANM (direitos minerários)', aberto_em:'2026-12-31T09:03:00Z', ocorrencias:1}, {resumo:'<img src=x>', aberto_em:'2026-12-30T09:03:00Z', ocorrencias:3}], error:null}).then(a, b); }}; return q; }; }""")
+        pg.evaluate("carregarFila()"); pg.wait_for_function("!document.getElementById('avisoColeta').hidden", timeout=5000)
+        txt = pg.evaluate("document.getElementById('avisoColeta').textContent")
+        assert 'ANM (direitos minerários), desde 31/12' in txt and '3 rodadas seguidas' in txt
+        assert pg.evaluate("document.querySelectorAll('#avisoColeta img').length") == 0
+        assert titulos(pg) == ['A']
+        br.close()
+
 # ---- 1) final 35 + MEDIA -> continua na fila, com prioridade baixa (commit 9400822: nota baixa não exclui) ------------------------------------------------------
 def test_01_final_35_media_continua_na_fila_com_prioridade_baixa():
     with sync_playwright() as p:

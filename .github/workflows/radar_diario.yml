@@ -138,6 +138,37 @@ jobs:
           AMBIENTE: ${{ inputs.ambiente || 'piloto' }}
         run: python coletores/comum/casos_prioritarios.py
 
+  avisar_falhas:
+    # Leitura que falhou vira aviso no alto da fila; a leitura boa seguinte fecha o aviso. Sem IA; não toca em fato nem nota.
+    needs: [conferir_dia, validar_cartas, planejar, coletar, casos_prioritarios]
+    if: ${{ always() && needs.conferir_dia.outputs.ja_rodou != 'sim' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    strategy:
+      fail-fast: false
+      matrix:
+        empresa: [MINERAMINAS]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install -r coletores/m8_acidentes/requirements.txt
+      - name: Testes do aviso
+        working-directory: coletores/comum
+        run: python -m unittest test_avisar_falhas -v
+      - name: Abrir e fechar avisos
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          RADAR_EMPRESA_ID: ${{ vars[format('RADAR_EMPRESA_ID_{0}', matrix.empresa)] }}
+          RADAR_EMPRESA_NOME: ${{ matrix.empresa }}
+        run: python coletores/comum/avisar_falhas.py
+
   ia_assistida_preparar:
     # Roda por último, mesmo se um coletor falhar (a fila do que já está no banco continua útil),
     # mas nunca se as cartas não passaram.
