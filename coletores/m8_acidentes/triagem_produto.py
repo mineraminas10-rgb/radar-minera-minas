@@ -6,6 +6,10 @@ humana só os casos em que há evidência de operação minerária ou em que o p
 Os termos NÃO ficam aqui: vêm da carteira (carteiras.criterio_regra, chave `triagem_m8_produto`), num texto em JSON que
 se edita na tela da carteira. Carteira sem essa chave: a triagem não se aplica. Texto inválido: a coleta para com erro.
 
+Bloco opcional `causa_desconhecida`: comunicado que informa impacto ambiental, sem causa esclarecida, e traz
+indício de interesse para o setor segue para apuração, SEM ponto e sem vínculo. Nasce ausente; `previa` só anota no motivo do
+descarte o que faria. Indício não é prova de vínculo.
+
 A triagem vale para comunicado NOVO. Ela não calcula score e não confirma vínculo: só decide entre revisão e descarte.
 """
 import json
@@ -36,9 +40,24 @@ class Decisao:
     motivo: str          # código estável, para auditoria
     termo: Optional[str]  # termo da carteira que decidiu
     versao: str
+    indicios: tuple = ()       # só em causa_desconhecida: o que pesou para apurar
+    previa: tuple = ()         # indícios que levariam à apuração se o bloco estivesse ligado
+
+    @property
+    def sem_pontos(self) -> bool:
+        """Causa e vínculo desconhecidos: nada é pontuado até uma pessoa confirmar."""
+        return self.motivo == "impacto_com_causa_desconhecida"
 
     @property
     def texto(self) -> str:
+        if self.sem_pontos:
+            return (f"A apurar: o comunicado informa impacto ({self.termo}), mas a causa e o vínculo minerário são desconhecidos. "
+                    f"Indícios: {'; '.join(self.indicios)}. Sem ponto até confirmação. Regra {self.versao}.")
+        previa = f" Prévia: com a regra de causa desconhecida ligada, iria para apuração ({'; '.join(self.previa)})." if self.previa else ""
+        return self._base + previa
+
+    @property
+    def _base(self) -> str:
         return _TEXTOS[self.motivo] + (f" Termo: {self.termo}." if self.termo else "") + f" Regra {self.versao}."
 
 
@@ -50,6 +69,32 @@ _TEXTOS = {
     "produto_generico_sem_evidencia": "Sem vínculo minerário: produto de uso geral, sem ligação com operação minerária.",
     "sem_evidencia_de_vinculo": "Sem vínculo minerário: nenhum produto, modalidade ou operação minerária identificado.",
 }
+
+
+MODOS_CAUSA = ("desligada", "previa", "ligada")
+SIMNAO_CAUSA = ("consultar_processos_anm", "aceita_causa_nao_informada")
+LISTAS_CAUSA = ("impactos", "palavras_causa", "causas_conhecidas", "modalidades_fora", "efeitos_de_interesse", "termos_de_interesse", "municipios_de_interesse")
+
+
+def _carregar_causa(dados: Any) -> Optional[dict]:
+    if dados is None:
+        return None
+    nome = f"{CHAVE}.causa_desconhecida"
+    if not isinstance(dados, Mapping) or set(dados) != {"modo", "indicios_minimos", *SIMNAO_CAUSA, *LISTAS_CAUSA}:
+        raise ErroTriagem(f"{nome}: precisa ter exatamente modo, indicios_minimos, {', '.join(SIMNAO_CAUSA + LISTAS_CAUSA)}")
+    if dados["modo"] not in MODOS_CAUSA:
+        raise ErroTriagem(f"{nome}.modo: só {', '.join(MODOS_CAUSA)}")
+    if isinstance(dados["indicios_minimos"], bool) or not isinstance(dados["indicios_minimos"], int) or not 1 <= dados["indicios_minimos"] <= 4:
+        raise ErroTriagem(f"{nome}.indicios_minimos: inteiro de 1 a 4")   # zero mandaria todo acidente para a fila
+    for k in SIMNAO_CAUSA:
+        if not isinstance(dados[k], bool):
+            raise ErroTriagem(f"{nome}.{k}: verdadeiro ou falso")
+    for k in LISTAS_CAUSA:
+        if not isinstance(dados[k], list) or any(not isinstance(t, str) or not normalizar(t) for t in dados[k]):
+            raise ErroTriagem(f"{nome}.{k} precisa ser uma lista de textos não vazios")
+        if k in ("impactos", "palavras_causa") and not dados[k]:
+            raise ErroTriagem(f"{nome}.{k} está vazia")
+    return dict(dados)
 
 
 def normalizar(valor: Any) -> str:
@@ -81,6 +126,7 @@ def carregar(config_carteira: Mapping[str, Any]) -> Optional[dict]:
         if nome in LISTAS_OBRIGATORIAS and not termos:
             raise ErroTriagem(f"{CHAVE}.{nome} está vazia")
         saida[nome] = list(termos)
+    saida["causa_desconhecida"] = _carregar_causa(dados.get("causa_desconhecida"))
     return saida
 
 
@@ -130,7 +176,49 @@ def _sem_material_de_contencao(texto_norm: str, parametros: Mapping[str, Any], d
     return texto_norm
 
 
-def decidir(parametros: Mapping[str, Any], campos: Mapping[str, Any], texto: str) -> Decisao:
+_NAO_SABE = re.compile(r"(?<!\w)(?:nao|sem|nenhuma?)(?!\w).{0,40}?(?<!\w)(?:identific|esclarec|determin|conhec|apur)\w*"
+                       r"|(?<!\w)(?:desconhecid|ignorad)[oa]s?(?!\w)|(?<!\w)(?:a|em) (?:apurar|apuracao|esclarecer|investigacao)(?!\w)")
+_PRODUTO_IGNORADO = re.compile(r"nao identificad|desconhecid|nao informad")
+
+
+def _causa_ignorada(texto_norm: str, palavras: list) -> bool:
+    """A mesma frase fala da causa ou da origem e diz que não é conhecida."""
+    return any(_achar(f, palavras) and _NAO_SABE.search(f) for f in re.split(r"[.;!?]", texto_norm))
+
+
+def _indicios_causa(cfg: Mapping[str, Any], campos: Mapping[str, Any], municipio: Optional[str], processos_anm) -> tuple:
+    """(termo do impacto, indícios) quando o comunicado informa impacto sem causa esclarecida; senão (None, ())."""
+    descricao, produto = normalizar(campos.get("descricao_literal")), normalizar(campos.get("produto"))
+    modalidade = normalizar(campos.get("modalidade"))
+    if _achar(modalidade, cfg["modalidades_fora"]):
+        return None, ()
+    if produto and not _PRODUTO_IGNORADO.search(produto) and not _achar(produto, cfg["impactos"]):
+        return None, ()    # há um produto declarado: a origem é conhecida e a triagem por produto já decidiu
+    impacto = _achar(" . ".join((modalidade, produto, descricao)), cfg["impactos"], ignorar_negados=True)
+    if not impacto or not descricao:
+        return None, ()
+    if not _causa_ignorada(descricao, cfg["palavras_causa"]) and (
+            not cfg["aceita_causa_nao_informada"] or _achar(descricao, cfg["causas_conhecidas"], ignorar_negados=True)):
+        return None, ()    # o comunicado aponta uma causa, ou a carteira só aceita quando ele diz que ela é desconhecida
+    local = " . ".join((descricao, normalizar(campos.get("local_descrito"))))
+    achados = []
+    efeito = _achar(" . ".join((modalidade, produto, local)), cfg["efeitos_de_interesse"], ignorar_negados=True)
+    if efeito:
+        achados.append(f"efeito: {efeito}")
+    termo = _achar(local, cfg["termos_de_interesse"], ignorar_negados=True)
+    if termo:
+        achados.append(f"termo do setor: {termo}")
+    if municipio and normalizar(municipio) in {normalizar(m) for m in cfg["municipios_de_interesse"]}:
+        achados.append(f"município da lista da carteira: {municipio}")
+    if municipio and cfg["consultar_processos_anm"] and processos_anm:
+        n = processos_anm(municipio)
+        if n:
+            achados.append(f"{n} processo(s) da ANM no município já guardado(s) no Radar")
+    return impacto, tuple(achados) if len(achados) >= cfg["indicios_minimos"] else ()
+
+
+def decidir(parametros: Mapping[str, Any], campos: Mapping[str, Any], texto: str, municipio: Optional[str] = None,
+            processos_anm=None) -> Decisao:
     """`campos` é o cabeçalho lido por campos_comunicado; `texto` é o comunicado inteiro.
 
     O produto vem do campo PRODUTO. A descrição só é usada quando esse campo falta, porque ela cita produtos que não
@@ -155,4 +243,10 @@ def decidir(parametros: Mapping[str, Any], campos: Mapping[str, Any], texto: str
         termo = _achar(produto, parametros[lista])
         if termo:
             return Decisao(False, motivo, termo, versao)
+    causa = parametros.get("causa_desconhecida")
+    if causa and causa["modo"] != "desligada":
+        impacto, indicios = _indicios_causa(causa, campos, municipio, processos_anm)
+        if indicios and causa["modo"] == "ligada":
+            return Decisao(True, "impacto_com_causa_desconhecida", impacto, versao, indicios=indicios)
+        return Decisao(False, "sem_evidencia_de_vinculo", None, versao, previa=indicios)
     return Decisao(False, "sem_evidencia_de_vinculo", None, versao)

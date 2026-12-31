@@ -66,3 +66,12 @@ Nada aqui liga produção, regra ou IA. As três migrações nascem sem nenhuma 
 
 Reverter: rodar os `_rollback.sql` na ordem 129, 128, 127, 126. Os de 127 e 128 se recusam a rodar se já houver uso registrado, para não apagar histórico.
 Testes: `bash supabase/tests/gates_piloto/rodar_testes.sh`.
+
+## Impacto informado com causa desconhecida (M8, 20270135)
+
+Comunicado de acidente que informa impacto ambiental, sem causa nem vínculo minerário esclarecidos (caso de Ataléia, 25/12/2026), pode ir para apuração em vez do descarte. É um bloco da triagem da carteira (`triagem_m8_produto.causa_desconhecida`); carteira sem o bloco funciona como antes.
+
+- **Entra só se tudo valer:** impacto da lista da carteira; nenhum outro produto declarado; causa dita desconhecida ou não informada; modalidade fora de transporte; e o mínimo de indícios (`indicios_minimos`, nunca zero).
+- **Indícios:** efeito de interesse, termo do setor, município da lista ou processo da ANM já guardado no Radar para o município. Indício não é vínculo.
+- **Sem ponto:** nota zero, sem gravidade e sem vínculo. Segue fora da IA paga e da produção automática (`sem_vinculo_minerario`) até uma pessoa confirmar.
+- **Modos:** `previa` mantém o descarte e escreve no motivo o que faria; `ligada` encaminha; `desligada` não avalia. Vale só para comunicado novo.

@@ -69,6 +69,20 @@ def construir_id_evento(protocolo: str) -> str:
     return f"semad-m8-{protocolo.replace('/', '-')}"
 
 
+def _processos_anm_no_municipio(sb, empresa_id):
+    """Conta fatos da ANM já guardados para o município. Só leitura; erro vale como "sem indício" e aparece no log."""
+    def contar(municipio: str) -> int:
+        alvo = triagem_produto.normalizar(municipio)
+        try:
+            r = (sb.table("events").select("id, municipio").eq("empresa_id", empresa_id).eq("modulo", "M9A_anm_movimentacoes")
+                 .like("municipio", f"%{municipio.upper()}%").limit(200).execute())
+        except Exception as e:  # noqa: BLE001
+            print(f"[M8] aviso: processos da ANM não consultados: {type(e).__name__}")
+            return 0
+        return sum(alvo in {triagem_produto.normalizar(m) for m in str(x.get("municipio") or "").split(";")} for x in (r.data or []))
+    return contar
+
+
 def _triagem_carta_m8(item, texto):
     """Classifica em shadow; não descarta acidente por falta de evidência."""
     try:
@@ -384,7 +398,9 @@ def processar_item(sb, execucao_id: str, source_id: str, item: discovery.ItemInv
     parametros_triagem = triagem_produto.carregar(config_carteira)
     triagem = None
     if parametros_triagem and not novidades.evento_existente(sb, empresa_id, id_evento):
-        triagem = triagem_produto.decidir(parametros_triagem, campos, resultado_extracao.texto or "")
+        triagem = triagem_produto.decidir(parametros_triagem, campos, resultado_extracao.texto or "", item.municipio,
+                                          _processos_anm_no_municipio(sb, empresa_id))
+    sem_pontos = bool(triagem and triagem.sem_pontos)      # causa e vínculo desconhecidos: nenhuma nota por presunção
     detalhe_m8.update(campos_comunicado.para_detalhe(campos))
     data_oc = campos["data_hora_ocorrencia"]
     # data_evento = data da OCORRÊNCIA (cabeçalho do comunicado; senão a dd/mm/aaaa do título). Antes só ia para a
@@ -491,7 +507,9 @@ def processar_item(sb, execucao_id: str, source_id: str, item: discovery.ItemInv
         # Com a triagem da carteira, gravidade ambiental sozinha não leva o caso à fila: é preciso vínculo minerário,
         # comprovado ou a confirmar. Sem a triagem configurada, vale o encaminhamento por impacto.
         encaminhar_revisao = triagem.encaminhar if triagem else impacto_sinalizado
-        if encaminhar_revisao:
+        if sem_pontos:
+            pass        # nem nota de gravidade nem motivo de descarte: o motivo de apurar fica no evento
+        elif encaminhar_revisao:
             detalhe_m8.update({"score_gravidade": score_g, "nivel_gravidade": nivel_g})
         else:
             detalhe_m8["motivo_descarte"] = "; ".join(justificativa_v) or "score de vínculo abaixo de 2"
@@ -519,11 +537,12 @@ def processar_item(sb, execucao_id: str, source_id: str, item: discovery.ItemInv
         _retirar_novo_da_fila(sb, id_evento, event_id, criado, status_saida,
                               motivo_saida, execucao_id, empresa_id)
         db_writer.upsert_m8_detalhe(sb, event_id, item.protocolo, item.ano, detalhe_m8, empresa_id=empresa_id)
-        if encaminhar_revisao:
+        if encaminhar_revisao and not sem_pontos:
             _gravar_score_de_revisao(event_id, sig_gravidade, score_g, nivel_g,
                                      "revisao_humana_vinculo_nao_confirmado")
         _gravar_criticidade_m8(sb, event_id, item, empresa_id, "descartado", faixa_v,
-                               sig_gravidade=sig_gravidade, score_g=score_g, data_ocorrencia=data_oc)
+                               sig_gravidade=None if sem_pontos else sig_gravidade, score_g=None if sem_pontos else score_g,
+                               data_ocorrencia=data_oc)
         evidencia_padrao_id = _finalizar_evidencias_e_checklist(event_id)
         respostas = checklist_editorial.derivar_checklist_m8(
             extracao_falhou=False, faixa_vinculo=faixa_v,
@@ -668,9 +687,13 @@ def processar_item(sb, execucao_id: str, source_id: str, item: discovery.ItemInv
     if revisar_vinculo:
         sig_gravidade = signals.extrair_signais_gravidade(resultado_extracao.texto)
         score_g, nivel_g = scoring.score_gravidade(sig_gravidade)
-        detalhe_m8.update({"score_gravidade": score_g, "nivel_gravidade": nivel_g})
+        if not sem_pontos:
+            detalhe_m8.update({"score_gravidade": score_g, "nivel_gravidade": nivel_g})
         _retirar_novo_da_fila(sb, id_evento, event_id, criado, "em_apuracao", triagem.texto, execucao_id, empresa_id)
-        _gravar_score_de_revisao(event_id, sig_gravidade, score_g, nivel_g, "revisao_humana_" + triagem.motivo)
+        if sem_pontos:
+            sig_gravidade = score_g = None
+        else:
+            _gravar_score_de_revisao(event_id, sig_gravidade, score_g, nivel_g, "revisao_humana_" + triagem.motivo)
     else:
         _retirar_novo_da_fila(sb, id_evento, event_id, criado, "arquivado",
                               "Vínculo contextual (score abaixo do piso provável do M8); mantido no histórico.",

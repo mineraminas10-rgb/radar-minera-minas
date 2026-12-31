@@ -16,6 +16,7 @@ import main as m
 import triagem_produto as t
 
 # Mesma forma do que está na carteira "2 · Emergências e geotecnia" (criterio_regra guarda texto).
+RAIZ = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..")
 PARAMETROS = {
     "versao": "M8-PRODUTO-V1.1",
     "produtos_sem_vinculo": ["óleo vegetal", "vinhaça", "leite cru", "maltose", "tinta", "tintas", "herbicida"],
@@ -49,6 +50,75 @@ def comunicado(produto, descricao=RIO, modalidade="Transporte rodoviário", prot
 def decidir(produto, descricao=RIO, modalidade="Transporte rodoviário"):
     texto = comunicado(produto, descricao, modalidade)
     return t.decidir(t.carregar(config()), campos_comunicado.extrair_campos(texto), texto)
+
+
+ATALEIA = ("Conforme relatado ao NEA, a Polícia Militar de Meio Ambiente atendeu denúncia de mortandade de peixes, realizando o "
+           "atendimento à ocorrência, sem entretanto identificar a origem e/ou causa dos fatos.")
+
+
+def com_causa(modo, **extra):
+    return {**PARAMETROS, "causa_desconhecida": {
+        "modo": modo, "indicios_minimos": 1, "consultar_processos_anm": True, "aceita_causa_nao_informada": True,
+        "causas_conhecidas": ["esgoto", "causa foi identificada"], "impactos": ["mortandade de peixes", "peixes mortos"],
+        "palavras_causa": ["causa", "causas", "origem", "origens"], "modalidades_fora": ["transporte", "acidente rodoviário"],
+        "efeitos_de_interesse": ["mortandade de peixes"], "termos_de_interesse": ["lama", "turbidez"], "municipios_de_interesse": [], **extra}}
+
+
+class TestCausaDesconhecida(unittest.TestCase):
+    def ver(self, descricao, produto="Mortandade de peixes", modalidade="Mortandade de peixes", **extra):
+        texto = comunicado(produto, descricao, modalidade)
+        return t.decidir(t.carregar(config(com_causa("ligada", **extra))), campos_comunicado.extrair_campos(texto), texto, "Ataléia", lambda m: 0)
+
+    def test_so_com_impacto_causa_ignorada_e_indicio(self):
+        for d in (ATALEIA, "Peixes mortos no rio. A causa ainda não foi identificada.", "Mortandade de peixes de origem desconhecida.",
+                  "Peixes mortos no manancial. A PMMAmb fará fiscalização."):
+            self.assertEqual(self.ver(d).motivo, "impacto_com_causa_desconhecida", d)
+        for d in ("Peixes mortos após lançamento de esgoto.", "Peixes mortos. A causa foi identificada: falta de oxigênio.", "Equipe em campo. Não houve feridos. A causa é o esgoto."):
+            self.assertFalse(self.ver(d).encaminhar, d)
+
+    def test_acidentes_comuns_nao_entram(self):
+        rio = "Produto no córrego, com peixes mortos. A causa do tombamento não foi identificada."
+        self.assertFalse(self.ver(rio, "Querosene de aviação", "Transporte rodoviário").encaminhar)
+        self.assertFalse(self.ver(rio, "--", "Transporte rodoviário").encaminhar)
+        self.assertFalse(self.ver(rio, "Querosene de aviação", "Instalação industrial").encaminhar)
+        self.assertFalse(self.ver("Incêndio em caminhão-tanque. Causa não identificada.", "Gasolina", "Transporte Rodoviário").encaminhar)
+
+    def test_vinculo_conhecido_continua_pelo_caminho_de_antes(self):
+        self.assertEqual(self.ver(ATALEIA, modalidade="Mineração").motivo, "modalidade_mineraria")
+
+    def test_criterio_e_da_carteira(self):
+        self.assertFalse(self.ver("Peixes mortos no manancial. A PMMAmb fará fiscalização.", aceita_causa_nao_informada=False).encaminhar)
+        self.assertTrue(self.ver(ATALEIA, aceita_causa_nao_informada=False).encaminhar)
+        self.assertFalse(self.ver(ATALEIA, indicios_minimos=2).encaminhar)
+        self.assertTrue(self.ver(ATALEIA, indicios_minimos=2, municipios_de_interesse=["Ataleia"]).encaminhar)
+        for ruim in ({"modo": "sim"}, {"indicios_minimos": 0}, {"impactos": []}, {"impactos": "peixes"}, {"sobra": 1}, {"consultar_processos_anm": "sim"}):
+            with self.assertRaises(t.ErroTriagem, msg=str(ruim)):
+                t.carregar(config({**PARAMETROS, "causa_desconhecida": {**com_causa("ligada")["causa_desconhecida"], **ruim}}))
+
+
+class TestPropostaDaCarteira(unittest.TestCase):
+    """Os termos propostos na migração 20270135, contra os quatro comunicados de mortandade de peixes já recebidos."""
+    REAIS = [("Ataléia", ATALEIA, 0),
+             ("São Pedro do Suaçuí", "Foi observada uma espuma de cor branca no rio Suaçuí Grande com presença de grande quantidade de peixes mortos, "
+              "configurando uma mortandade de peixes. A causa ainda não foi identificada.", 0),
+             ("Dores do Indaiá", "O Ribeirão dos Porcos é um manancial que abastece o município no qual apareceram peixes mortos. A PMMAmb realizará fiscalização.", 0),
+             ("Betim", "População identificou uma espuma presente no córrego Guandi e a presença de grande quantidade de peixes mortos.", 2)]
+
+    def test_quatro_casos_reais_e_belo_oriente(self):
+        with open(os.path.join(RAIZ, "supabase", "migrations_pendentes", "20270135_m8_causa_desconhecida_previa.sql"), encoding="utf-8") as f:
+            sql = f.read()
+        bloco = json.loads(sql.split("$cfg$")[1])
+        self.assertEqual(bloco["modo"], "previa")
+        par = t.carregar(config({**PARAMETROS, "causa_desconhecida": {**bloco, "modo": "ligada"}}))
+        def ver(texto, produto, modalidade, mun, n):
+            c = comunicado(produto, texto, modalidade)
+            return t.decidir(par, campos_comunicado.extrair_campos(c), c, mun, lambda m: n)
+        for mun, texto, n in self.REAIS:
+            d = ver(texto, "Mortandade de peixes", "Mortandade de peixes", mun, n)
+            self.assertTrue(d.encaminhar, mun)
+            self.assertEqual(len(d.indicios), 2 if n else 1, d.indicios)
+        self.assertFalse(ver("Veículo tanque transportando combustíveis incendiou-se, não sendo identificado vazamento.",
+                             "Gasolina, etanol e diesel", "Transporte rodoviário", "Belo Oriente", 3).encaminhar)
 
 
 class TestRegra(unittest.TestCase):
@@ -161,6 +231,40 @@ class TestComunicadoCompleto(unittest.TestCase):
         self.assertEqual([e["municipio"] for e in sem.linhas("events")], ["Betim"])
         notas = lambda b: [(x["versao_score"], x.get("score_normalizado")) for x in b.linhas("event_scores")]
         self.assertEqual(notas(sem), notas(com))
+
+    def peixes(self, cfg, descricao=ATALEIA, municipio="Ataléia", anm=(), produto="Mortandade de peixes"):
+        banco = banco_falso.Banco(execucoes=[{"id": "EXE", "carteira_id": "CART", "empresa_id": "EMP"}],
+                                  events=[{"id": f"a{i}", "id_evento": f"anm-{i}", "empresa_id": "EMP", "modulo": "M9A_anm_movimentacoes", "municipio": m}
+                                          for i, m in enumerate(anm)])
+        r, b = self.processar(comunicado(produto, descricao, "Mortandade de peixes"), cfg=cfg, banco=banco, municipio=municipio)
+        return r, next(e for e in b.linhas("events") if e.get("modulo") == "M8_acidentes_ambientais"), b
+
+    def test_causa_desconhecida_ligada_vai_para_apuracao_sem_ponto(self):
+        r, ev, b = self.peixes(config(com_causa("ligada")))
+        self.assertEqual((r["acao"], ev["status_editorial"], ev["revisao_humana"]), ("revisao_humana", "em_apuracao", "Pendente"))
+        self.assertTrue(ev["status_enriquecimento"].startswith("A apurar:"))
+        self.assertIn("Sem ponto até confirmação", ev["status_enriquecimento"])
+        det, = b.linhas("m8_acidentes_detalhe")
+        self.assertEqual((det["faixa_vinculo"], det.get("score_gravidade")), ("descartado", None))   # segue fora da IA e da produção
+        self.assertEqual(self.scores_m8(b), [])
+        self.assertEqual({float(x.get("score_normalizado") or 0) for x in b.linhas("event_scores")}, {0.0})
+
+    def test_causa_desconhecida_em_previa_ou_desligada_nao_muda_nada(self):
+        _, ev0, b0 = self.peixes(config())
+        for modo in ("previa", "desligada"):
+            r, ev, b = self.peixes(config(com_causa(modo)))
+            self.assertEqual((r["acao"], ev["status_editorial"]), ("descartado", "descartado"))
+            self.assertEqual([x.get("score_normalizado") for x in b.linhas("event_scores")], [x.get("score_normalizado") for x in b0.linhas("event_scores")])
+            self.assertEqual("Prévia:" in ev["status_enriquecimento"], modo == "previa")
+        self.assertNotIn("Prévia:", ev0["status_enriquecimento"])
+
+    def test_exigir_indicio_ligado_ao_setor_usa_os_processos_da_anm(self):
+        cfg = config(com_causa("ligada", efeitos_de_interesse=[]))
+        self.assertEqual(self.peixes(cfg)[1]["status_editorial"], "descartado")
+        self.assertEqual(self.peixes(cfg, municipio="Mariana", anm=["SANTA MARIANA"])[1]["status_editorial"], "descartado")
+        ev = self.peixes(cfg, municipio="Mariana", anm=["OURO PRETO; MARIANA"])[1]
+        self.assertEqual(ev["status_editorial"], "em_apuracao")
+        self.assertIn("1 processo(s) da ANM", ev["status_enriquecimento"])
 
     def scores_m8(self, banco):
         return [x for x in banco.linhas("event_scores") if str(x["versao_score"]).startswith("SCORE-M8")]
