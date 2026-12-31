@@ -1,0 +1,58 @@
+"""Card da fila: exclusividade e situação atual. Supabase simulado, sem rede e sem IA."""
+import os
+from playwright.sync_api import sync_playwright
+from test_fila_editorial import FINAL, abrir, carregar
+
+RPC = """modo => { window.__rpc = []; window.__regs = [];
+  const estado = () => { const c = window.__regs.filter(r => r.tipo === 'cobertura'), s = window.__regs.find(r => r.tipo === 'situacao');
+    return { modo, relevancia: { nota: 60 }, ineditismo: { texto: c.length ? 'Já publicado, sem diferencial comprovado' : 'Cobertura não verificada', veiculos_independentes: c.length, republicacoes: 0 },
+      prioridade: { atual: 'B', com_a_regra: c.length ? 'C' : 'B' }, situacao: { codigo: s ? 'em_dia' : 'sem_conferencia', pendencia: s ? null : 'conferir a situação atual do processo', vence_em: '2027-01-03T12:00:00Z', motivos: s ? ['decisão provisória'] : [] },
+      registros: window.__regs, evidencias: [] }; };
+  sb.rpc = async (nome, a) => { window.__rpc.push({ nome, a });
+    if (modo === null) return { data: null, error: { code: 'PGRST202', message: 'x' } };
+    if (nome === 'apuracao_editorial_registrar') { if (a.p_descricao.includes('recusar')) return { data: null, error: { message: 'a data não pode ser futura' } };
+      window.__regs.push({ id: 'r' + window.__regs.length, tipo: a.p_tipo, descricao: a.p_descricao, url: a.p_url, data_ref: a.p_data, dados: a.p_dados, criada_em: '2026-12-31T12:00:00Z' }); }
+    if (nome === 'apuracao_editorial_retirar') window.__regs = window.__regs.filter(r => r.id !== a.p_id);
+    return { data: modo === 'desligada' ? { modo } : estado(), error: null }; }; }"""
+
+
+def tela(pg, modo="previa"):
+    carregar(pg, [dict(k=1, titulo="Caso", score=FINAL(60))], master=True)
+    pg.evaluate("renderFila()"); pg.evaluate(RPC, modo); pg.set_default_timeout(4000)
+    pg.evaluate("for (let x = document.getElementById('filaWrap'); x && x !== document.body; x = x.parentElement) { x.hidden = false; if (getComputedStyle(x).display === 'none') x.style.display = 'block'; }")
+    pg.click("details.apurEd summary"); pg.wait_for_function("!document.querySelector('.apurEdBody').textContent.match(/^(Abra|Carregando)/)")
+
+
+def corpo(pg):
+    return pg.text_content(".apurEdBody")
+
+
+def test_registra_conferencia_e_materia_e_retira():
+    with sync_playwright() as p:
+        br, pg = abrir(p); tela(pg)
+        assert "conferir a situação atual do processo" in corpo(pg) and "É uma prévia" in corpo(pg)
+        pg.fill(".apurEd [name=processo]", "2865143-21"); pg.fill(".apurEd [name=url]", "https://consulta.tjmg.jus.br/x"); pg.fill(".apurEd [name=data]", "2026-12-28")
+        pg.fill(".apurEd [name=descricao]", "Intimação <b>confirmada</b>"); pg.select_option(".apurEd [name=provisoria]", "sim"); pg.click(".apurEd form button[type=submit]")
+        pg.wait_for_function("document.querySelector('.apurEdBody').textContent.includes('vale até')")
+        a = pg.evaluate("window.__rpc.at(-1).a")
+        assert a["p_tipo"] == "situacao" and a["p_dados"] == {"processo": "2865143-21", "fonte": "autos", "vigencia": "vigente", "provisoria": True, "mudou": False} and a["p_evidencia_id"] is None
+        assert "<b>confirmada</b>" in corpo(pg) and "Prazo menor por decisão provisória" in corpo(pg)
+        pg.select_option(".apurEd [name=tipo]", "cobertura"); pg.fill(".apurEd [name=veiculo]", "Jornal A"); pg.fill(".apurEd [name=url]", "https://a.br/1"); pg.fill(".apurEd [name=data]", "2026-12-18")
+        pg.fill(".apurEd [name=descricao]", "Título da matéria"); pg.click(".apurEd form button[type=submit]")
+        pg.wait_for_function("document.querySelector('.apurEdBody').textContent.includes('seria C')")
+        assert "nota 60. A publicação por outros veículos não muda a nota" in corpo(pg) and "1 veículo independente" in corpo(pg)
+        if os.environ.get("FOTO"):
+            pg.set_viewport_size({"width": 390, "height": 900}); assert pg.evaluate("document.querySelector('.apurEdBody').scrollWidth <= document.querySelector('.apurEdBody').clientWidth + 1"); pg.locator("details.apurEd").screenshot(path=os.environ["FOTO"])
+        pg.locator(".apurEd [data-retirar]").last.click(); pg.wait_for_function("!document.querySelector('.apurEdBody').textContent.includes('seria C')")
+        br.close()
+
+
+def test_recusa_diferencial_sem_prova_desligada_e_nao_instalada():
+    with sync_playwright() as p:
+        br, pg = abrir(p); tela(pg)
+        pg.select_option(".apurEd [name=tipo]", "diferencial"); assert "não tem prova guardada" in corpo(pg) and pg.is_disabled(".apurEd form button[type=submit]")
+        pg.select_option(".apurEd [name=tipo]", "busca_cobertura"); pg.fill(".apurEd [name=descricao]", "recusar isto"); pg.click(".apurEd form button[type=submit]")
+        pg.wait_for_function("document.querySelector('.apurAviso').textContent.includes('Não foi salvo')"); assert pg.is_enabled(".apurEd form button[type=submit]")
+        br.close()
+        for modo, frase in (("desligada", "não usa estas regras"), (None, "ainda não foram instaladas")):
+            br, pg = abrir(p); tela(pg, modo); assert frase in corpo(pg); br.close()
