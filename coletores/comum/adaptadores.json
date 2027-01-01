@@ -66,6 +66,15 @@
         "diarios": {"tipo": "lista", "rotulo": "Datas a ler (vazio = todos da pasta)"},
         "atos": {"tipo": "objeto", "obrigatorio": true, "rotulo": "Termos que identificam cada tipo de ato"}
       }},
+    "diario-executivo-mg": {"tipo": "generico", "rotulo": "Diário do Executivo de Minas Gerais (edições pela data), componente M12", "tema": "normas-estaduais", "componente": "M12",
+      "aceitar": "application/json", "dominio": "jornalminasgerais.mg.gov.br", "hosts": ["www.jornalminasgerais.mg.gov.br"],
+      "captura": {
+        "janela_dias": {"tipo": "inteiro", "obrigatorio": true, "rotulo": "Ler as edições de hoje e dos N dias anteriores (a edição que faltou volta a ser tentada enquanto estiver na janela)"},
+        "tipos": {"tipo": "lista", "obrigatorio": true, "rotulo": "Tipos de ato que abrem uma norma no Diário (Lei, Decreto, Resolução...)"},
+        "contexto": {"tipo": "lista", "obrigatorio": true, "rotulo": "Contexto: termos que ligam a norma ao setor"},
+        "causas": {"tipo": "lista", "obrigatorio": true, "rotulo": "Causas: aquilo de que a norma trata e que afeta o setor"},
+        "consequencias": {"tipo": "lista", "obrigatorio": true, "rotulo": "Consequências: o que a norma obriga, proíbe, cobra ou pune"}
+      }},
     "filtro-editorial": {"tipo": "filtro", "rotulo": "Filtro compartilhado de descoberta (portas P1 a P12), não coleta", "tema": "descoberta"}
   }
 }

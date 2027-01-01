@@ -57,9 +57,9 @@ def da_falha(erro: Exception, url: Optional[str] = None, registro: Optional[dict
         return pendencia(ORIGEM if sem_endereco else ORIGINAL, texto,
                          not sem_endereco and not isinstance(erro, acesso.BarreiraDeAcesso), url or reg.get("url_original"))
     etapa = getattr(erro, "etapa", None)
-    if etapa:                                    # configuração da regra: repetir não muda nada
-        return pendencia(etapa, texto, False, url)
     reg = registro or {}
+    if etapa:                                    # configuração da regra: repetir não muda nada; fonte que não entregou: vale repetir
+        return pendencia(etapa, texto, bool(getattr(erro, "retomavel", False)), url or reg.get("url_requisitada"), reg.get("hash"))
     return pendencia(CONTEUDO, texto, bool(reg), url or reg.get("url_requisitada"), reg.get("hash"))
 
 

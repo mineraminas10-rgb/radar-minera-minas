@@ -177,7 +177,7 @@ function modelo(adaptador) {
   if (tipo === 'modulo') { c.herda = 'carta-base'; c.modulos = { [adaptador]: {} }; if (catalogo[adaptador].filtro) c.usa_filtro = (estado.filtros[0] || {}).chave || ''; }
   if (tipo === 'filtro') c.filtro = clonar(bases[catalogo[adaptador].tema].filtro);
   if (tipo === 'generico') Object.assign(c, {
-    captura: adaptador === 'json-listagem' ? { lista: '.', campos: {} } : adaptador === 'almg-diario' ? { janela_dias: 5, atos: {} } : adaptador === 'html-lista' ? { item: '', sem_resultado: '', campos: {} } : { campos: {} },
+    captura: adaptador === 'json-listagem' ? { lista: '.', campos: {} } : adaptador === 'almg-diario' ? { janela_dias: 5, atos: {} } : adaptador === 'diario-executivo-mg' ? { janela_dias: 4, tipos: [], contexto: [], causas: [], consequencias: [] } : adaptador === 'html-lista' ? { item: '', sem_resultado: '', campos: {} } : { campos: {} },
     identidade: { prefixo: '', campos: [] }, filtros: { incluir: [], excluir: [] }, novidade: { vigiar: [] }, evento: { tipo_evento: '', titulo: '', mapa: {}, fixos: {} },
     pontuacao: { base: 0, gatilhos: [], redutores: [], tetos: [], pisos: [] },
     encaminhamento: { status_inicial: 'em_apuracao', revisao_inicial: 'Pendente', prioridades_fila: ['A', 'B'], ia: 'clique_humano' } });
@@ -239,7 +239,7 @@ async function formulario(onde, r) {
       + `<label class="sub"><input type="checkbox" data-c="herda" ${cfg.herda ? 'checked' : ''}> Completar com a carta-base o que não estiver escrito abaixo</label>`
       + area('modulos', 'Termos, gatilhos, tetos e pontos do módulo (JSON)', bonito(cfg.modulos), 'Com a opção acima marcada, escreva só o que muda nesta carteira.', 160) : ''}
     ${item.tipo === 'filtro' ? area('filtro', 'Filtro compartilhado (JSON)', bonito(cfg.filtro), '', 220) : ''}
-    ${g ? `${adaptador === 'almg-diario' ? '' : area('campos', 'Campos lidos da fonte (um por linha: nome no Radar = caminho na resposta)', pares((cfg.captura || {}).campos), 'Só campo listado aqui pode ser usado nos filtros, nos pontos e no evento.', 110)}
+    ${g ? `${['almg-diario', 'diario-executivo-mg'].includes(adaptador) ? '' : area('campos', 'Campos lidos da fonte (um por linha: nome no Radar = caminho na resposta)', pares((cfg.captura || {}).campos), 'Só campo listado aqui pode ser usado nos filtros, nos pontos e no evento.', 110)}
       ${area('captura', 'Como ler a fonte (JSON): ' + esc(Object.keys(item.captura || {}).filter(k => k !== 'campos').join(', ')), bonito(resto), 'Datas relativas: {hoje} e {hoje-30}.', 110)}
       <div class="row3">${campoTxt('prefixo', 'Prefixo do código do evento', cfg.identidade.prefixo, 'ex.: pncp-contrato-')}${campoTxt('identidade', 'Campos que identificam o registro', cfg.identidade.campos.join('; '))}${campoTxt('vigiar', 'Campos que indicam novidade', cfg.novidade.vigiar.join('; '))}</div>
       <div class="row3">${campoTxt('janela_campo', 'Janela: campo de data', j ? j.campo : '', 'Vazio = sem janela')}${campoTxt('janela_dias', 'Janela: dias para trás', j ? j.dias_atras : '')}

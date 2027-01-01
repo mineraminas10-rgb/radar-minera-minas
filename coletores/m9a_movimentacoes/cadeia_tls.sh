@@ -1,12 +1,13 @@
 #!/usr/bin/env bash
-# Completa a cadeia de certificados da ANM (a verificação SSL continua ligada). Rodar na raiz do repositório.
+# Completa a cadeia de certificados de um site oficial que manda o intermediário errado ou não manda (a verificação SSL
+# continua ligada). Rodar na raiz do repositório. Uso: cadeia_tls.sh [site]; sem argumento, a ANM.
 # Mesmo passo de coletor.yml, em arquivo para o coletor_regras.yml usar.
 set -e
 mkdir -p .scm_dump/certs && cd .scm_dump/certs
 CERTIFI="$(python -c 'import certifi; print(certifi.where())')"
-H=dadosabertos.anm.gov.br
+H="${1:-dadosabertos.anm.gov.br}"
 echo | openssl s_client -connect "$H:443" -servername "$H" -showcerts -CAfile "$CERTIFI" > "$H.txt" 2>&1 || true
-openssl x509 -in <(awk '/BEGIN CERTIFICATE/{f=1} f{print} /END CERTIFICATE/{exit}' "$H.txt") -out leaf.pem 2>/dev/null || { echo "não consegui ler o certificado da ANM"; exit 0; }
+openssl x509 -in <(awk '/BEGIN CERTIFICATE/{f=1} f{print} /END CERTIFICATE/{exit}' "$H.txt") -out leaf.pem 2>/dev/null || { echo "não consegui ler o certificado de $H"; exit 0; }
 if openssl verify -CAfile "$CERTIFI" leaf.pem >/dev/null 2>&1; then
   cp "$CERTIFI" bundle.pem
   echo "Cadeia TLS já completa; usando bundle certifi."

@@ -1,7 +1,7 @@
 """Componentes técnicos de coleta que uma regra pode usar.
 
 O catálogo está em adaptadores.json (o mesmo arquivo alimenta a tela de regras). Aqui ficam o acesso ao catálogo e
-os adaptadores genéricos, que leem um FORMATO (lista em JSON, página HTML, CKAN, CSV, Diário da ALMG) e devolvem registros
+os adaptadores genéricos, que leem um FORMATO (lista em JSON, página HTML, CKAN, CSV, Diário da ALMG, Diário do Executivo) e devolvem registros
 normalizados. Nenhum adaptador conhece empresa, carteira, filtro editorial, peso ou destino: isso é da regra.
 
     capturar(adaptador, captura, url_fonte, acessador) -> Captura(registros, completa, avisos)
@@ -399,6 +399,15 @@ def _almg_diario(captura: dict, url_fonte: str, acessador, hoje: Optional[date] 
     return m11_captura.capturar(captura, url_fonte, acessador, hoje)
 
 
+def _diario_executivo_mg(captura: dict, url_fonte: str, acessador, hoje: Optional[date] = None) -> Captura:
+    """Diário do Executivo de Minas Gerais: descoberta pela data, uma linha por norma (componente M12)."""
+    pasta = os.path.join(os.path.dirname(AQUI), "m12_diario_executivo_mg")
+    if pasta not in sys.path:
+        sys.path.append(pasta)
+    import diario_mg_captura  # coletores/m12_diario_executivo_mg/diario_mg_captura.py
+    return diario_mg_captura.capturar(captura, url_fonte, acessador, hoje)
+
+
 def _seguinte(item, caminho: str):
     irmao = item.find_next_sibling()
     return irmao if irmao is not None and irmao.name == caminho[2:].strip() else None
@@ -483,13 +492,14 @@ def _html_lista(captura: dict, url_fonte: str, acessador, hoje: Optional[date] =
     return saida
 
 
-_GENERICOS = {"json-listagem": _listagem_expandida, "html-lista": _html_lista, "ckan-datastore": _ckan, "csv-tabela": _csv, "almg-diario": _almg_diario}
+_GENERICOS = {"json-listagem": _listagem_expandida, "html-lista": _html_lista, "ckan-datastore": _ckan, "csv-tabela": _csv, "almg-diario": _almg_diario,
+              "diario-executivo-mg": _diario_executivo_mg}
 
 
 def capturar(adaptador: str, captura: dict, url_fonte: str, acessador: Optional[Any], hoje: Optional[date] = None) -> Captura:
     if adaptador not in _GENERICOS:
         raise ErroAdaptador(f"{adaptador!r} não é um adaptador genérico (aceitos: {sorted(_GENERICOS)})")
     datas = {k: com_datas(captura[k], hoje or date.today()) for k in ("url", "mais_urls", "parametros", "corpo", "expandir") if captura.get(k)}
-    if adaptador in ("almg-diario", "html-lista"):
+    if adaptador in ("almg-diario", "html-lista", "diario-executivo-mg"):
         return _GENERICOS[adaptador]({**captura, **datas}, url_fonte, acessador, hoje)
     return _GENERICOS[adaptador]({**captura, **datas}, url_fonte, acessador)
