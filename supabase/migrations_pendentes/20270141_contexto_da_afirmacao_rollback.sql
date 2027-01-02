@@ -2,7 +2,7 @@
 begin;
 do $do$
 begin
-  if not md5((select prosrc from pg_proc where oid = 'app_private.licenciamento_ler_trecho(text, text)'::regprocedure)) = any (array['4fc181b1c8f8d721bf41a7b7b7bfc492','feaf135520ab98063e2423759a4752c7']) then
+  if not md5((select prosrc from pg_proc where oid = 'app_private.licenciamento_ler_trecho(text, text)'::regprocedure)) = any (array['4fc181b1c8f8d721bf41a7b7b7bfc492','340b79fb741459145c15e0dd48493d8f']) then
     raise exception 'a função licenciamento_ler_trecho mudou: revise este rollback';
   end if;
 end $do$;

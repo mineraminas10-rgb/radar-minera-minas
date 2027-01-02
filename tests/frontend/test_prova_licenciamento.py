@@ -138,7 +138,7 @@ def test_autuacao_sem_dano_deixa_a_situacao_em_branco_com_o_motivo():
 
 
 def test_motivos_do_contexto_deixam_a_situacao_em_branco_e_dizem_por_que():
-    motivos = {"condicionante": "traz uma exigência", "medida_preventiva": "medida para evitar ou controlar", "norma": "norma ou definição", "constatacao_sem_dano": "não é sobre um dano"}
+    motivos = {"condicionante": "traz uma exigência", "medida_preventiva": "medida para evitar ou controlar", "norma": "norma ou definição", "constatacao_sem_dano": "não é sobre um dano", "metodologia": "um método ou um cálculo", "risco_generico": "risco em geral", "regularizacao": "não prova intervenção feita"}
     with sync_playwright() as p:
         br, pg = abrir(p)
         for motivo, frase in motivos.items():
