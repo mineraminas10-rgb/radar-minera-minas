@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Travas antes do piloto (20270126 a 20270128) num Postgres 16 TEMPORÁRIO (socket unix, sem rede).
+# Travas antes do piloto (20270126 a 20270129 e 20270140) num Postgres 16 TEMPORÁRIO (socket unix, sem rede).
 # Nunca toca em produção, nunca chama IA, coletor ou agente.
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"; MIG="$HERE/../../migrations_pendentes"; FEITAS="$HERE/../../migrations";
@@ -25,7 +25,7 @@ for m in 20270107_reavaliacao_pos_ia 20270108_fila_e_estoque_pos_ia 20270113_est
 # do acompanhamento de processos (20270125) só entra o que encosta na fila: as colunas e a função que pede o recálculo
 $P -c "create function app_private.editorial_agora() returns timestamptz language sql stable as 'select now()'; create table public.reavaliacoes_acompanhamento (id uuid primary key default gen_random_uuid(), empresa_id uuid, event_id uuid, atos uuid[], nota_anterior_id uuid, nota_anterior numeric, tarefa_id uuid, criada_em timestamptz, concluida_em timestamptz);"
 { grep -E '^alter table public.reavaliacoes_pos_ia ' "$MIG/20270125_acompanhamento_processos.sql"; sed -n '/^create or replace function app_private.acompanhamento_pedir_reavaliacao/,/^end \$f\$;/p' "$MIG/20270125_acompanhamento_processos.sql"; } > "$TMP/acomp.sql"; $P -f "$TMP/acomp.sql"
-LOTE="20270126_ia_sem_fragmento 20270127_reavaliacao_por_carteira 20270128_prontidao_do_piloto 20270129_dia_de_simulacao_com_fonte_lida"
+LOTE="20270126_ia_sem_fragmento 20270127_reavaliacao_por_carteira 20270128_prontidao_do_piloto 20270129_dia_de_simulacao_com_fonte_lida 20270140_dia_de_teste_abonado"
 foto() { $BIN/pg_dump -s | grep -v '^\\\(un\)\?restrict' | sort > "$1"; }
 foto "$TMP/antes.sql"
 for m in $LOTE; do $P -f "$MIG/$m.sql"; $P -f "$MIG/$m.sql"; done; echo "OK: migrações aplicadas duas vezes"
