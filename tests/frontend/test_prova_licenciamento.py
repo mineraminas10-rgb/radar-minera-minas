@@ -135,3 +135,13 @@ def test_autuacao_sem_dano_deixa_a_situacao_em_branco_com_o_motivo():
         br, pg = abrir(p); tela(pg, sugestoes=s); pg.click("details.provaLic summary"); pg.wait_for_selector(".provaLic form")
         assert "cita a autuação, mas não descreve o dano" in texto(pg) and pg.input_value(".provaLic [name=ocorrencia]") == ""
         br.close()
+
+
+def test_motivos_do_contexto_deixam_a_situacao_em_branco_e_dizem_por_que():
+    motivos = {"condicionante": "traz uma exigência", "medida_preventiva": "medida para evitar ou controlar", "norma": "norma ou definição", "constatacao_sem_dano": "não é sobre um dano", "metodologia": "um método ou um cálculo", "risco_generico": "risco em geral", "regularizacao": "não prova intervenção feita"}
+    with sync_playwright() as p:
+        br, pg = abrir(p)
+        for motivo, frase in motivos.items():
+            tela(pg, sugestoes=[{**SUG[1], "leitura": {**SUG[1]["leitura"], "sem_sugestao": motivo}}]); pg.click("details.provaLic summary"); pg.wait_for_selector(".provaLic form")
+            assert frase in texto(pg) and pg.input_value(".provaLic [name=ocorrencia]") == "", motivo
+        br.close()
